@@ -1,6 +1,6 @@
 {
   "sha256": "f982119d7fb8d27714dc364cfa6d577b00a468b408ae84dcf3c91949e4953393",
-  "sampleCount": 321,
+  "sampleCount": 465,
   "toleranceMm": 0.3,
   "passed": true,
   "contacts": [
@@ -116,8 +116,8 @@
   "results": [
     {
       "object": "arm",
-      "maxErrorMm": 0.19304814026707162,
-      "worstTime": 1.8102189781021898,
+      "maxErrorMm": 0.19537868219919896,
+      "worstTime": 0.1875,
       "vertex": 256,
       "failures": 0,
       "firstFailure": null

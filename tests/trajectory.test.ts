@@ -3,8 +3,17 @@ import { NodeIO } from '@gltf-transform/core'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { auditGlbTrajectory, evaluate, glb, openStudio, optimizeMotion } from '../src/sdk.js'
+import {
+  auditGlbTrajectory,
+  evaluate,
+  glb,
+  openStudio,
+  optimizeMotion,
+  retimeAnimation,
+  playbackTime,
+} from '../src/sdk.js'
 import { rigidWasmFile } from '../src/portable/files.js'
+import physics from '../examples/physics.json' with { type: 'json' }
 import animation from '../examples/animation.json' with { type: 'json' }
 
 const wasm = new WebAssembly.Module(readFileSync(rigidWasmFile))
@@ -197,9 +206,9 @@ test('parent rotation slips a pinned child between three clean source and delive
   const report = await auditGlbTrajectory(moving, bytes, input)
   assert.deepEqual(report, await auditGlbTrajectory(moving, bytes, input, wasm))
   const { source, delivered, continuous } = report.contacts[0]
-  assert.equal(report.sampleCount, 3)
-  assert.equal(source.passed, true)
-  assert.equal(delivered.passed, true)
+  assert.equal(report.sampleCount, 9)
+  assert.equal(source.passed, false)
+  assert.equal(delivered.passed, false)
   assert.equal(report.passed, false)
   assert.equal(continuous.status, 'violation')
   assert.equal(continuous.sample, 0.25)
@@ -214,20 +223,39 @@ test('parent rotation slips a pinned child between three clean source and delive
   assert.equal(limited.contacts[0].continuous.status, 'unresolved')
   assert.equal(limited.passed, false)
   assert.equal(limited.contacts[0].sourceAtSample, undefined)
-  // An aliased export hides the turn. A second rate exposes the source
-  // violation, which invalidates both candidates in either order.
+  // The source must fail even if the only bake drops the entire turn.
   const path = { ...input, toleranceMm: 50, pins: [{ ...input.pins[0], toleranceMm: 0.1 }] }
   // Keep total angular travel below the separate half-turn guard.
   const smaller = turn(60)
+  const looped = evaluate(
+    retimeAnimation({ ...smaller.scene, animation: { ...smaller.scene.animation!, loop: true } }, 2, {
+      start: 0,
+      end: 0.5,
+    }),
+  )
+  const cycle = looped.scene.animation!.duration
+  const loopBytes = await glb(looped, { motion: { duration: cycle * 2, fps: 2 }, shot: false })
+  const delayed = await auditGlbTrajectory(looped, loopBytes, {
+    ...path,
+    duration: cycle * 2,
+    pins: [{ ...path.pins[0], start: cycle, end: cycle + 1 }],
+  })
+  const delayedPin = delayed.contacts[0]
+  assert.equal(delayedPin.source.passed, false)
+  assert.equal(delayedPin.source.worstTime, cycle + playbackTime(looped.scene.animation!, 0.25))
   const hidden = await optimizeMotion(smaller, { trajectory: path, candidates: [1] })
-  assert.equal(hidden.passed, true)
+  assert.equal(hidden.passed, false)
+  assert.equal(hidden.sourceFailure?.continuous.status, 'clear')
+  assert.equal(hidden.sourceFailure?.delivered.passed, true)
+  assert.equal(hidden.sourceFailure?.source.passed, false)
+  assert.ok(Math.abs(hidden.sourceFailure!.source.driftMm - 5 * (1 - Math.cos(Math.PI / 6))) < 1e-10)
   for (const candidates of [
     [1, 2],
     [2, 1],
   ]) {
     const search = await optimizeMotion(smaller, { trajectory: path, candidates, maxRefinements: 3 })
     assert.equal(search.selected, null)
-    assert.equal(search.sourceFailure?.sourceAtSample?.passed, false)
+    assert.equal(search.sourceFailure?.source.passed, false)
     assert.deepEqual(
       search.results.map((r) => r.passed),
       [false, false],
@@ -259,7 +287,7 @@ test('a short STEP excursion is checked at its first instant, including the clos
     sampler
       .getInput()!
       .clone()
-      .setArray(new Float32Array([0, 0.25, 0.2501, 1])),
+      .setArray(new Float32Array([0, 0.3125, 0.3126, 1])),
   )
   sampler.setOutput(
     sampler
@@ -273,22 +301,23 @@ test('a short STEP excursion is checked at its first instant, including the clos
     objects: ['carriage'],
     hz: 2,
     toleranceMm: 0.1,
-    pins: [pin, { ...pin, end: 0.2499 }, { ...pin, minRiseMm: 0.05 }],
+    pins: [pin, { ...pin, end: 0.3124 }, { ...pin, minRiseMm: 0.05 }],
   }
   const audit = await auditGlbTrajectory(still, bytes, input)
   assert.deepEqual(audit, await auditGlbTrajectory(still, bytes, input, wasm))
   const [full, before, swing] = audit.contacts
-  const [through] = (await auditGlbTrajectory(still, bytes, { ...input, pins: [{ ...pin, end: 0.25 }] }))
-    .contacts
+  const [through] = (
+    await auditGlbTrajectory(still, bytes, { ...input, pins: [{ ...pin, end: 0.3125 }] })
+  ).contacts
   assert.ok(full.source.passed && full.delivered.passed)
-  assert.equal(full.continuous.sample, 0.25)
-  assert.deepEqual(full.sourceAtSample, { sample: 0.25, errorMm: 0, passed: true })
+  assert.equal(full.continuous.sample, 0.3125)
+  assert.deepEqual(full.sourceAtSample, { sample: 0.3125, errorMm: 0, passed: true })
   assert.equal(swing.sourceAtSample?.passed, true)
   assert.equal(through.sourceAtSample?.passed, true)
   assert.equal(before.sourceAtSample, undefined)
   assert.equal(before.passed, true)
   assert.equal(through.continuous.status, 'violation')
-  assert.equal(through.continuous.sample, 0.25)
+  assert.equal(through.continuous.sample, 0.3125)
   assert.equal(swing.continuous.status, 'violation')
   assert.ok(Math.abs(swing.continuous.errorMm! - 2) < 1e-5)
 })
@@ -317,5 +346,20 @@ test('linear swing clearance ignores lateral speed even without subdivision', as
   }
   const audit = await auditGlbTrajectory(swing, bytes, input)
   assert.equal(audit.contacts[0].continuous.status, 'clear')
+  assert.ok(audit.passed)
+})
+
+test('trajectory samples every simulated tick within a pin and stops at the capture limit', async () => {
+  const scene = evaluate({ ...physics, physics: { ...physics.physics, dt: 1 / 30 } })
+  const simulation = { tick: 6 }
+  const bytes = await glb(scene, { simulation, motion: { duration: 0.4, fps: 5 }, shot: false })
+  const audit = await auditGlbTrajectory(scene, bytes, {
+    simulation,
+    duration: 0.4,
+    objects: ['tray'],
+    pins: [{ object: 'tray', vertex: 0, start: 0, end: 0.4 }],
+    hz: 5,
+  })
+  assert.equal(audit.sampleCount, 8)
   assert.ok(audit.passed)
 })

@@ -1,4 +1,4 @@
-import { playbackTime } from './animation-clock.js'
+import { playbackTime, sourceTime } from './animation-clock.js'
 import { rotationObserver } from './audit-frames.js'
 import { z } from 'zod'
 import { deforms, sampleTimes } from './clip.js'
@@ -16,6 +16,14 @@ export const trajectoryShape = {
     .min(1)
     .max(128)
     .refine((ids) => new Set(ids).size === ids.length, 'Select distinct objects'),
+  pinSubdivisions: z
+    .int()
+    .min(2)
+    .max(32)
+    .optional()
+    .describe(
+      'Split each authored key span inside a pin window into this many pieces before evaluating the animation clock. Defaults to 4.',
+    ),
   pinDepth: z
     .int()
     .min(0)
@@ -59,19 +67,8 @@ const options = z.strictObject({
   duration: bakeSchema.shape.duration,
 })
 
-// Prepare once so every candidate is judged against the same source poses.
-export async function prepareTrajectory(frame: Frame, input: z.input<typeof options>) {
-  const {
-    objects,
-    pins = [],
-    pinDepth = 14,
-    hz,
-    toleranceMm,
-    duration,
-    ...capture
-  } = options.parse(input)
-  const { scene } = frame
-  const end = bakeSettings(scene, { duration }, capture).duration
+function comparisonTimes(scene: Frame['scene'], end: number, settings: z.output<typeof options>) {
+  const { objects, pins = [], pinSubdivisions = 4, hz, ...capture } = settings
   const grid = new Set(sampleTimes(end, hz))
   for (const pin of pins) {
     if (!objects.includes(pin.object)) throw Error('Select pinned object: ' + pin.object)
@@ -80,25 +77,73 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
     grid.add(pin.end)
     grid.add((pin.start + pin.end) / 2)
   }
+  const windows = [...new Map(pins.map((p) => [p.start + '/' + p.end, p])).values()]
+  function add(time: number) {
+    if (time >= 0 && time < end) grid.add(time)
+    if (grid.size > 4096) throw Error('Trajectory exceeds 4096 samples')
+  }
+  // Generated times can differ from a regular sample by one rounding
+  // error. Keep exact authored keys and contact boundaries unchanged.
+  function probe(time: number) {
+    const regular = Math.round(time * hz) / hz
+    if (grid.has(regular) && Math.abs(time - regular) <= 4 * Number.EPSILON * Math.max(1, time)) return
+    add(time)
+  }
   const animation = scene.animation
   if (animation && !capture.replay) {
     if (animation.loop && end / animation.duration > 4096) throw Error('Trajectory exceeds 4096 cycles')
-    const keys = new Set(
-      animation.tracks.flatMap((t) => t.keys.map((k) => playbackTime(animation!, k.time))),
-    )
+    const keys = new Set(animation.tracks.flatMap((t) => t.keys.map((k) => k.time)))
+    const ordered = [...keys].sort((a, b) => a - b)
     for (let cycle = 0; cycle * animation.duration < end; cycle++) {
       const offset = cycle * animation.duration
-      for (const key of keys) {
-        const time = offset + key
-        if (time < end) grid.add(time)
-        if (grid.size > 4096) throw Error('Trajectory exceeds 4096 samples')
+      for (const key of ordered) add(offset + playbackTime(animation, key))
+      // A moving parent can rotate a vertex around a stationary anchor
+      // between two matching keys. Probe independently of GLB bake times.
+      for (const pin of windows) {
+        const start = Math.max(pin.start, offset)
+        const finish = Math.min(pin.end, offset + animation.duration)
+        if (start >= finish) continue
+        add(start)
+        add(finish)
+        const first = sourceTime(animation, start - offset)
+        const last = sourceTime(animation, finish - offset)
+        const cuts = [first, ...ordered.filter((k) => k > first && k < last), last]
+        for (let i = 1; i < cuts.length; i++) {
+          const a = cuts[i - 1],
+            b = cuts[i]
+          for (let j = 1; j < pinSubdivisions; j++) {
+            const time = offset + playbackTime(animation, a + ((b - a) * j) / pinSubdivisions)
+            if (time > start && time < finish) probe(time)
+          }
+        }
       }
       if (!animation.loop) break
+    }
+  }
+  // A recorded or simulated contact can change for a single physics tick.
+  // Include the tick instants even if hz and the bake both skip them.
+  if (scene.physics && windows.length) {
+    const dt = scene.physics.dt
+    const limit = capture.simulation || capture.replay ? timeline(scene, capture).duration : end
+    for (const { start, end: stop } of windows) {
+      const last = Math.floor(Math.min(stop, limit) / dt)
+      for (let tick = Math.ceil(start / dt); tick <= last; tick++) probe(tick * dt)
     }
   }
   const times = [...grid].sort((a, b) => a - b)
   if (times.length > 4096 || times.length * objects.length > 76800)
     throw Error('Too many source comparison poses')
+  return times
+}
+
+// Prepare once so every candidate is judged against the same source poses.
+export async function prepareTrajectory(frame: Frame, input: z.input<typeof options>) {
+  const settings = options.parse(input)
+  const { objects, pins = [], pinDepth = 14, toleranceMm, duration, replay, simulation } = settings
+  const capture = { replay, simulation }
+  const { scene } = frame
+  const end = bakeSettings(scene, { duration }, capture).duration
+  const times = comparisonTimes(scene, end, settings)
   let remaining = 64_000_000
   let dynamicBudget = 2_000_000
   const sources = objects.map((name) => {

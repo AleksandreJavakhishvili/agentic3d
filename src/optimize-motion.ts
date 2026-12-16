@@ -150,7 +150,9 @@ export async function optimizeMotion(
       const path = await compare?.(bytes, module)
       // A denser export can expose a source violation that a smaller,
       // already passing file hid. The source is shared by every rate.
-      sourceFailure ??= path?.contacts.find((c) => c.sourceAtSample?.passed === false)
+      sourceFailure ??= path?.contacts.find(
+        (c) => c.sourceAtSample?.passed === false || !c.source.passed,
+      )
       const worst = path?.results.reduce((a, b) => (a.maxErrorMm >= b.maxErrorMm ? a : b))
       const holds = path?.contacts.filter((c) => c.minRiseMm === undefined) ?? []
       const failed = audit?.results.filter((r) => r.failures) ?? []

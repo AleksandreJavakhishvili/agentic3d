@@ -480,13 +480,17 @@ const slipped = check.contacts.filter(contact => !contact.passed)
 
 Each of up to 256 pins uses the source vertex at the start of its window as a fixed world anchor. Supply `anchorMm: [x, y, z]` to check an absolute location instead. The grid includes both boundaries and the midpoint in seconds. Rust reports separate source and delivered peaks for 3D distance, XY slide, rise and drop in Z. The worst time refers to 3D distance. The pin tolerance defaults to the trajectory tolerance. Both clips must pass. If the source fails, revise the pose or contact window before increasing the export rate. If only delivery fails, the optimizer can try a denser bake. The anchors assume a stationary surface.
 
+To catch movement that vanishes entirely during baking, the source grid also divides each authored key span inside a pin window into four equal pieces. Set `pinSubdivisions` from 2 to 32. The checker clips spans to each hold and each loop cycle, then maps the interior times through the timing curve. With physics, it includes tick instants inside the hold up to the end of a simulation or replay. All selected objects share these times across every candidate. They count toward the trajectory limits above. The source check is sampled and can miss shorter excursions.
+
+For example, a 60° turn and return can leave a hand stationary in a 1 fps file. The [trajectory test](../tests/trajectory.test.ts) measures 0.670 mm of source drift in the middle of the turn. The optimizer rejects the file even when it is the only candidate. Check `source.passed` before accepting an apparently still exported hand.
+
 Each pin also requires `continuous.status` to be `clear`. Rust checks the delivered vertex over every GLB interval inside the inclusive pin window. It accounts for morph weights, parent transforms and STEP changes. With fixed axes and continuous linear translation and morphs, the maximum distance occurs at a segment endpoint. Otherwise it bounds travel around the midpoint and subdivides ambiguous intervals. For swings the continuous test limits downward penetration. The minimum rise still requires a sampled witness.
 
 A `violation` reports a time in seconds in `sample` and the observed distance or signed drop in `errorMm`. The time can precede or follow the peak. `boundMm` bounds additional travel from the midpoint. An `unresolved` interval fails selection and can indicate exhausted depth or work. Set `pinDepth` from 0 to 20, default 14. The optimizer can retry at the reported time when `maxRefinements` permits. The source and delivery peaks and `sampleCount` describe the original comparison grid.
 
 For each measured violation, inspect `contact.sourceAtSample`. The checker evaluates the source vertex at the reported instant with the original world anchor. It shares one timeline replay across additional times. The result contains `sample`, `errorMm` and `passed`. A swing checks signed drop here. The sampled rise requirement still applies separately.
 
-- If `sourceAtSample.passed` is false, correct the source or its contact window. Even when the original sampled peaks pass, `optimize_motion` reports the failing contact in `sourceFailure`, stops extra retries and rejects every rate for that source. Per-rate trajectory details retain the local observations. The same diagnosis appears on the affected `balance_export` attempt.
+- If `source.passed` or `sourceAtSample.passed` is false, correct the source or its contact window. Even when the original sampled peaks pass, `optimize_motion` reports the failing contact in `sourceFailure`, stops extra retries and rejects every rate for that source. Per-rate trajectory details retain the local observations. The same diagnosis appears on the affected `balance_export` attempt.
 - If the source passes at that instant, a finer bake may help. Check other failures before retrying.
 - A clear or unresolved interval has no measured violation and no `sourceAtSample`. A coarse export can omit an entire source movement. Use adequate source sampling and multiple candidate rates. The extra checks cover the reported instants only.
 
@@ -536,7 +540,7 @@ The [arm example](../examples/arm-route.ts) generates a sculpted arm and a movin
 AGENTIC3D_HOME=$(mktemp -d) node --import tsx examples/arm-route.ts "../Arm route" --movie
 ```
 
-The example saves two editable scenes, a corrected GLB, the search report, a separate trajectory audit and optional movies of the authored poses. Three wrist vertices are pinned to their original world positions. A 15° turn still intersects the ball. A 30° turn passes the 5 mm interval clearance check on the exported GLB. The 24 fps delivery measured under 0.000013 mm maximum pin drift and 0.196 mm peak vertex error on the 96 Hz grid. The example rechecks playback at 137 Hz independently.
+The example saves two editable scenes, a corrected GLB, the search report, a separate trajectory audit and optional movies of the authored poses. Three wrist vertices are pinned to their original world positions. A 15° turn still intersects the ball. A 30° turn passes the 5 mm interval clearance check on the exported GLB. The 24 fps delivery measured under 0.000013 mm maximum pin drift and 0.196 mm peak vertex error on the 96 Hz grid. The example rechecks playback at 137 Hz with 465 comparison times including pin subdivisions.
 
 ```js
 const result = await studio.call('route_limb', {
