@@ -34,7 +34,23 @@ const projection = z.strictObject({
     .refine((v) => Math.hypot(...v) > 0, 'Expected nonzero viewing direction'),
   minMm: z.number().nonnegative(),
 })
+const bend = z.strictObject({
+  joints: z
+    .tuple([name, name, name])
+    .refine((ids) => new Set(ids).size === 3, 'Use distinct root, middle and tip'),
+  direction: z
+    .tuple([z.number(), z.number(), z.number()])
+    .refine((v) => Math.hypot(...v) > 0, 'Expected nonzero bend direction'),
+  minMm: z.number().nonnegative().default(0),
+})
 export const playbackShape = {
+  bends: z
+    .array(bend)
+    .max(64)
+    .default([])
+    .describe(
+      'Check middle joint offset from the root-tip line toward a world direction (Z up). Zero permits straight poses. Direction must not be parallel to the line.',
+    ),
   projections: z
     .array(projection)
     .max(128)
@@ -103,7 +119,8 @@ export const playbackShape = {
 }
 const schema = z.strictObject(playbackShape)
 type Rule = {
-  kind: 'projection' | 'excursion' | 'link' | 'planted' | 'loop' | 'contact' | 'floor' | 'waypoint'
+  kind:
+    'bend' | 'projection' | 'excursion' | 'link' | 'planted' | 'loop' | 'contact' | 'floor' | 'waypoint'
   time?: number
   centerMm?: [number, number, number]
   start?: number
@@ -111,10 +128,12 @@ type Rule = {
   ground?: boolean
   object: string
   joints?: [string, string]
+  bend?: z.output<typeof bend>
   projection?: z.output<typeof projection>
   excursion?: z.output<typeof excursion>
 }
 function rulesFor({
+  bends,
   projections,
   excursions,
   chains,
@@ -146,6 +165,10 @@ function rulesFor({
     rules.push({ kind: 'excursion', object: excursion.object, excursion })
   for (const projection of projections)
     rules.push({ kind: 'projection', object: projection.object, projection })
+  for (const b of bends) {
+    const [a, object, c] = b.joints
+    rules.push({ kind: 'bend', object, joints: [a, c], bend: b })
+  }
   if (!rules.length || rules.length > 256)
     throw Error('Choose 1–256 link, planted, contact, waypoint, projection, excursion or loop checks')
   return rules
@@ -681,10 +704,12 @@ export async function auditGlbMotion(
     waypoint: 6,
     excursion: 8,
     projection: 9,
+    bend: 10,
   }
   const points: number[][] = []
   const spans: number[][] = []
   const views: number[][] = []
+  const bends: number[][] = []
   function vertexAt(object: string, vertex: number) {
     const { positions } = model.meshes[model.objects[object].mesh]
     const k = 3 * vertex
@@ -692,6 +717,16 @@ export async function auditGlbMotion(
     return [positions[k], positions[k + 1], positions[k + 2]]
   }
   for (const r of rules) {
+    if (r.bend) {
+      const {
+        joints: [a, , b],
+        direction: [x, y, z],
+        minMm,
+      } = r.bend
+      chunks.push([kinds.bend, index(r.object), bends.length, minMm])
+      bends.push([index(a), index(b), x, z, -y])
+      continue
+    }
     if (r.excursion) {
       const { axis, vertex, minMm, maxMm, start, end } = r.excursion
       chunks.push([kinds.excursion, index(r.object), at(start), at(end)])
@@ -717,14 +752,16 @@ export async function auditGlbMotion(
     const refs = r.kind === 'contact' ? [at(r.start!), at(r.end!)] : (r.joints?.map(index) ?? [0, 0])
     chunks.push([r.ground ? 4 : kinds[r.kind], index(r.object), ...refs])
   }
-  chunks.push(...points, ...spans, ...views)
+  chunks.push(...points, ...spans, ...views, ...bends)
   const output = play(chunks, module)
   let nextSpan = 4 * rules.length,
-    nextView = nextSpan + spans.length
+    nextView = nextSpan + spans.length,
+    nextBend = nextView + views.length
   const results = rules.map((r, i) => {
     const [maxErrorMm, worstTime, failures, first] = output.subarray(i * 4, i * 4 + 4)
     return {
       ...r,
+      ...(r.bend ? { minBendMm: output[nextBend++] } : {}),
       ...(r.projection ? { minProjectedMm: output[nextView++] } : {}),
       ...(r.excursion ? { excursionMm: output[nextSpan++] } : {}),
       maxErrorMm,

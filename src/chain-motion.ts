@@ -39,6 +39,7 @@ export const chainMotionShape = {
     .strictObject(glbSupportShape)
     .optional()
     .describe('Also require the baked GLB to pass sampled inertial support checks.'),
+  bends: playbackShape.bends,
   planted: playbackShape.planted,
   contacts: playbackShape.contacts,
   waypoints: playbackShape.waypoints,

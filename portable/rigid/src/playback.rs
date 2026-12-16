@@ -154,6 +154,24 @@ fn place(parent: Frame, n: &Node, time: f64) -> Option<Frame> {
     }
     Some(Frame { origin, axes })
 }
+fn bend_offset(root: V, middle: V, tip: V, pole: V) -> Option<f64> {
+    let axis = sub(tip, root);
+    let span = length(axis);
+    let norm = length(pole);
+    if !span.is_finite() || span <= 1e-12 || !norm.is_finite() || norm <= 0. {
+        return None;
+    }
+    let axis = scale(axis, 1. / span);
+    let pole = scale(pole, 1. / norm);
+    let dir = add(pole, axis, -dot(&axis, &pole));
+    let size = length(dir);
+    if size <= 1e-10 {
+        return None;
+    }
+    let value = dot(&sub(middle, root), &dir) / size;
+    value.is_finite().then_some(value)
+}
+
 // [node count, sample count, rule count, tolerance mm, sample times...],
 // nodes [parent (0 = root), min, max, three (count, step, times, values)],
 // rules [kind, object, joint A, joint B] using one-based indices.
@@ -188,6 +206,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     let targets = records.chunks_exact(4).filter(|v| v[0] == 6.).count();
     let spans = records.chunks_exact(4).filter(|v| v[0] == 8.).count();
     let views = records.chunks_exact(4).filter(|v| v[0] == 9.).count();
+    let bends = records.chunks_exact(4).filter(|v| v[0] == 10.).count();
     let size = if capture {
         if steps > 4096 || steps * rules > 128 * 600 || !records.chunks_exact(4).all(|r| r[0] == 7.)
         {
@@ -198,7 +217,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
         if rules > 256 {
             return None;
         }
-        3 * targets + 6 * spans + 9 * views
+        3 * targets + 6 * spans + 9 * views + 5 * bends
     };
     if p.len() != size {
         return None;
@@ -213,7 +232,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
         if capture {
             size
         } else {
-            4 * rules + spans + views
+            4 * rules + spans + views + bends
         }
     ];
     let mut extrema = vec![(f64::INFINITY, f64::NEG_INFINITY); spans];
@@ -386,6 +405,33 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                     }
                     (rule[3] - value).max(0.) * 0.001
                 }
+                // Signed displacement from the root-tip line toward a
+                // world pole. A straight assembly has zero displacement.
+                10 => {
+                    let i = integer(rule[2])?;
+                    if i >= bends || rule[3] < 0. {
+                        return None;
+                    }
+                    let data = &p[3 * targets + 6 * spans + 9 * views + 5 * i..];
+                    let a = idx(data[0])?;
+                    let b = idx(data[1])?;
+                    if a == b || a == id || b == id {
+                        return None;
+                    }
+                    let value = 1000.
+                        * bend_offset(
+                            world[a].center(&nodes[a - 1]),
+                            f.center(n),
+                            world[b].center(&nodes[b - 1]),
+                            vec3(&data[2..]),
+                        )?;
+                    let offset = 4 * rules + spans + views + i;
+                    if step == 0 || value < out[offset] {
+                        out[offset] = value;
+                        out[4 * r + 1] = time;
+                    }
+                    (rule[3] - value).max(0.) * 0.001
+                }
                 _ => return None,
             } * 1000.;
             if !err.is_finite() {
@@ -417,6 +463,17 @@ pub fn run(p: &mut [f64]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn signed_bend_handles_unequal_links_and_ambiguous_poles() {
+        let start = [1., 2., 3.];
+        let end = [1., 2., 9.];
+        let pole = [0., -1., 1.];
+        assert_eq!(bend_offset(start, [1., 2., 4.], end, pole), Some(0.));
+        assert_eq!(bend_offset(start, [1., -1., 4.], end, pole), Some(3.));
+        assert_eq!(bend_offset(end, [1., 5., 4.], start, pole), Some(-3.));
+        assert_eq!(bend_offset(start, start, end, [0., 0., 1.]), None);
+        assert_eq!(bend_offset(start, start, start, pole), None);
+    }
     #[test]
     fn arc_and_step() {
         let mut t = Track {

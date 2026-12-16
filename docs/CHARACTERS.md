@@ -292,6 +292,18 @@ List joint, link, joint, link, joint in order. Give the bend direction in world 
 
 Each driven track must already have linear keys at both window boundaries. Align those times to the bake rate with at least one interior sample. The solver preserves both anchor poses and keys outside the window. Exclude driven channels from `controls`. Use `animateChains` first for a new linkage without keys. To require sampled physical support as well, pass the same `support` object as `optimizeMotion`, including `rates`, support objects, load estimates and inertial settings. Every requested rate must pass on the full clip. Inspect `trials[].observations` for the first failing time, count and minimum margin at each rate. A failure before the edit window may require revisiting the source. See the [multi-rate example](../benchmarks/sway/reduction/README.md#physical-support-follow-up).
 
+### Check which way a joint bends
+
+A connected linkage can still fold in the wrong direction. Pass `bends` to `audit_motion`, `auditGlbMotion` or `animate_chains`. For `fit_excursion` and `smooth_motion`, use `geometry.bends`.
+
+```ts
+const bends = [
+  { joints: ['pin', 'hinge', 'slide'], direction: [0, 0, 1], minMm: 0 }
+]
+```
+
+List root, middle and tip mesh names. Rust projects the requested world direction onto the plane perpendicular to the root-to-tip line, normalizes it and measures the middle joint’s signed offset from the line in millimetres. This works with unequal link lengths. The default zero minimum permits straight poses. Each result includes `minBendMm`, `worstTime`, failures and the largest shortfall. The shared `toleranceMm` applies. Coincident endpoints or a direction parallel to the line make the side undefined and invalidate the check. Include `chains` as well to verify attachment. This is a sampled geometry test.
+
 ### Fit and smooth in one revision
 
 Set `smooth: true` on `fit_excursion` or `fitExcursion` when a higher output rate is needed. The [single-call example](../benchmarks/sway/repeat/generate.mjs) changes body displacement, re-solves the legs and smooths only those channels. The original head track is untouched.

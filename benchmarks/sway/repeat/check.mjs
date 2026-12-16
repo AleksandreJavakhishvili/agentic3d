@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { evaluate, glb } from '../../../src/sdk.js'
+import { auditGlbMotion, evaluate, glb } from '../../../src/sdk.js'
 import { checkRevision } from '../check-revision.mjs'
 
 const file = (name) => new URL(name, import.meta.url)
@@ -15,3 +15,13 @@ assert.deepEqual(delivered, read('../transfer/engine.glb'))
 const score = await checkRevision(file('result.glb'), 0.65, 72)
 assert.equal(score.sha256, JSON.parse(read('../transfer/scores.json'))['engine.glb'].playback.sha256)
 console.log(score)
+
+// Use the engine's exported-pose check on both knees, including subframes.
+const knees = await auditGlbMotion(delivered, {
+  bends: ['left', 'right'].map((side) => ({
+    joints: ['Hip', 'Knee', 'Ankle'].map((name) => side + name),
+    direction: [0, -1, 0],
+  })),
+  toleranceMm: 0.001,
+})
+assert(knees.passed && knees.sampleCount === score.sampleCount)

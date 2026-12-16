@@ -2,7 +2,15 @@ import './isolated.js'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { fitExcursion, animateChains, evaluate, openStudio, optimizeMotion, glb } from '../src/sdk.js'
+import {
+  auditGlbMotion,
+  fitExcursion,
+  animateChains,
+  evaluate,
+  openStudio,
+  optimizeMotion,
+  glb,
+} from '../src/sdk.js'
 import { rigidWasmFile } from '../src/portable/files.js'
 import animation from '../examples/animation.json' with { type: 'json' }
 import robot from '../benchmarks/sway/agentic3d/result.json' with { type: 'json' }
@@ -328,4 +336,49 @@ test('one revision solves at authored knots, resamples only edited tracks and ch
     ...saved.options,
   })
   assert.equal(check.sha256, result.sha256)
+})
+
+test('a rotating unequal-link mechanism can be connected yet folded the wrong way', async () => {
+  const joints: [string, string, string] = ['pin', 'hinge', 'slide']
+  const up = { joints, direction: [0, 0, 1] as P }
+  const down = { joints, direction: [0, 0, -1] as P }
+  const fit = await animateChains(actuator, { ...input, bends: [up] })
+  assert(fit.passed)
+  const bytes = await glb(evaluate({ ...actuator, ...fit.changes }), {
+    shot: false,
+    motion: { fps: 30 },
+  })
+  const checks = {
+    chains: [mechanism.parts],
+    bends: [up, down],
+    projections: [
+      { object: 'beam', vertices: [0, 1] as [number, number], view: [0, 0, 1] as P, minMm: 0 },
+    ],
+    excursions: [
+      {
+        object: 'hinge',
+        vertex: 'center' as const,
+        axis: 'z' as const,
+        start: 0,
+        end: 1,
+        minMm: 1,
+        maxMm: 30,
+      },
+    ],
+    waypoints: [{ object: 'hinge', time: 0, centerMm: [50, -10, 8] as P }],
+  }
+  const audit = await auditGlbMotion(bytes, checks)
+  assert.deepEqual(await auditGlbMotion(bytes, checks, wasm), audit)
+  const bends = audit.results.filter((r) => r.kind === 'bend')
+  assert.equal(bends.length, 2)
+  assert(Math.abs(bends[0].minBendMm!) < 0.001)
+  assert(bends[1].minBendMm! < -19)
+  assert.equal(bends[1].worstTime, 1)
+  assert.deepEqual(
+    audit.results.filter((r) => r.failures),
+    [bends[1]],
+  )
+  const failed = await animateChains(actuator, { ...input, bends: [down] })
+  assert.equal(failed.passed, false)
+  await assert.rejects(auditGlbMotion(bytes, { bends: [{ joints, direction: [0, 0, 0] }] }), /nonzero/)
 })
