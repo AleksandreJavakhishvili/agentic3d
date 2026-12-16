@@ -246,3 +246,23 @@ Use `fitBalance(scene, options)` from the SDK or `balance_motion` with a saved r
 The evaluator and Rust optimizer share the same four control weights per pose. The solver revisits constraints with outstanding corrections between full sweeps, then requires a full sweep to converge. The travel limit applies to control offsets relative to the supplied spline. Changing interpolation can itself change the path. Compare with the original motion separately.
 
 Fit the upper body before solving the legs. Pass the corrected animation into `animateChains`, then run the balance check again with the generated tracks. A root change can invalidate existing joint connections. The [two-rig example](../benchmarks/sway/walk.mjs) checks both support and exported geometry. Its inertial estimate applies to the authored motion. GLB playback uses linear interpolation between baked translations and can have different accelerations.
+
+### Verify support in the exported GLB
+
+Use `audit_glb_support` with the same revision, motion settings and shot options as the export. For existing GLB bytes, use `auditGlbSupport` from the SDK. The digest identifies the exact file tested. Include `support` on `animate_chains` to make a failing support check prevent a commit. Check the top-level `passed` flag for the combined result. The nested `audit` covers geometry and `support` covers sampled reactions.
+
+```js
+import { readFileSync } from 'node:fs'
+import { auditGlbSupport } from './src/sdk.js'
+import { fullBody, supportCheck } from './benchmarks/sway/loads.mjs'
+
+const bytes = readFileSync('benchmarks/sway/dense.glb')
+for (const hz of [48, 239, 240]) {
+  const result = await auditGlbSupport(bytes, { ...supportCheck(fullBody, hz), summaryOnly: true })
+  console.log(result.sha256, result.hz, result.passed, result.failures)
+}
+```
+
+Rust samples rigid GLB transforms and converts world positions to Z-up millimetres. The same support calculation used by `audit_support` receives the resulting meshes. Supply explicit positive masses in kg. Each point mass follows the center of the object's local bounds. Choose an observation rate yielding 3–600 evenly spaced samples including endpoints. The reported rate accounts for rounding to a whole number of intervals. Acceleration and support checks use interior samples. The default rate is 120 Hz.
+
+Compare more than one sampling rate, including one that falls between exported keys. Linear translation segments change velocity abruptly at knots, so pointwise acceleration estimates can depend strongly on the time grid. This check excludes spin inertia and motor limits. For a sticking foot, also check the contact window for drift. With difficult constraints the keyed balance solver can restart once from the current candidate, prioritizing feasibility over minimum travel. It still requires a full convergence sweep and independent support rechecks.

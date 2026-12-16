@@ -30,7 +30,7 @@ import { simulationStop, observedNames, energyOption } from './physics/monitor.j
 import { joinSweeps, joinSweepsShape } from './join-sweeps.js'
 import { readFile } from 'node:fs/promises'
 import { balanceMotion, balanceMotionShape } from './balance-motion.js'
-import { auditSupport, supportAuditShape } from './support-audit.js'
+import { auditGlbSupport, glbSupportShape, auditSupport, supportAuditShape } from './support-audit.js'
 import { support, supportShape } from './support.js'
 import { describeBoundaries } from './boundaries.js'
 import { editableFusion, fuseParts, fusionShape } from './fusion.js'
@@ -809,9 +809,31 @@ export const commands = {
     { ...write, ...chainMotionShape, preview: z.boolean().default(true) },
     async (store, { base, label, preview, ...args }) => {
       const { changes, ...report } = await animateChains(store.get(base).scene, args)
-      const committed = !preview && report.audit.passed
+      const committed = !preview && report.passed
       const revision = committed ? store.edit(base, label, changes).revision : base
       return { revision, committed, ...report }
+    },
+  ),
+  audit_glb_support: command(
+    'Replay the delivered rigid GLB at a uniform rate and estimate support with explicit point masses. Compare different bake and observation rates.',
+    {
+      ...variantRead,
+      ...captureShape,
+      motion: bakeSchema,
+      shot: output.shot,
+      aspect: output.aspect,
+      ...glbSupportShape,
+    },
+    async (store, { revision, changes, motion, replay, simulation, shot, aspect, ...checks }) => {
+      const record = store.get(revision)
+      const bytes = await glb(evaluate(variant(record.scene, changes)), {
+        motion,
+        replay,
+        simulation,
+        shot,
+        aspect,
+      })
+      return { revision: record.revision, ...(await auditGlbSupport(bytes, checks)) }
     },
   ),
   audit_motion: command(

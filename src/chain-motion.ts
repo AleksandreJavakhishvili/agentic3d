@@ -5,6 +5,8 @@ import { deforms, sampleTimes } from './clip.js'
 import { checkChain } from './characters/ik.js'
 import { evaluate, frameSampler } from './scene.js'
 import { fixedBatch } from './physics/rigid-runtime.js'
+import { bakeRate } from './glb-motion.js'
+import { glbSupportShape, auditGlbSupport } from './support-audit.js'
 import { glb } from './glb.js'
 import { auditGlbMotion, playbackShape } from './playback-audit.js'
 import type { Scene } from './types.js'
@@ -31,7 +33,11 @@ export const chainMotionShape = {
     .describe(
       'Replace only these tracks in the saved animation, retaining unrelated motion. Omit animation when using tracks.',
     ),
-  fps: z.int().min(1).max(120).default(24),
+  fps: bakeRate.default(24),
+  support: z
+    .strictObject(glbSupportShape)
+    .optional()
+    .describe('Also require the baked GLB to pass sampled inertial support checks.'),
   planted: playbackShape.planted,
   contacts: playbackShape.contacts,
   waypoints: playbackShape.waypoints,
@@ -50,7 +56,14 @@ export async function animateChains(
   input: z.input<typeof options>,
   module?: WebAssembly.Module,
 ) {
-  const { chains, animation: replacement, tracks: updates, fps, ...checks } = options.parse(input)
+  const {
+    chains,
+    animation: replacement,
+    tracks: updates,
+    fps,
+    support,
+    ...checks
+  } = options.parse(input)
   if (updates && replacement) throw Error('Choose animation or tracks')
   let animation = replacement ?? scene.animation
   if (!animation) throw Error('Supply animation or use a scene with endpoint motion')
@@ -151,5 +164,14 @@ export async function animateChains(
   const changes = { animation: { ...animation, tracks } }
   const bytes = await glb(evaluate({ ...scene, ...changes }), { shot: false, motion: { fps } })
   const audit = await auditGlbMotion(bytes, { ...checks, chains: chains.map((c) => c.parts) }, module)
-  return { changes, fps, frames: times.length, generatedTracks: targets.size, audit }
+  const deliveredSupport = support ? await auditGlbSupport(bytes, support, module) : undefined
+  return {
+    changes,
+    fps,
+    passed: audit.passed && (deliveredSupport?.passed ?? true),
+    ...(deliveredSupport && { support: deliveredSupport }),
+    frames: times.length,
+    generatedTracks: targets.size,
+    audit,
+  }
 }

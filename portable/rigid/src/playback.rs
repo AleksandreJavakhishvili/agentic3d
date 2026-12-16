@@ -162,12 +162,23 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     // Kind 6 stores [sample index, point index]. Target centers in
     // authoring millimetres (Z up) follow the fixed-size rules.
     let records = take(&mut p, 4 * rules)?;
-    if p.len() != 3 * records.chunks_exact(4).filter(|v| v[0] == 6.).count() {
+    // An all-7 packet requests selected transforms in authoring coordinates
+    // for support analysis. Reserve output after the input records.
+    let capture = records[0] == 7.;
+    let size = if capture {
+        if steps > 600 || rules > 128 || !records.chunks_exact(4).all(|r| r[0] == 7.) {
+            return None;
+        }
+        16 * steps * rules
+    } else {
+        3 * records.chunks_exact(4).filter(|v| v[0] == 6.).count()
+    };
+    if p.len() != size {
         return None;
     }
     let mut world = vec![ID; count + 1];
     let mut start = world.clone();
-    let mut out = vec![0.; 4 * rules];
+    let mut out = vec![0.; if capture { size } else { 4 * rules }];
     let mut anchors = vec![ID; rules];
     let mut links = vec![(0usize, 1.); rules];
     for (step, &time) in times.iter().enumerate() {
@@ -199,6 +210,20 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
             let id = idx(rule[1])?;
             let f = world[id];
             let n = &nodes[id - 1];
+            if capture {
+                let offset = 16 * (step * rules + r);
+                let dst = &mut out[offset..offset + 16];
+                // Keep mesh coordinates local. Convert only the world basis
+                // from glTF metres (Y up) to millimetres (Z up).
+                for (column, [x, y, z]) in dst
+                    .chunks_exact_mut(4)
+                    .zip(f.axes.into_iter().chain([f.origin]))
+                {
+                    column[..3].copy_from_slice(&[1000. * x, -1000. * z, 1000. * y]);
+                }
+                dst[15] = 1.;
+                continue;
+            }
             let err = match integer(rule[0])? {
                 0 => {
                     let a = idx(rule[2])?;

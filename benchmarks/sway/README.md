@@ -107,3 +107,25 @@ node --import tsx benchmarks/sway/walk.mjs --balanced
 node --import tsx benchmarks/sway/walk.mjs --tall
 node benchmarks/sway/view.mjs --balance /tmp/balance.mp4
 ```
+
+## Support in the delivered GLB
+
+The authored estimates above missed a delivery problem. The original 48 fps files passed the 3.6 kg estimate when observed at 48 Hz. Sampling the linear GLB segments at 240 Hz produced 134 and 154 failures. The [expanded model](loads.mjs) adds 0.30 kg per leg, split between thigh, knee, shin, boot and sole. These illustrative masses bring the total to 4.2 kg.
+
+The revision uses a 6 mm planning margin on the upper-body path and 240 fps baking. The acceptance threshold stays at 2 mm for both versions. Results below use all 16 point masses at 240 Hz, with 479 interior samples per clip.
+
+| Rig | Original failures | Revised failures | Original minimum | Revised minimum |
+|---|---:|---:|---:|---:|
+| [60 + 60 mm](dense.glb) | 161 | 0 | −51.63 mm | 3.04 mm |
+| [70 + 80 mm](dense-tall.glb) | 180 | 0 | −59.50 mm | 2.98 mm |
+
+Both revisions passed at 48, 60, 96, 120, 144, 180, 200, 239, 240, 241, 270 and 299 Hz with both mass models. Each GLB grew from about 99 kB to 185 kB. These are sampled point-mass estimates. The two design changes were tested together and the measurements do not establish continuous stability.
+
+![The standard rig before and after fitting and denser baking. Red bars fall below the 2 mm threshold.](support.png)
+
+```sh
+node --import tsx benchmarks/sway/walk.mjs --dense
+node --import tsx benchmarks/sway/walk.mjs --dense --tall
+node --import tsx benchmarks/sway/mass.mjs
+node --import tsx benchmarks/sway/view.mjs --support /tmp/support.mp4
+```

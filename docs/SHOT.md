@@ -104,7 +104,7 @@ npm run -s open -- examples/physics.json
 npm run -s x export '{"shot":false,"motion":{"fps":60,"duration":1.5}}'
 ```
 
-The same motion object works with MCP export, compile_glb and the SDK function `glb(evaluate(scene), { motion: {} })`. An empty object uses 30 fps and the authored clip length or one second for physics alone. Choose 1–120 integer fps and 0.001–60 seconds. Long authored clips require an explicit shorter duration. The encoder limits work to one million node samples and rejects sheared transforms and clips with no sampled changes.
+The same motion object works with MCP export, compile_glb and the SDK function `glb(evaluate(scene), { motion: {} })`. An empty object uses 30 fps and the authored clip length or one second for physics alone. Choose 1–240 integer fps and 0.001–60 seconds. Long authored clips require an explicit shorter duration. The encoder limits work to one million node samples and rejects sheared transforms and clips with no sampled changes.
 
 Each bake includes time zero and the exact end time, rounded to float32 for GLB. Simulated bodies and their attached parts use the movie sampler. A looping track wraps at its endpoint. Players choose whether to repeat the clip. LINEAR interpolation approximates movement between samples. Set `"interpolation":"STEP"` for held poses across the entire clip. Use enough samples to capture fast rotations and short events.
 

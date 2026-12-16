@@ -18,6 +18,8 @@ import {
   physicalInertia,
   type LoadPose,
 } from './support-forces.js'
+import { playbackFrames } from './playback-audit.js'
+import { sha256 } from './digest.js'
 import type { Frame, Scene } from './types.js'
 
 const load = z.strictObject({
@@ -112,8 +114,40 @@ export type SupportSample = {
   load: [number, number]
   accelerationFactor?: number
 }
+export const glbSupportShape = {
+  ...footprintShape,
+  loads: z
+    .array(z.strictObject({ object: id, kg: z.number().positive() }))
+    .min(1)
+    .max(64),
+  inertial: supportAuditShape.inertial.unwrap().omit({ checkFriction: true }),
+  minMargin: supportAuditShape.minMargin,
+  minContacts: supportAuditShape.minContacts,
+  summaryOnly: supportAuditShape.summaryOnly,
+  hz: z
+    .number()
+    .positive()
+    .max(1000)
+    .default(120)
+    .describe(
+      'Approximate playback rate. Rounds to a whole number of intervals across the exported clip.',
+    ),
+}
+const playbackOptions = z.strictObject(glbSupportShape)
+export async function auditGlbSupport(
+  bytes: Uint8Array,
+  input: z.input<typeof playbackOptions>,
+  module?: WebAssembly.Module,
+) {
+  const { hz, ...args } = playbackOptions.parse(input)
+  const selected = new Set([...args.objects, ...args.loads.map((l) => l.object)])
+  const source = await playbackFrames(bytes, selected, hz, module)
+  const result = await auditSupport(source, { ...args, review: false })
+  return { ...result, sha256: sha256(bytes), duration: source.duration, hz: source.hz }
+}
+
 export async function auditSupport(
-  scene: Scene,
+  source: Scene | Awaited<ReturnType<typeof playbackFrames>>,
   args: Options,
   observer?: {
     footprint?: (sample: SupportSample) => void
@@ -124,7 +158,8 @@ export async function auditSupport(
   if (new Set(objects).size !== objects.length) throw Error('Select distinct support objects')
   if (minContacts > objects.length) throw Error('minContacts exceeds support count')
   if (new Set(loads.map((l) => l.object)).size !== loads.length) throw Error('Duplicate load object')
-  const bodies = expandedPhysics(scene)?.bodies
+  const scene = 'frames' in source ? undefined : source
+  const bodies = scene ? expandedPhysics(scene)?.bodies : undefined
   const fitNames = loads
     .filter(({ object, centerMm, kg, inertiaKgMm2 }) => {
       if (inertiaKgMm2 && !args.inertial) throw Error('Inertia requires an inertial audit')
@@ -137,7 +172,7 @@ export async function auditSupport(
       return !centerMm && body?.type === 'dynamic' && body.compound
     })
     .map((l) => l.object)
-  const fitted = fitNames.length ? inspectMass(evaluate(scene), fitNames) : undefined
+  const fitted = fitNames.length && scene ? inspectMass(evaluate(scene), fitNames) : undefined
   const masses = loads.map(({ object, kg, centerMm, inertiaKgMm2 }) => {
     const body = bodies?.[object]
     const mass = kg ?? (body?.type === 'dynamic' ? body.mass : undefined)
@@ -154,12 +189,15 @@ export async function auditSupport(
   if (!Number.isFinite(totalKg)) throw Error('Invalid total mass')
   if (args.inertial && args.equilibrium) throw Error('Choose inertial or equilibrium')
   const equilibrium = args.equilibrium && equilibriumForces(totalKg, args.equilibrium)
-  const { frames, axis, samples } = auditFrames(
-    scene,
-    args,
-    masses.filter((m) => m.inertiaKgMm2).map((m) => m.object),
-  )
-  const dt = scene.physics?.dt
+  const { frames, axis, samples } =
+    'frames' in source
+      ? source
+      : auditFrames(
+          source,
+          args,
+          masses.filter((m) => m.inertiaKgMm2).map((m) => m.object),
+        )
+  const dt = scene?.physics?.dt
   if (args.inertial && samples.length < 3) throw Error('Inertial audit requires at least three samples')
   const times = args.inertial ? motionTimes(axis, samples, dt) : samples
   const checking = args.inertial?.checkFriction
@@ -175,7 +213,7 @@ export async function auditSupport(
   let remaining = 15_000_000
   let index = 0
   const scales = new Map<string, Vector3>()
-  type Pose = LoadPose & { frame: Frame; sample: number; center: Vector3 }
+  type Pose = LoadPose & { frame: Pick<Frame, 'model'>; sample: number; center: Vector3 }
   let previous: LoadPose | undefined, pending: Pose | undefined
   for await (const incoming of frames) {
     const time = samples[index]
@@ -251,6 +289,7 @@ export async function auditSupport(
         loadXY: loadXY ?? undefined,
       },
       args.review ? 256 : 4096,
+      'frames' in source ? source.module : undefined,
     )
     if (observer?.footprint && loadXY && areaMm2 > 0) {
       if (!polygonXY || polygonXY.length > 256)

@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rigidWasmFile } from '../src/portable/files.js'
-import { auditGlbMotion, evaluate, glb, openStudio } from '../src/sdk.js'
+import { auditGlbSupport, auditGlbMotion, evaluate, glb, openStudio } from '../src/sdk.js'
 import { sha256 } from '../src/digest.js'
 import animation from '../examples/animation.json' with { type: 'json' }
 import scores from '../benchmarks/sway/scores.json' with { type: 'json' }
@@ -209,4 +209,79 @@ test('waypoints catch a 20 mm shortfall even with perfectly stationary landings'
     auditGlbMotion(data, { waypoints: [{ ...waypoints[0], time: 3 }] }),
     /exceeds clip/,
   )
+})
+
+test('delivered support reproduces a known quadratic acceleration in Z-up millimetres', async () => {
+  const bytes = await glb(
+    evaluate({
+      ...scene,
+      parts: {
+        base: { ...part, dimensions: [100, 80, 10], position: [0, 0, 5] },
+        load: { ...part, position: [0, 0, 100] },
+      },
+      animation: {
+        duration: 1,
+        tracks: [
+          {
+            target: 'parts.load.position',
+            keys: [0, 0.5, 1].map((time) => ({ time, value: [20 * time * time, 10, 100] })),
+          },
+        ],
+      },
+    }),
+    { motion: { fps: 2 }, shot: false },
+  )
+  const checks = {
+    objects: ['base'],
+    planeZ: 0,
+    loads: [{ object: 'load', kg: 2 }],
+    hz: 2,
+    inertial: { gravityMmS2: [0, 0, -10000] as [number, number, number] },
+  }
+  const result = await auditGlbSupport(bytes, checks)
+  assert.equal(result.passed, true)
+  assert.equal(result.sampleCount, 1)
+  const row = result.timeline[0]
+  assert.ok(Math.abs(row.loadXY![0] - 4.6) < 1e-4)
+  assert.ok(Math.abs(row.loadXY![1] - 10) < 1e-4)
+  assert.ok(Math.abs(row.marginMm! - 30) < 1e-4)
+  assert.equal(result.sha256, sha256(bytes))
+  await assert.rejects(auditGlbSupport(bytes, { ...checks, hz: 600 }), /samples/)
+  await assert.rejects(auditGlbSupport(bytes, { ...checks, loads: [{ object: 'load', kg: 0 }] }))
+})
+test('native and WASM playback agree on a changing support footprint and leg loads', async () => {
+  const checks = {
+    objects: ['leftSole', 'rightSole'],
+    planeZ: 0,
+    minContacts: 1,
+    minMargin: 2,
+    hz: 240,
+    loads: [
+      { object: 'body', kg: 2 },
+      { object: 'head', kg: 1 },
+      ...['left', 'right'].flatMap((s) =>
+        Object.entries({
+          Arm: 0.2,
+          Hand: 0.1,
+          Thigh: 0.08,
+          Knee: 0.02,
+          Shin: 0.06,
+          Boot: 0.1,
+          Sole: 0.04,
+        }).map(([part, kg]) => ({ object: s + part, kg })),
+      ),
+    ],
+    inertial: { gravityMmS2: [0, 0, -9810] as [number, number, number], staticFriction: 0.6 },
+    summaryOnly: true,
+  }
+  for (const rig of ['balanced', 'dense']) {
+    const bytes = readFileSync(new URL('../benchmarks/sway/' + rig + '.glb', import.meta.url))
+    const native = await auditGlbSupport(bytes, checks)
+    const web = await auditGlbSupport(bytes, checks, wasm)
+    assert.equal(native.passed, rig === 'dense')
+    assert.equal(native.sampleCount, 479)
+    assert.equal(native.failures, web.failures)
+    assert.equal(native.lowestMarginSample, web.lowestMarginSample)
+    assert.ok(Math.abs(native.timeline.at(-1)!.marginMm! - web.timeline.at(-1)!.marginMm!) < 1e-6)
+  }
 })

@@ -77,6 +77,18 @@ test('chain command previews, rejects a coarse bake and commits a passing revisi
   const coarse = await studio.call('animate_chains', { ...args, preview: false, fps: 1 })
   assert.equal(coarse.audit.passed, false)
   assert.equal(coarse.committed, false)
+  const support = {
+    objects: ['table'],
+    loads: [{ object: 'pin', kg: 1 }],
+    planeZ: -50,
+    hz: 30,
+    inertial: { gravityMmS2: [0, 0, -9810] as P },
+  }
+  const unsupported = await studio.call('animate_chains', { ...args, preview: false, support })
+  assert.ok(unsupported.audit.passed)
+  assert.equal(unsupported.support?.passed, false)
+  assert.equal(unsupported.passed, false)
+  assert.equal(unsupported.committed, false)
   const preview = await studio.call('animate_chains', args)
   assert.equal(preview.audit.passed, true)
   assert.equal(preview.committed, false)
@@ -90,6 +102,14 @@ test('chain command previews, rejects a coarse bake and commits a passing revisi
     chains: [mechanism.parts],
   })
   assert.equal(playback.sha256, preview.audit.sha256)
+  const delivered = await studio.call('audit_glb_support', {
+    revision: saved.revision,
+    motion: { fps: 30 },
+    shot: false,
+    ...support,
+  })
+  assert.equal(delivered.sha256, playback.sha256)
+  assert.equal(delivered.failures, unsupported.support?.failures)
   await assert.rejects(studio.call('animate_chains', { ...args, preview: false }), /conflict/i)
 })
 test('five targets replace the prior leg solution without changing the head track', async () => {

@@ -49,7 +49,7 @@ export function supportState(clearance: number, tolerance: number) {
 }
 
 export function measureSupport(
-  { model }: Frame,
+  { model }: Pick<Frame, 'model'>,
   { objects, planeZ, tolerance, loadXY }: Omit<Options, 'seat' | 'minMargin'>,
   polygonLimit = 256,
   module?: WebAssembly.Module,

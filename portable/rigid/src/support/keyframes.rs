@@ -155,7 +155,21 @@ pub fn run(packet: &mut [f64]) -> i32 {
     let mut active = Vec::new();
     let mut budget = 30_000_000usize;
     let mut full = true;
+    let mut restarted = false;
     for iteration in 0..4096 {
+        // Nearly parallel constraints can keep exchanging dual weight
+        // long after the primal iterate is close to feasible. Restart once
+        // from that iterate, prioritizing feasibility over minimum travel.
+        if !restarted && (iteration >= 2048 || budget <= 15_000_000) {
+            for s in &mut samples {
+                for plane in &mut s.planes {
+                    plane.dual = 0.;
+                }
+            }
+            disks.fill([0.; 2]);
+            full = true;
+            restarted = true;
+        }
         full |= iteration % 32 == 0;
         if full {
             active.clone_from(&all);

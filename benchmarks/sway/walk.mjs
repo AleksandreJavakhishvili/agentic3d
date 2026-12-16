@@ -3,10 +3,12 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { animateChains, evaluate, fitBalance, glb } from '../../src/sdk.js'
 import { AnimationMixer, Box3, LoopOnce } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { upperBody, fullBody, supportCheck } from './loads.mjs'
+const dense = process.argv.includes('--dense')
 const scene = JSON.parse(readFileSync(new URL('agentic3d/result.json', import.meta.url)))
 const sides = ['left', 'right']
 const tall = process.argv.includes('--tall')
-const balanced = tall || process.argv.includes('--balanced')
+const balanced = dense || tall || process.argv.includes('--balanced')
 const rise = tall ? 30 : 0
 if (tall) {
   scene.parts.body.position[2] += rise
@@ -84,18 +86,11 @@ const support = {
   objects: sides.map((s) => s + 'Sole'),
   planeZ: 0,
   minContacts: 1,
-  minMargin: 2,
+  minMargin: dense ? 6 : 2,
   maxShiftMm: 40,
   times: Array.from({ length: 97 }, (_, i) => i / 48),
   refineStep: 1 / 240,
-  loads: [
-    { object: 'body', kg: 2 },
-    { object: 'head', kg: 1 },
-    ...sides.flatMap((s) => [
-      { object: s + 'Arm', kg: 0.2 },
-      { object: s + 'Hand', kg: 0.1 },
-    ]),
-  ],
+  loads: upperBody,
   inertial: { gravityMmS2: [0, 0, -9810], staticFriction: 0.6 },
 }
 if (balanced) {
@@ -127,9 +122,11 @@ const fit = await animateChains(scene, {
     time: 2,
     centerMm: [i ? 44 : -44, -170, 5],
   })),
-  fps: 48,
+  fps: dense ? 240 : 48,
+  support: dense ? supportCheck(fullBody, 240) : undefined,
 })
-if (!fit.audit.passed) throw Error(JSON.stringify(fit.audit.results))
+if (!fit.passed)
+  throw Error(JSON.stringify({ geometry: fit.audit.results, support: fit.support?.firstFailure }))
 const bytes = await glb(evaluate({ ...scene, ...fit.changes }), {
   shot: false,
   motion: { fps: fit.fps },
@@ -170,6 +167,14 @@ if (balanced) {
     check.before.timeline.map((t) => t.marginMm),
   )
 }
-const filename = tall ? 'tall.glb' : balanced ? 'balanced.glb' : 'walk.glb'
+const filename = dense
+  ? tall
+    ? 'dense-tall.glb'
+    : 'dense.glb'
+  : tall
+    ? 'tall.glb'
+    : balanced
+      ? 'balanced.glb'
+      : 'walk.glb'
 writeFileSync(new URL(filename, import.meta.url), bytes)
 console.log({ peaks, results: fit.audit.results })

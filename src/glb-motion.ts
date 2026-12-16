@@ -6,8 +6,9 @@ import { timeline, type CaptureSource } from './timeline.js'
 import { pose, type addShot } from './shot.js'
 import type { Frame } from './types.js'
 
+export const bakeRate = z.int().min(1).max(240)
 export const bakeSchema = z.strictObject({
-  fps: z.number().int().min(1).max(120).default(30),
+  fps: bakeRate.default(30),
   duration: z.number().min(0.001).max(60).optional(),
   interpolation: z.enum(['LINEAR', 'STEP']).default('LINEAR'),
 })

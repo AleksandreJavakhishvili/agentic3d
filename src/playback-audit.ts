@@ -126,17 +126,13 @@ function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module) {
   }
   const task = meshPacket(model, [...nodes.keys()], { kernel: 'mesh_extents_v1', module })
   if (task.run()) throw Error('Invalid playback geometry')
-  return new Map([...nodes.values()].map((node, i) => [node, task.packet.slice(8 * i, 8 * i + 6)]))
+  return {
+    model,
+    bounds: new Map([...nodes.values()].map((node, i) => [node, task.packet.slice(8 * i, 8 * i + 6)])),
+  }
 }
 
-export async function auditGlbMotion(
-  bytes: Uint8Array,
-  input: z.input<typeof schema>,
-  module?: WebAssembly.Module,
-) {
-  const options = schema.parse(input)
-  const rules = rulesFor(options)
-  const selected = new Set(rules.flatMap((r) => [r.object, ...(r.joints ?? [])]))
+async function decodePlayback(bytes: Uint8Array, selected: Set<string>, module?: WebAssembly.Module) {
   const io = new NodeIO().registerExtensions([
     KHRLightsPunctual,
     KHRMaterialsIOR,
@@ -161,7 +157,7 @@ export async function auditGlbMotion(
     for (let n: Node | null = object; n && !nodes.has(n); n = n.getParentNode()) path.push(n)
     for (const n of path.reverse()) nodes.set(n, nodes.size + 1)
   }
-  const bounds = localBounds(objects, module)
+  const { bounds, model } = localBounds(objects, module)
   const tracks = new Map<Node, Map<string, AnimationSampler>>()
   const keys = new Set([0])
   const inputs = new Set<Accessor>()
@@ -190,8 +186,110 @@ export async function auditGlbMotion(
     fields.set(path, sampler)
     tracks.set(node, fields)
   }
-  // Match glTF FLOAT inputs and include contact boundaries even between keys.
   const duration = Math.max(...keys)
+  function packet(times: number[], ruleCount: number, toleranceMm: number) {
+    const count = times.length
+    if (count < 2 || count > 30001 || nodes.size > 4096 || count * (nodes.size + ruleCount) > 4_000_000)
+      throw Error('Playback needs 2–30001 samples and at most four million node and rule evaluations')
+    const chunks: ArrayLike<number>[] = [[nodes.size, count, ruleCount, toleranceMm], times]
+    for (const [node] of nodes) {
+      const parent = node.getParentNode()
+      chunks.push([parent ? nodes.get(parent)! : 0], bounds.get(node) ?? [0, 0, 0, 0, 0, 0])
+      for (const [path, rest] of [
+        ['translation', node.getTranslation()],
+        ['rotation', node.getRotation()],
+        ['scale', node.getScale()],
+      ] as const) {
+        const sampler = tracks.get(node)?.get(path)
+        if (!sampler) {
+          chunks.push([1, 0, 0], rest)
+          continue
+        }
+        const input = sampler.getInput()!.getArray(),
+          output = sampler.getOutput()
+        const values = output?.getArray()
+        if (
+          !input ||
+          !values ||
+          output?.getNormalized() ||
+          output?.getType() !== (path === 'rotation' ? 'VEC4' : 'VEC3') ||
+          values.length !== rest.length * input.length
+        )
+          throw Error('Invalid transform channel: ' + node.getName())
+        chunks.push([input.length, Number(sampler.getInterpolation() === 'STEP')], input, values)
+      }
+    }
+    const index = (id: string) => nodes.get(objects.get(id)!)!
+    return { chunks, index }
+  }
+  return { duration, keys, model, packet }
+}
+
+function play(chunks: ArrayLike<number>[], module?: WebAssembly.Module, reserve = 0) {
+  const size = chunks.reduce((n, chunk) => n + chunk.length, reserve)
+  if (size > 8_000_000) throw Error('Playback packet exceeds eight million values')
+  const batch = fixedBatch('playback_v1', size, module)
+  let offset = 0
+  for (const chunk of chunks) {
+    batch.packet.set(chunk, offset)
+    offset += chunk.length
+  }
+  if (batch.run()) throw Error('Invalid playback transforms, times or link dimensions')
+  return batch.packet
+}
+
+// Use a uniform time grid, independent of knot density, for finite differences.
+export async function playbackFrames(
+  bytes: Uint8Array,
+  selected: Set<string>,
+  hz: number,
+  module?: WebAssembly.Module,
+) {
+  const { duration, model, packet } = await decodePlayback(bytes, selected, module)
+  const intervals = Math.round(duration * hz)
+  if (intervals < 2 || intervals >= 600) throw Error('Choose a playback rate yielding 3–600 samples')
+  const samples = Array.from({ length: intervals + 1 }, (_, i) => (duration * i) / intervals)
+  const { chunks, index } = packet(samples, selected.size, 0)
+  for (const id of selected) chunks.push([7, index(id), 0, 0])
+  const matrices = play(chunks, module, 16 * samples.length * selected.size)
+  const meshes: import('./types.js').Model['meshes'] = Object.create(null)
+  for (const [name, mesh] of Object.entries(model.meshes)) {
+    meshes[name] = { positions: Array.from(mesh.positions), indices: Array.from(mesh.indices) }
+  }
+  function* frames() {
+    let offset = 0
+    for (const _ of samples) {
+      const objects: IndexedModel['objects'] = Object.create(null)
+      for (const id of selected) {
+        objects[id] = {
+          ...model.objects[id],
+          matrix: Array.from(matrices.subarray(offset, offset + 16)),
+        }
+        offset += 16
+      }
+      yield { model: { meshes, objects } }
+    }
+  }
+  return {
+    samples,
+    frames: frames(),
+    axis: 'seconds' as const,
+    duration,
+    hz: intervals / duration,
+    module,
+  }
+}
+
+export async function auditGlbMotion(
+  bytes: Uint8Array,
+  input: z.input<typeof schema>,
+  module?: WebAssembly.Module,
+) {
+  const options = schema.parse(input)
+  const rules = rulesFor(options)
+  const selected = new Set(rules.flatMap((r) => [r.object, ...(r.joints ?? [])]))
+  const { duration, keys, packet } = await decodePlayback(bytes, selected, module)
+  // Match glTF FLOAT inputs and include contact boundaries even between keys.
   for (const { start, end } of options.contacts) {
     const a = Math.fround(start),
       b = Math.fround(end)
@@ -205,7 +303,7 @@ export async function auditGlbMotion(
     keys.add(at)
   }
   const count = (keys.size - 1) * options.substeps + 1
-  if (count < 2 || count > 30001 || nodes.size > 4096 || count * (nodes.size + rules.length) > 4_000_000)
+  if (count < 2 || count > 30001)
     throw Error('Playback needs 2–30001 samples and at most four million node and rule evaluations')
   const times = [0]
   for (const t of [...keys].sort((a, b) => a - b).slice(1)) {
@@ -215,35 +313,7 @@ export async function auditGlbMotion(
   }
   const sampleIndex = new Map(times.map((t, i) => [t, i]))
   const at = (time: number) => sampleIndex.get(Math.fround(time))!
-  const chunks: ArrayLike<number>[] = [[nodes.size, count, rules.length, options.toleranceMm], times]
-  for (const [node] of nodes) {
-    const parent = node.getParentNode()
-    chunks.push([parent ? nodes.get(parent)! : 0], bounds.get(node) ?? [0, 0, 0, 0, 0, 0])
-    for (const [path, rest] of [
-      ['translation', node.getTranslation()],
-      ['rotation', node.getRotation()],
-      ['scale', node.getScale()],
-    ] as const) {
-      const sampler = tracks.get(node)?.get(path)
-      if (!sampler) {
-        chunks.push([1, 0, 0], rest)
-        continue
-      }
-      const input = sampler.getInput()!.getArray(),
-        output = sampler.getOutput()
-      const values = output?.getArray()
-      if (
-        !input ||
-        !values ||
-        output?.getNormalized() ||
-        output?.getType() !== (path === 'rotation' ? 'VEC4' : 'VEC3') ||
-        values.length !== rest.length * input.length
-      )
-        throw Error('Invalid transform channel: ' + node.getName())
-      chunks.push([input.length, Number(sampler.getInterpolation() === 'STEP')], input, values)
-    }
-  }
-  const index = (id: string) => nodes.get(objects.get(id)!)!
+  const { chunks, index } = packet(times, rules.length, options.toleranceMm)
   const kinds = { link: 0, planted: 1, loop: 2, contact: 3, floor: 5, waypoint: 6 }
   const points: number[][] = []
   for (const r of rules) {
@@ -256,17 +326,9 @@ export async function auditGlbMotion(
     chunks.push([r.ground ? 4 : kinds[r.kind], index(r.object), ...refs])
   }
   chunks.push(...points)
-  const size = chunks.reduce((n, chunk) => n + chunk.length, 0)
-  if (size > 8_000_000) throw Error('Playback packet exceeds eight million values')
-  const batch = fixedBatch('playback_v1', size, module)
-  let offset = 0
-  for (const chunk of chunks) {
-    batch.packet.set(chunk, offset)
-    offset += chunk.length
-  }
-  if (batch.run()) throw Error('Invalid playback transforms, times or link dimensions')
+  const output = play(chunks, module)
   const results = rules.map((r, i) => {
-    const [maxErrorMm, worstTime, failures, first] = batch.packet.subarray(i * 4, i * 4 + 4)
+    const [maxErrorMm, worstTime, failures, first] = output.subarray(i * 4, i * 4 + 4)
     return { ...r, maxErrorMm, worstTime, failures, firstFailure: failures ? first : null }
   })
   return {
