@@ -1,3 +1,4 @@
+import { playbackTime } from './animation-clock.js'
 import { rotationObserver } from './audit-frames.js'
 import { z } from 'zod'
 import { deforms, sampleTimes } from './clip.js'
@@ -68,7 +69,9 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
   const animation = scene.animation
   if (animation && !capture.replay) {
     if (animation.loop && end / animation.duration > 4096) throw Error('Trajectory exceeds 4096 cycles')
-    const keys = new Set(animation.tracks.flatMap((t) => t.keys.map((k) => k.time)))
+    const keys = new Set(
+      animation.tracks.flatMap((t) => t.keys.map((k) => playbackTime(animation!, k.time))),
+    )
     for (let cycle = 0; cycle * animation.duration < end; cycle++) {
       const offset = cycle * animation.duration
       for (const key of keys) {

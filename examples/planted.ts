@@ -352,31 +352,53 @@ const stancePins = pins
       { ...pin, start: (0.875 + offset) / 2, end: 1, anchorMm: [x, y - 64, z] as P },
     ]
   })
-const recovered = await balanceExport(rushed, {
+const timingChecks = {
   sourceHz: 48,
   refineStep: 1 / 96,
-  candidates: [48, 64],
-  timeScales: [1.5, 2],
   support: supportChecks,
   trajectory: { objects: Object.keys(rigs), hz: 96, toleranceMm: 0.5, pins: stancePins },
+}
+async function deliverTiming(name: string, result: Awaited<ReturnType<typeof balanceExport>>) {
+  writeFileSync(join(dir, name + '-timing.json'), JSON.stringify(result, null, 2))
+  if (!result.selected || !result.changes || result.selected.timeScale === 1)
+    throw Error('Expected the rushed walk to require retiming')
+  const restored = evaluate(patch(rushed, result.changes))
+  const bytes = await glb(restored, result.selected.options)
+  const report = await auditGlbSupport(bytes, {
+    ...supportInput,
+    hz: 96,
+    loadSharing: true,
+    review: true,
+  })
+  if (!report.passed || report.sha256 !== result.selected.sha256)
+    throw Error('Timing preview differs from delivery')
+  writeFileSync(join(dir, name + '.glb'), bytes)
+  writeFileSync(join(dir, name + '.json'), JSON.stringify(restored.scene))
+  copyFileSync(report.review!, join(dir, name + '.html'))
+  console.log({ name, recoveredSeconds: result.selected.duration })
+}
+const recovered = await balanceExport(rushed, {
+  ...timingChecks,
+  candidates: [48, 64],
+  timeScales: [1.5, 2],
 })
-writeFileSync(join(dir, 'walk-timing.json'), JSON.stringify(recovered, null, 2))
-if (!recovered.selected || !recovered.changes || recovered.selected.timeScale === 1)
-  throw Error('Expected the rushed walk to require retiming')
-const restored = evaluate(patch(rushed, recovered.changes))
-const restoredBytes = await glb(restored, recovered.selected.options)
-const restoredAudit = await auditGlbSupport(restoredBytes, {
-  ...supportInput,
-  hz: 96,
-  loadSharing: true,
-  review: true,
+await deliverTiming('retimed', recovered)
+copyFileSync(join(dir, 'retimed-timing.json'), join(dir, 'walk-timing.json'))
+
+// Hold duration, candidate rates, contact pins and tolerances fixed across both strategies.
+const comparison = { ...timingChecks, candidates: [64, 96] }
+const local = await balanceExport(rushed, {
+  ...comparison,
+  timeWindow: { failureRadius: 0.125 },
+  timeScales: [1.125],
 })
-if (!restoredAudit.passed || restoredAudit.sha256 !== recovered.selected.sha256)
-  throw Error('Timing preview differs from delivery')
-writeFileSync(join(dir, 'retimed.glb'), restoredBytes)
-writeFileSync(join(dir, 'retimed.json'), JSON.stringify(restored.scene))
-copyFileSync(restoredAudit.review!, join(dir, 'retimed.html'))
-console.log({ recoveredSeconds: recovered.selected.duration })
+await deliverTiming('local', local)
+const uniform = await balanceExport(rushed, {
+  ...comparison,
+  timeScales: [local.selected!.duration / rushed.animation!.duration],
+})
+writeFileSync(join(dir, 'uniform-timing.json'), JSON.stringify(uniform, null, 2))
+console.log({ uniform: uniform.passed, local: local.passed })
 
 // Reconstruct all sole rim positions with an independent glTF player.
 const player = await new GLTFLoader().parseAsync(Uint8Array.from(walkBytes).buffer, '')

@@ -1,3 +1,4 @@
+export { playbackTime, sourceTime } from './animation-clock.js'
 export { balanceExport, retimeAnimation } from './balance-export.js'
 export { fitContacts } from './characters/fit-contacts.js'
 export { auditGlbTrajectory } from './trajectory.js'

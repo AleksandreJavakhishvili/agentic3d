@@ -1,3 +1,4 @@
+import { playbackTime } from './animation-clock.js'
 import { z } from 'zod'
 import { captureVertices, vertexDrift } from './mesh-packet.js'
 import { animationTime, splineBasis, trackBasis } from './animation.js'
@@ -94,7 +95,7 @@ export function solveKeyMotion(
   if (code === -2) return null
   if (code) throw Error('Invalid keyed motion packet')
   return track.keys.map((key, k) => ({
-    time: key.time,
+    time: playbackTime(animation, key.time),
     shiftXY: [batch.packet[2 * k], batch.packet[2 * k + 1]] as [number, number],
   }))
 }

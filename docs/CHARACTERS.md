@@ -351,6 +351,16 @@ The SDK helper `retimeAnimation(scene, factor)` scales the duration and every ke
 
 The walking example compresses a two-second walk to one second. The margin fails at 0.75 seconds. At 1.5 seconds the 48 fps bake passes the support checks but the first left sole point drifts 0.048 mm at landing. The 64 fps bake passes both stance intervals for each of 56 rim points within 0.001 mm and passes support at 24, 48 and 96 Hz. Inspect `walk-timing.json`, `retimed.json`, `retimed.glb` and `retimed.html` from the same example run. The checks cover sampled motion and the stated mass model.
 
+### Slow one part of a movement
+
+Add `timeWindow: { failureRadius: 0.125 }` to `balance_export` to center a slowdown on the first failed source support sample, including the refined grid. If the source passes, the first failed playback support sample across the nominal exports can supply the center. Without a support failure the automatic search has no time to target. Use `timeWindow: { start: 0.625, end: 0.875 }` to specify a window yourself. Times are in seconds on the current clip, and automatic windows stop at its endpoints.
+
+Each factor in `timeScales` multiplies the window length. For example, `[1.125]` adds 31.25 ms to a 250 ms interval. A quintic easing curve applies the delay gradually, with zero added velocity and acceleration at the joins. Poses before the window keep their original time. Later poses move by a fixed delay. A narrow window can increase acceleration at its edges, so the entire clip still goes through the source and delivery checks. The search tries one window per invocation.
+
+The SDK also accepts `retimeAnimation(scene, 1.125, { start: 0.625, end: 0.875 })`. Local edits preserve authored track times, including evenly spaced spline controls. The optional `animation.timing` stores the original duration and up to eight ordered delays. Each delay uses the clock produced by the preceding edit. Use `playbackTime(animation, key.time)` to locate an event and `sourceTime(animation, seconds)` to recover its authored time within a cycle. The GLB bakes the resulting motion.
+
+The walking example compares that local correction with a uniform stretch to exactly the same 1.03125 seconds. Both use 64 and 96 fps candidates, the same support thresholds and 112 stance pins. The local 96 fps bake passes, while both uniform candidates miss contact tolerances. Inspect `local-timing.json`, `uniform-timing.json`, `local.json`, `local.glb` and `local.html` for the decisions and playback. This comparison tests one motion and those candidate rates.
+
 ### Select a motion export
 
 Use `optimize_motion` with a revision or call `optimizeMotion(frame, options)` from the SDK. Supply up to 16 distinct integer bake rates from 1 to 240 fps. The optimizer tests the encoded bytes for each rate. It returns the smallest passing file's size, SHA-256 and export options. Equal sizes favor the lower rate. If all fail, `selected` is null. The command leaves history untouched.

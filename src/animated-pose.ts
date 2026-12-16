@@ -1,3 +1,4 @@
+import { playbackTime } from './animation-clock.js'
 import { Matrix4 } from 'three'
 import { animationTime, rotationTravel, sampleTrack } from './animation.js'
 import { expandedParts } from './game/prefabs.js'
@@ -35,7 +36,9 @@ export function poseSampler(scene: Scene, bodies: Set<string>, layout = expanded
       keyTimes() {
         return [
           ...(parent?.keyTimes() ?? []),
-          ...[position, rotation].flatMap((track) => track?.keys.map((k) => k.time) ?? []),
+          ...[position, rotation].flatMap(
+            (track) => track?.keys.map((k) => playbackTime(animation!, k.time)) ?? [],
+          ),
         ]
       },
       turn(seconds) {

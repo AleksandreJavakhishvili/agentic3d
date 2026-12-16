@@ -232,3 +232,45 @@ test('uniform cubic part positions preserve endpoints and blend across controls'
   path.keys[1].time = 1.6
   assert.throws(() => animated([path]), /evenly spaced/)
 })
+
+test('localized timing preserves spline poses, step boundaries and full loop travel', async () => {
+  const { retimeAnimation, playbackTime, sourceTime } = await import('../src/sdk.js')
+  const source = animated(
+    [
+      { ...track('parts.vane.rotation', [0, 0, 0], [0, 0, 360], [0, 0, 720]), interpolation: 'step' },
+      { ...track('parts.vane.position', [0, 0, 1], [1, 2, 3], [3, 2, 1]), interpolation: 'bspline' },
+      track('lights.key.power', 100, 500),
+      track('camera.span', 20, 40),
+    ],
+    true,
+  )
+  const delayed = retimeAnimation(source, 4, { start: 1, end: 3 })
+  const a = delayed.animation!
+  assert.equal(a.duration, 10)
+  assert.deepEqual(a.tracks, source.animation.tracks)
+  assert.equal(source.animation.duration, 4)
+  const at = rotationTravel(a, a.tracks[0])
+  assert.equal(at(4.999), 0)
+  assert.equal(at(5), 360)
+  assert.equal(at(9), 720)
+  assert.equal(at(19) - at(10), 720)
+  for (const t of [0.25, 1, 1.25, 1.5, 2, 2.75, 3, 3.75]) {
+    const played = playbackTime(a, t)
+    assert.ok(Math.abs(sourceTime(a, played) - t) < 1e-12)
+    const orig = sampleScene(source, t),
+      next = sampleScene(delayed, played)
+    assert.deepEqual(next.parts, orig.parts)
+    assert.deepEqual(next.lights, orig.lights)
+    assert.deepEqual(next.camera, orig.camera)
+  }
+  const nested = retimeAnimation(delayed, 1.5, { start: 5, end: 7 })
+  const combined = retimeAnimation(nested, 2).animation!
+  assert.equal(combined.duration, 22)
+  for (let i = 0; i <= 128; i++) {
+    const t = i / 16
+    assert.ok(Math.abs(sourceTime(combined, playbackTime(combined, t)) - t) < 1e-12)
+  }
+  assert.throws(() => animationSchema.parse({ ...a, duration: 6 }))
+  assert.throws(() => retimeAnimation(source, 1.5, { start: 0, end: 5 }))
+  assert.throws(() => retimeAnimation(source, 1.5, { start: 2, end: 2 }))
+})

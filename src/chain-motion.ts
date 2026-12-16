@@ -1,3 +1,4 @@
+import { sourceTime } from './animation-clock.js'
 import { z } from 'zod'
 import { id } from './id.js'
 import { animationSchema } from './animation.js'
@@ -105,6 +106,7 @@ export async function animateChains(
   if (animation.duration > 60 || animation.duration * fps > 1023)
     throw Error('Chain bake exceeds 60 seconds or 1024 samples')
   const times = sampleTimes(animation.duration, fps)
+  const authoredTimes = times.map((t) => sourceTime(animation, t))
   const tracks = animation.tracks.filter((t) => !targets.has(t.target))
   if (times.length * targets.size + tracks.reduce((n, t) => n + t.keys.length, 0) > 16384)
     throw Error('Chain bake exceeds 16384 keys')
@@ -148,7 +150,7 @@ export async function animateChains(
       tracks.push({
         target: 'parts.' + id + '.' + channel,
         interpolation: 'linear',
-        keys: times.map((time, i) => {
+        keys: authoredTimes.map((time, i) => {
           const offset = header + i * row + start
           const value: P = [batch.packet[offset], batch.packet[offset + 1], batch.packet[offset + 2]]
           return { time, value }

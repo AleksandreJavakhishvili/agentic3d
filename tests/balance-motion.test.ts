@@ -353,6 +353,32 @@ test('balance_export preserves poses and retimes pins until capped twist passes 
       inertial: { gravityMmS2: [0, 0, -1000] as [number, number, number], staticFriction: 0.86 },
     },
   }
+  const windowOptions = {
+    ...options,
+    timeWindow: { failureRadius: 0.25 },
+    timeScales: [1.5, 2, 3, 4],
+    candidates: [16, 32],
+    trajectory: { ...options.trajectory, toleranceMm: 0.5 },
+  }
+  const playbackOnly = await studio.call('balance_export', {
+    ...windowOptions,
+    support: { ...options.support, inertial: { ...options.support.inertial, staticFriction: 1.2 } },
+  })
+  assert.equal(playbackOnly.attempts[0].sourceFailures, 0)
+  assert.deepEqual(playbackOnly.selected?.timeWindow, { start: 0, end: 0.5 })
+  const local = await studio.call('balance_export', windowOptions)
+  assert.ok(local.selected && local.changes, JSON.stringify(local.attempts))
+  assert.deepEqual(local.selected.timeWindow, { start: 0, end: 0.5 })
+  assert.deepEqual(local.changes.animation.tracks, animation.tracks)
+  assert.deepEqual(local.selected.pins, [
+    {
+      ...pin,
+      // Quintic smootherstep at one quarter of the window.
+      start: 0.125 + (local.selected.duration - 0.5) * 0.103515625,
+      end: local.selected.duration,
+    },
+  ])
+  assert.equal(local.selected.duration, 0.5 * local.selected.timeScale)
   const bounded = await studio.call('balance_export', { ...options, timeScales: [2] })
   assert.equal(bounded.changes, null)
   assert.equal(bounded.selected, null)

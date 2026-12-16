@@ -1,3 +1,4 @@
+import { clipTime, sourceTime, timingSchema, delayTime } from './animation-clock.js'
 import { z } from 'zod'
 import type { Scene } from './types.js'
 
@@ -83,9 +84,28 @@ export const animationSchema = z
   .strictObject({
     duration: z.number().positive().max(3600).describe('Seconds'),
     loop: z.boolean().optional(),
+    timing: timingSchema.optional(),
     tracks: z.array(track).min(1).max(256),
   })
-  .superRefine(({ duration, tracks }, ctx) => {
+  .superRefine(({ duration, tracks, timing }, ctx) => {
+    if (timing) {
+      let length = timing.sourceDuration
+      for (const [i, d] of timing.delays.entries()) {
+        if (d.end > length)
+          ctx.addIssue({
+            code: 'custom',
+            path: ['timing', 'delays', i],
+            message: 'Delay exceeds input duration',
+          })
+        length = delayTime(length, d)
+      }
+      if (Math.abs(length - duration) > 1e-10)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['duration'],
+          message: 'Duration must include every timing delay',
+        })
+    }
     const seen = new Set<string>()
     let count = 0
     for (const [i, { target, keys }] of tracks.entries()) {
@@ -98,7 +118,7 @@ export const animationSchema = z
       seen.add(target)
       count += keys.length
       for (const [j, key] of keys.entries()) {
-        if (key.time > duration || (j > 0 && key.time <= keys[j - 1].time)) {
+        if (key.time > (timing?.sourceDuration ?? duration) || (j > 0 && key.time <= keys[j - 1].time)) {
           ctx.addIssue({
             code: 'custom',
             path: ['tracks', i, 'keys', j, 'time'],
@@ -179,7 +199,9 @@ export function rotationTravel(animation: Animation, track: Animation['tracks'][
   const total = lengths.at(-1)! + distance(keys.at(-1)!.value, keys[0].value, true)
   return (seconds: number) => {
     const time = animationTime(animation, seconds)
-    const cycles = animation.loop ? Math.round((seconds - time) / animation.duration) : 0
+    const cycles = animation.loop
+      ? Math.round((seconds - clipTime(animation, seconds)) / animation.duration)
+      : 0
     const base = cycles * total
     const i = keys.findIndex((k) => k.time >= time)
     if (i < 0) return base + lengths.at(-1)!
@@ -261,10 +283,7 @@ export function sampleTrack(track: Animation['tracks'][number], time: number) {
 }
 
 export function animationTime(animation: Animation, seconds: number) {
-  const { duration, loop } = animation
-  let time = loop ? seconds % duration : Math.max(0, Math.min(seconds, duration))
-  if (time < 0) time += duration
-  return time
+  return sourceTime(animation, clipTime(animation, seconds))
 }
 
 type Stage = Pick<Scene, 'camera' | 'lights' | 'exposure'>

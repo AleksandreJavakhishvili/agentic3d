@@ -1,3 +1,4 @@
+import { sourceTime } from '../animation-clock.js'
 import { z } from 'zod'
 import { id } from '../id.js'
 import { sampleTimes } from '../clip.js'
@@ -173,6 +174,8 @@ export async function fitContacts(
     }
     if (pins.length > 256) throw Error('Select up to 256 contact and swing checks')
     for (const key of keys) skinTimes.add(key.time)
+    if (animation?.timing)
+      for (const key of [...keys, ...rotations]) key.time = sourceTime(animation, key.time)
     for (const name of [object, ...followers]) {
       rigs[name] = { targetSpace: 'world', target: solved[0].target, tipRotation: solved[0].tipRotation }
       if (keys.length)
