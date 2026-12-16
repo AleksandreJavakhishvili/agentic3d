@@ -208,6 +208,20 @@ try {
     assert.deepEqual(await snapshot(), paused)
     assert.deepEqual(errors, [])
   }
+  // The gate finishes at its initial orientation, so endpoint-only tests miss the push.
+  const gate = read('verification/swing-gate.json')
+  const sweep = call('export_game', { scene: gate })
+  assert.ok(!sweep.isError, sweep.content[0].text)
+  const asset = JSON.parse(sweep.content[0].text).asset
+  await page.goto(pathToFileURL(asset).href + (gpu ? '' : '?renderer=cpu'))
+  await page.waitForFunction(() => window.agentic3d?.replay !== undefined)
+  const first = await page.evaluate(() => window.agentic3d.replay([{ x: 0, y: 0, ticks: 1 }]))
+  const [x, y] = first.centersMm.pip
+  const slide = Math.sqrt(91) + 3 * (2 * Math.PI - Math.acos(0.3))
+  assert.ok(Math.abs(x + 3) < 0.002 && Math.abs(y - slide) < 0.002)
+  assert.equal(first.characters.pip.pushes[0].source, 'gate')
+  console.log('swing gate slide error (mm)', Math.abs(y - slide))
+  assert.deepEqual(errors, [])
 } finally {
   await browser.close()
   rmSync(dir, { recursive: true, force: true })

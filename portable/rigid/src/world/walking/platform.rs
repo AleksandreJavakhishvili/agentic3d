@@ -1,8 +1,8 @@
 //! Transport the foot point with the support, keeping the walker upright.
 //! The host supplies poses along the authored path, including long turns.
-use super::super::{arc, Rigid, World};
+use super::super::{arc, Rigid, Shape, World};
 use crate::{
-    geometry::{add, length, local, rotate, sub, Q, V},
+    geometry::{add, dot, length, lerp, local, multiply, rotate, scale, short_arc_spin, sub, Q, V},
     walk::{Command, Hit, Motion},
 };
 
@@ -105,8 +105,7 @@ pub(super) fn carry(
     Ok(())
 }
 
-// A translating obstacle sweeps a stationary character in its own frame.
-// Only the remaining motion along the contact normal becomes a push.
+// Resolve each authored pose in sequence, including turns whose endpoints coincide.
 pub(super) fn push(
     probe: &Rigid,
     initial: &Rigid,
@@ -115,51 +114,140 @@ pub(super) fn push(
     motion: &mut Motion,
     mut cast: impl FnMut(V, V) -> Result<Option<Hit>>,
 ) -> Result<()> {
-    let end = path.poses.last().ok_or("Empty platform path")?;
-    let travel = sub(initial.body.position, end.position);
-    let range = length(travel);
-    if range < 1e-9
-        || path
-            .poses
-            .iter()
-            .any(|pose| pose.orientation != initial.body.orientation)
-    {
-        return Ok(());
+    let mut platform = initial.clone();
+    let mut budget = 4096usize;
+    for &pose in &path.poses {
+        let start = platform.body;
+        pose.apply(&mut platform)?;
+        let travel = sub(start.position, pose.position);
+        // A bounding sphere covers the whole turn. Expand it by the
+        // translation distance so fast crossings still reach the solver.
+        if length(sub(start.position, motion.position))
+            > initial.bound + probe.bound + 2. * command.skin + length(travel)
+        {
+            continue;
+        }
+        let (angle, spin) = short_arc_spin(start.orientation, pose.orientation, 1.);
+        if angle < 1e-12 {
+            if let Some(correction) = translation(
+                probe,
+                &Rigid {
+                    body: start,
+                    ..platform.clone()
+                },
+                motion.position,
+                travel,
+                command.skin,
+            )? {
+                displace(
+                    path.id,
+                    correction,
+                    travel[2] != 0.,
+                    motion,
+                    command,
+                    &mut cast,
+                )?;
+            }
+            continue;
+        }
+        // The walker keeps its world orientation. Limit the angle and
+        // the distance any point of the obstacle can travel between tests.
+        if travel[2] != 0. || spin[0].hypot(spin[1]) > 1e-9 {
+            continue;
+        }
+        let radius = probe.body.half.into_iter().fold(f64::INFINITY, f64::min);
+        let count = (angle.to_degrees() * 2.)
+            .max(2. * (length(travel) + angle * platform.bound) / radius)
+            .ceil() as usize;
+        budget = budget
+            .checked_sub(count)
+            .ok_or("Rotating push exceeds walking sweep budget")?;
+        let mut gate = platform.clone();
+        let mut walker = probe.clone();
+        walker.body.half = walker.body.half.map(|x| x + command.skin);
+        let step = spin[2] / count as f64;
+        for i in 1..=count {
+            let t = i as f64 / count as f64;
+            gate.body.position = lerp(start.position, pose.position, t);
+            gate.body.orientation = yaw(start.orientation, spin[2] * t);
+            walker.body.position = motion.position;
+            let (gap, n) = arc::separation(&walker, &gate)?;
+            if gap >= -1e-10 || n[2].abs() > 1e-6 {
+                continue;
+            }
+            // The projected width of a box changes as the gate turns.
+            // For round walkers integrate the normal over the contact arc.
+            let axis = if walker.body.shape == Shape::Box {
+                n
+            } else {
+                rotate(yaw([0., 0., 0., 1.], -0.5 * step), n)
+            };
+            let correction = scale(axis, -gap / dot(&axis, &n));
+            displace(path.id, correction, false, motion, command, &mut cast)?;
+        }
     }
+    Ok(())
+}
+
+fn yaw(q: Q, angle: f64) -> Q {
+    let (sin, cos) = (angle * 0.5).sin_cos();
+    multiply([0., 0., sin, cos], q)
+}
+
+// Sweep the walker in the moving obstacle’s frame.
+fn translation(
+    probe: &Rigid,
+    initial: &Rigid,
+    position: V,
+    travel: V,
+    skin: f64,
+) -> Result<Option<V>> {
+    let range = length(travel);
     let vertical = travel[0] == 0. && travel[1] == 0.;
-    if !vertical && travel[2] != 0. {
-        return Ok(());
+    if range < 1e-9 || (!vertical && travel[2] != 0.) {
+        return Ok(None);
     }
     let mut rider = probe.clone();
-    rider.body.position = motion.position;
+    rider.body.position = position;
     let Some((time, n)) = arc::cast(&rider, initial, travel)? else {
-        return Ok(());
+        return Ok(None);
     };
-    let closing = -crate::geometry::dot(&travel, &n);
+    let closing = -dot(&travel, &n);
     if (vertical && closing < range * (1. - 1e-7)) || (!vertical && n[2].abs() > 1e-6) {
-        return Ok(());
+        return Ok(None);
     }
     let axis = if vertical {
         [0., 0., -travel[2].signum()]
     } else {
         n
     };
-    let correction = crate::geometry::scale(axis, closing * (1. - time) + command.skin);
+    Ok(Some(scale(axis, closing * (1. - time) + skin)))
+}
+
+fn displace(
+    id: usize,
+    correction: V,
+    vertical: bool,
+    motion: &mut Motion,
+    command: &Command,
+    cast: &mut impl FnMut(V, V) -> Result<Option<Hit>>,
+) -> Result<()> {
+    let skin = command.skin;
     let fraction = cast(motion.position, correction)?.map_or(1., |hit| hit.fraction);
-    if (1. - fraction) * length(correction) > command.skin * 0.1 {
+    if (1. - fraction) * length(correction) > skin * 0.1 {
         return Err("Walking character trapped by moving obstacle");
     }
-    let delta = crate::geometry::scale(correction, fraction);
+    let delta = scale(correction, fraction);
     motion.position = add(motion.position, delta, 1.);
-    motion.pushes.push((path.id, delta));
+    motion.pushes.push((id, delta));
     let rising = vertical && delta[2] > 0.;
     motion.blocked |= !rising;
     if rising {
         motion.grounded = true;
-        motion.support = Some(path.id);
+        motion.support = Some(id);
         motion.triangle = None;
     } else if vertical || motion.grounded {
-        let floor = cast(motion.position, [0., 0., -5. * command.skin])?
+        let floor = cast(motion.position, [0., 0., -5. * skin])?
             .filter(|h| h.normal[2] >= command.min_up - 1e-7);
         motion.grounded = floor.is_some();
         motion.support = floor.map(|h| h.id);

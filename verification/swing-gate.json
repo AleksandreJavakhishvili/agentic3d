@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "name": "Swing gate clearance",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "sky": { "kind": "matte", "roughness": 0.52, "color": "#1689a2" },
+    "gold": { "kind": "matte", "roughness": 0.52, "color": "#ffca33" }
+  },
+  "parts": {
+    "pier0": { "shape": "box", "material": "sky", "position": [0, 0, -1], "dimensions": [100, 100, 2] },
+    "pip": { "shape": "cylinder", "material": "gold", "position": [-10, 0, 4], "dimensions": [4, 4, 8] },
+    "gate": { "shape": "box", "material": "sky", "position": [0, 0, 5], "dimensions": [2, 80, 10] }
+  },
+  "physics": {
+    "backend": "native",
+    "gravity": [0, 0, -450],
+    "dt": 0.016666666666666666,
+    "bodies": {
+      "pier0": { "type": "fixed", "shape": "box" },
+      "pip": { "type": "kinematic", "shape": "cylinder", "walk": { "speed": 60 } },
+      "gate": { "type": "kinematic", "shape": "box" }
+    }
+  },
+  "animation": {
+    "duration": 0.016666666666666666,
+    "loop": false,
+    "tracks": [{
+      "target": "parts.gate.rotation",
+      "keys": [
+        { "time": 0, "value": [0, 0, 0] },
+        { "time": 0.016666666666666666, "value": [0, 0, 360] }
+      ]
+    }]
+  },
+  "camera": { "eye": [0, -100, 190], "target": [0, 0, 4], "span": 120 },
+  "lights": { "key": { "position": [-65, -80, 150], "power": 5500, "size": 85, "color": "#fff1dc" } },
+  "exposure": 0,
+  "game": { "mode": "sandbox", "player": "pip", "goal": 1, "instructions": "Observe the first tick.", "entities": {}, "rules": [] }
+}

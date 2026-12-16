@@ -1157,3 +1157,68 @@ fn gate_crossing_and_lift_catch_between_ticks() {
     assert!((lifted["centersMm"]["pip"][2].as_f64().unwrap() - 32.).abs() < 1e-6);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn gate_turn_checks_clearance_and_frictionless_slide() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../verification/swing-gate.json")).unwrap();
+    for shape in ["cylinder", "box"] {
+        scene["parts"]["pip"]["shape"] = json!(shape);
+        scene["physics"]["bodies"]["pip"]["shape"] = json!(shape);
+        if shape == "box" {
+            scene["parts"]["pip"]["dimensions"] = json!([6, 3, 8]);
+            scene["parts"]["pip"]["rotation"] = json!([0, 0, 30]);
+        }
+        for steps in [1, 4] {
+            scene["physics"]["substeps"] = json!(steps);
+            for degrees in [45, 90, -90, 360] {
+                scene["animation"]["tracks"][0]["keys"][1]["value"][2] = json!(degrees);
+                let args = json!({"scene":scene,"inputs":[{"x":0,"y":0,"ticks":1}]});
+                let hit: Value =
+                    serde_json::from_str(&run(&home, &["replay_game", "-"], &args.to_string()))
+                        .unwrap();
+                let pip = &hit["characters"]["pip"];
+                assert_eq!(pip["ground"], "pier0");
+                assert_eq!(pip["blocked"], degrees != 45, "{hit}");
+                let p = &hit["centersMm"]["pip"];
+                if degrees == 45 {
+                    assert_eq!(p, &json!([-10., 0., 4.]));
+                    continue;
+                }
+                assert_eq!(pip["pushes"][0]["source"], "gate");
+                let (x, y) = (p[0].as_f64().unwrap(), p[1].as_f64().unwrap());
+                let turn = (degrees as f64).to_radians();
+                let (s, c) = turn.sin_cos();
+                let extent = if shape == "box" {
+                    let (a, b) = (turn - 30_f64.to_radians()).sin_cos();
+                    3. * b.abs() + 1.5 * a.abs()
+                } else {
+                    let slide = 91_f64.sqrt() + 3. * (turn.abs() - 0.3_f64.acos());
+                    assert!(
+                        ((-x * s + y * c).abs() - slide).abs() < 0.002,
+                        "{slide} {hit}"
+                    );
+                    2.
+                };
+                assert!((x * c + y * s + 1. + extent).abs() < 0.002, "{hit}");
+            }
+        }
+        let mut trapped = scene.clone();
+        trapped["parts"]["wall"] =
+            json!({"shape":"box","position":[0,-5,5],"dimensions":[40,1,10],"material":"sky"});
+        trapped["physics"]["bodies"]["wall"] = json!({"type":"fixed","shape":"box"});
+        let args = json!({"scene":trapped,"inputs":[{"x":0,"y":0,"ticks":1}]});
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"replay_game","arguments":args}});
+        let response: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(response["result"]["isError"], true, "{response}");
+        assert!(
+            response["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("trapped"),
+            "{response}"
+        );
+    }
+    fs::remove_dir_all(home).unwrap();
+}
