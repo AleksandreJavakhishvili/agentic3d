@@ -5,6 +5,7 @@ pub(crate) use animation::sample;
 mod asset;
 mod generators;
 mod plate;
+mod prefab;
 pub(crate) use generators::{describe_generators, normalize};
 pub mod glb;
 pub mod render;
@@ -93,6 +94,10 @@ struct Scene {
     shapes: Names<generators::Profile>,
     #[serde(default, deserialize_with = "records")]
     parts: Names<Part>,
+    #[serde(default, deserialize_with = "records")]
+    prefabs: Names<prefab::Definition>,
+    #[serde(default, deserialize_with = "records")]
+    instances: Names<prefab::Placement>,
     camera: Object<Camera>,
     #[serde(deserialize_with = "records")]
     lights: Names<Light>,
@@ -197,7 +202,7 @@ impl TryFrom<String> for Shape {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct Part {
     shape: Shape,
@@ -364,14 +369,18 @@ fn quaternion(rotation: Vector) -> [f64; 4] {
 
 impl Pose {
     fn local(part: &Part) -> Self {
-        let [(sx, cx), (sy, cy), (sz, cz)] = part.rotation.map(|a| a.to_radians().sin_cos());
+        Self::from_xyz(part.position, part.rotation)
+    }
+
+    fn from_xyz(origin: Vector, rotation: Vector) -> Self {
+        let [(sx, cx), (sy, cy), (sz, cz)] = rotation.map(|a| a.to_radians().sin_cos());
         Self {
             axes: [
                 [cy * cz, cx * sz + sx * sy * cz, sx * sz - cx * sy * cz],
                 [-cy * sz, cx * cz - sx * sy * sz, sx * cz + cx * sy * sz],
                 [sy, -sx * cy, cx * cy],
             ],
-            origin: part.position,
+            origin,
         }
     }
 
@@ -541,7 +550,8 @@ impl Part {
 }
 
 fn parse(source: &str) -> Result<Scene, String> {
-    let Object(scene): Object<Scene> = serde_json::from_str(source).map_err(|e| e.to_string())?;
+    let Object(mut scene): Object<Scene> = serde_json::from_str(source).map_err(|e| e.to_string())?;
+    prefab::expand(&mut scene, source)?;
     scene.validate()?;
     Ok(scene)
 }
@@ -620,6 +630,9 @@ fn evaluate<'a>(scene: &'a Scene, source: Option<&'a Value>) -> Result<Frame<'a>
         for name in parts.keys() {
             append(name)?
         }
+        for name in scene.parts.keys().filter(|name| !parts.contains_key(*name)) {
+            append(name)?
+        }
     } else {
         for name in scene.parts.keys() {
             append(name)?
@@ -674,7 +687,7 @@ mod tests {
     use super::glb::compile;
     use super::*;
 
-    fn scene() -> Value {
+    pub(super) fn scene() -> Value {
         json!({
             "version":1,"name":"Lattice","generator":"assembly","parameters":{},
             "camera":{"eye":[200,-200,100],"target":[0,0,0],"span":180},
