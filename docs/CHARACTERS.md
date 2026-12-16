@@ -359,4 +359,33 @@ Rust builds local and world frames from two independent directions, aligns their
 
 The preview checks contact and trajectory fidelity on a GLB with shot metadata disabled. A proposed change must also pass sampled skin determinant and per-mesh self-contact checks. There is a limit of 600 uniform skin samples. The trajectory grid additionally checks authored key times and the contact midpoint. Separate meshes can still intersect. No changes are returned for stable input, inconsistent anchors, failed playback checks or invalid sampled deformation. A coarse bake may require a higher fps. Unreachable poses raise errors.
 
-The planted example removes both ankle orientation constraints, recovers the poses from the sole rims and exports `sliding.glb`, `repaired.glb` and `contact-repair.json`. The report includes hashes, worst contact drift, per-object export errors and the proposed edits. This exercise uses known fixed anchors. Alternating stance and swing intervals require time-varying controls.
+The planted example removes both ankle orientation constraints, recovers the poses from the sole rims and exports `sliding.glb`, `repaired.glb` and `contact-repair.json`. The report includes hashes, worst contact drift, per-object export errors and the proposed edits. This exercise uses known fixed anchors. For alternating contacts, add a swing schedule as described below.
+
+### Alternate stance and swing
+
+Add `swings` to a contact group to move its rig and followers between fixed placements. Start with the original anchors. Each swing specifies release and landing times in seconds, the requested lift in millimetres and the next set of world anchors for the same vertices. Other groups can follow different schedules.
+
+```ts
+const anchors = [
+  { vertex: 0, anchorMm: [-14, -11, 0] },
+  { vertex: 7, anchorMm: [-48, 39, 0] },
+  { vertex: 14, anchorMm: [-82, -11, 0] },
+  { vertex: 21, anchorMm: [-48, -61, 0] },
+]
+const group = {
+  object: 'left_sole', followers: ['left_leg', 'left_boot'], anchors,
+  swings: [{
+    release: 0.25, land: 0.875, liftMm: 18,
+    anchors: anchors.map(({ vertex, anchorMm: [x, y, z] }) =>
+      ({ vertex, anchorMm: [x, y - 64, z] })),
+  }],
+}
+```
+
+Pass the group in `fit_contacts` on a rig with an authored body trajectory that can reach both placements. Use the full animation duration. Leave a positive stance interval before, between and after swings. On looping clips the final placement must match the start. The command preserves existing body and pole tracks and rejects existing target or tip orientation tracks on the selected rigs. Apply the returned animation and rig changes together.
+
+The Rust planner samples a quintic position transition plus a symmetric vertical arc into 17 linear target keys per swing. Orientation uses smootherstep between fitted poses. These tracks remain editable in the scene. Each stance and swing consumes one check per anchor toward the 256-check limit. The 600 skin samples include swing keys. Set the contact tolerance below the lift. Align takeoff, apex and landing with export frames for tight tolerances.
+
+For standalone trajectory audits, set `minRiseMm` on a pin to permit travel during that interval. Both source and delivered vertices must reach the requested height above the anchor and avoid dipping below its Z coordinate within tolerance. The planner uses the lower of each vertex's two stance heights as that reference. Horizontal drift during swing is reported but unrestricted. This checks sampled clearance against a fixed height. It does not check obstacles or dynamic balance.
+
+Run the planted example to generate `walk.json`, `walk.glb` and `walk-check.json`. Omit `--no-movies` for a rendered `walk.mp4`. The two-second example checks a 64 mm advance and 18 mm lift on each side. Independent Three.js playback measures the 56 sole rim vertices at 96 Hz. The [regression test](../tests/world-rig.test.ts) also covers multiple swings on one rig, native and WebAssembly agreement and a bake that loses the apex.

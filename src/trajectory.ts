@@ -24,6 +24,13 @@ export const trajectoryShape = {
         end: z.number().positive(),
         anchorMm: z.tuple([z.number(), z.number(), z.number()]).optional(),
         toleranceMm: z.number().nonnegative().optional(),
+        minRiseMm: z
+          .number()
+          .positive()
+          .optional()
+          .describe(
+            'Swing check instead of stationary contact. Reach this height above the anchor and never dip below it, within tolerance. Horizontal travel is free.',
+          ),
       }),
     )
     .max(256)
@@ -112,9 +119,17 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
   return async (bytes: Uint8Array, module?: WebAssembly.Module) => {
     const clip = await playbackFrames(bytes, new Set(objects), times, module, new Set(objects), true)
     const poses = [...clip.frames]
-    const measurement = (packet: Float64Array, offset: number, limit: number) => {
+    const measurement = (packet: Float64Array, offset: number, limit: number, minRiseMm?: number) => {
       const [driftMm, index, slideMm, riseMm, dropMm] = packet.subarray(offset, offset + 5)
-      return { driftMm, worstTime: times[index], slideMm, riseMm, dropMm, passed: driftMm <= limit }
+      return {
+        driftMm,
+        worstTime: times[index],
+        slideMm,
+        riseMm,
+        dropMm,
+        passed:
+          minRiseMm === undefined ? driftMm <= limit : dropMm <= limit && riseMm + limit >= minRiseMm,
+      }
     }
     const contacts = []
     const results = []
@@ -168,8 +183,8 @@ export async function prepareTrajectory(frame: Frame, input: z.input<typeof opti
       const [maxErrorMm, worst, vertex, failures, first] = task.packet
       for (const [i, pin] of constraints.entries()) {
         const limit = pin.toleranceMm ?? toleranceMm
-        const source = measurement(task.packet, 5 + i * 10, limit)
-        const delivered = measurement(task.packet, 10 + i * 10, limit)
+        const source = measurement(task.packet, 5 + i * 10, limit, pin.minRiseMm)
+        const delivered = measurement(task.packet, 10 + i * 10, limit, pin.minRiseMm)
         contacts.push({
           ...pin,
           toleranceMm: limit,

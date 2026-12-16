@@ -780,7 +780,7 @@ export const commands = {
     },
   ),
   fit_contacts: command(
-    'Preview whole-clip world target and tip orientation edits from fixed surface anchors. Check exported motion and sampled skin before returning changes.',
+    'Fit stationary or alternating contact poses and swing tracks from surface anchors. Check exported motion and sampled skin before returning changes.',
     { ...read, ...fitContactsShape },
     async (store, { revision, ...input }) => {
       const record = store.get(revision)

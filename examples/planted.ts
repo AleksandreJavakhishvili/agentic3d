@@ -1,7 +1,7 @@
 // A two-leg weight shift. Legs, boots and soles share two world-space ankle targets.
 import { mkdirSync, writeFileSync, copyFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Matrix4, Vector3, Mesh, AnimationMixer } from 'three'
+import { Matrix4, Vector3, Mesh, AnimationMixer, LoopOnce } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { characterSculpt, type CharacterAssembly, type P } from '../src/characters/sculpt.js'
 import {
@@ -192,6 +192,85 @@ async function measureSlip(scene: Scene) {
   }
   return maxSlipMm
 }
+// Walk forward in two alternating stances. Each landing moves the sole 64 mm.
+const stride = structuredClone(frame.scene)
+const bodyTrack = stride.animation!.tracks.find((t) => t.target === 'parts.body.position')!
+bodyTrack.keys = [0, 1, 2, 3, 4].map((i) => ({
+  time: i / 2,
+  value: [16 * Math.sin((i * Math.PI) / 2), -16 * i, 196] as P,
+}))
+stride.animation!.loop = false
+const walking = await fitContacts(evaluate(stride), {
+  groups: ['left', 'right'].map((side, i) => {
+    const object = side + '_sole'
+    const rim = anchors(object).map(({ vertex, anchorMm }) => ({ vertex, anchorMm }))
+    return {
+      object,
+      followers: [side + '_leg', side + '_boot'],
+      anchors: rim,
+      swings: [
+        {
+          release: 0.25 + i,
+          land: 0.875 + i,
+          liftMm: 18,
+          anchors: rim.map(({ vertex, anchorMm: [x, y, z] }) => ({
+            vertex,
+            anchorMm: [x, y - 64, z] as P,
+          })),
+        },
+      ],
+    }
+  }),
+  motion: { fps: 48 },
+  hz: 96,
+  contactToleranceMm: 0.001,
+})
+writeFileSync(join(dir, 'walk-check.json'), JSON.stringify(walking, null, 2))
+if (walking.status !== 'corrected') throw Error('Walking contact fit: ' + walking.status)
+const walker = evaluate(patch(stride, walking.changes))
+const walkBytes = await glb(walker, { motion: { fps: 48 }, shot: false })
+writeFileSync(join(dir, 'walk.json'), JSON.stringify(walker.scene))
+writeFileSync(join(dir, 'walk.glb'), walkBytes)
+
+// Reconstruct all sole rim positions with an independent glTF player.
+const player = await new GLTFLoader().parseAsync(Uint8Array.from(walkBytes).buffer, '')
+const walkMixer = new AnimationMixer(player.scene)
+const walkAction = walkMixer.clipAction(player.animations[0]).setLoop(LoopOnce, 1)
+walkAction.clampWhenFinished = true
+walkAction.play()
+let stanceError = 0,
+  penetration = 0
+const peaks = new Map<string, number>()
+for (let i = 0; i <= 192; i++) {
+  const t = i / 96
+  walkMixer.setTime(t)
+  player.scene.updateMatrixWorld(true)
+  for (const { object, vertex, anchorMm } of pins) {
+    if (!object.endsWith('_sole')) continue
+    const shoe = player.scene.getObjectByName(object)
+    if (!(shoe instanceof Mesh)) throw Error('Missing sole ' + object)
+    const v = shoe.getVertexPosition(vertex, new Vector3()).applyMatrix4(shoe.matrixWorld)
+    const world = new Vector3(v.x, -v.z, v.y).multiplyScalar(1000)
+    const offset = object === 'left_sole' ? 0 : 1
+    const key = object + '/' + vertex
+    penetration = Math.max(penetration, -world.z)
+    peaks.set(key, Math.max(peaks.get(key) ?? 0, world.z))
+    if (t > 0.25 + offset && t < 0.875 + offset) continue
+    const goal = new Vector3(...anchorMm)
+    if (t >= 0.875 + offset) goal.y -= 64
+    stanceError = Math.max(stanceError, world.distanceTo(goal))
+  }
+}
+const minimumLift = Math.min(...peaks.values())
+if (
+  peaks.size !== 56 ||
+  stanceError > 0.001 ||
+  penetration > 0.001 ||
+  Math.abs(minimumLift - 18) > 0.001
+)
+  throw Error('Walk failed independent playback')
+console.log({ stanceError, penetration, minimumLift })
+
 const unconstrained = structuredClone(frame.scene)
 for (const rig of Object.values(unconstrained.rigs!)) delete rig.tipRotation
 const positionOnlyMm = await measureSlip(unconstrained)
@@ -260,8 +339,13 @@ writeFileSync(
 await exportChecked('repaired', evaluate(patch(unconstrained, repair.changes)))
 const studio = openStudio()
 try {
-  const { revision } = await studio.call('replace', {
+  const walkRevision = await studio.call('replace', {
     base: (await studio.call('inspect', {})).revision,
+    label: 'Alternating steps',
+    scene: walker.scene,
+  })
+  const { revision } = await studio.call('replace', {
+    base: walkRevision.revision,
     label: 'Weight shift',
     scene: frame.scene,
   })
@@ -295,7 +379,10 @@ try {
     minimumMarginMm: Math.min(...support.timeline.map((r) => r.marginMm ?? -Infinity)),
   })
   if (!support.passed) throw Error('Support audit failed at ' + support.firstFailure)
-  const movies: [string, number][] = [['planted', revision]]
+  const movies: [string, number][] = [
+    ['planted', revision],
+    ['walk', walkRevision.revision],
+  ]
   let baseRevision = revision
   for (const mode of ['constant', 'keys'] as const) {
     const sway = mode === 'keys'
@@ -375,13 +462,17 @@ try {
     for (const [name, rev] of movies) {
       const movie = await studio.call('movie', {
         revision: rev,
-        ...(name === 'planted'
-          ? {}
-          : { changes: { camera: { ...frame.scene.camera, eye: [1100, -240, 300] as P } } }),
+        ...(name === 'walk'
+          ? {
+              changes: { camera: { eye: [880, -780, 350] as P, target: [0, -30, 188] as P, span: 470 } },
+            }
+          : name === 'planted'
+            ? {}
+            : { changes: { camera: { ...frame.scene.camera, eye: [1100, -240, 300] as P } } }),
         width: 512,
         height: 512,
-        fps: 24,
-        samples: 76,
+        fps: name === 'walk' ? 32 : 24,
+        samples: name === 'walk' ? 48 : 76,
         sampler: 'progressive',
         toneMapping: 'filmic',
         denoise: true,

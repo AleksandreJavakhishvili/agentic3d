@@ -81,9 +81,54 @@ pub fn run(p: &mut [f64]) -> i32 {
     0
 }
 
+// Two world targets, release time, landing time and lift in mm.
+// Emit [seconds, x, y, z] samples for portable linear target tracks.
+// Both the quintic reach and the symmetric lift have zero velocity and
+// acceleration at release and touchdown before piecewise linear sampling.
+pub fn swing(p: &mut [f64]) -> i32 {
+    if p.len() < 12 || p.len() % 8 != 4 || p.len() > 1028 || !p[..9].iter().all(|n| n.is_finite()) {
+        return -1;
+    }
+    let (a, b) = (vec3(p), vec3(&p[3..]));
+    let (start, end, lift) = (p[6], p[7], p[8]);
+    if start < 0. || end <= start || lift <= 0. {
+        return -1;
+    }
+    let n = p.len() / 4 - 1;
+    for (i, row) in p.chunks_exact_mut(4).enumerate() {
+        let u = i as f64 / n as f64;
+        let reach = u * u * u * (10. + u * (6. * u - 15.));
+        let h = 4. * u * (1. - u);
+        let mut point = crate::geometry::lerp(a, b, reach);
+        point[2] += lift * h * h * h;
+        row[0] = if i == n {
+            end
+        } else {
+            start + (end - start) * u
+        };
+        row[1..].copy_from_slice(if i == n { &b } else { &point });
+    }
+    if p.iter().all(|x| x.is_finite()) {
+        0
+    } else {
+        -1
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn swing_reaches_apex_and_keeps_endpoints() {
+        let mut p = [0.; 68];
+        p[..9].copy_from_slice(&[1., 2., 3., 5., -4., 7., 0.25, 0.75, 10.]);
+        assert_eq!(swing(&mut p), 0);
+        assert_eq!(&p[..4], &[0.25, 1., 2., 3.]);
+        assert_eq!(&p[32..36], &[0.5, 3., -1., 15.]);
+        assert_eq!(&p[64..], &[0.75, 5., -4., 7.]);
+        assert!(p.chunks_exact(4).all(|row| row[3] >= 3.));
+        assert_eq!(swing(&mut [0.; 68]), -1);
+    }
     #[test]
     fn recovers_oblique_and_singular_poses() {
         for degrees in [

@@ -275,6 +275,10 @@ mod solver_wasm {
         PACKET.with_borrow_mut(|p| skin::world(p))
     }
     #[no_mangle]
+    pub extern "C" fn contact_swing_v1() -> i32 {
+        PACKET.with_borrow_mut(|p| contact_fit::swing(p))
+    }
+    #[no_mangle]
     pub extern "C" fn contact_fit_v1() -> i32 {
         PACKET.with_borrow_mut(|p| contact_fit::run(p))
     }
@@ -634,6 +638,11 @@ pub fn self_contact_v1(packet: Packet<'_>) -> i32 {
 #[napi_derive::napi(js_name = "skin_world_v1")]
 pub fn skin_world_v1(packet: Packet<'_>) -> i32 {
     skin::world(packet)
+}
+#[cfg(all(not(target_arch = "wasm32"), not(test)))]
+#[napi_derive::napi(js_name = "contact_swing_v1")]
+pub fn contact_swing_v1(packet: Packet<'_>) -> i32 {
+    contact_fit::swing(packet)
 }
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "contact_fit_v1")]

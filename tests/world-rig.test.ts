@@ -383,3 +383,49 @@ test('contact fit recovers the end pose, verifies export and only edits on reque
   assert.equal(coarse.status, 'failed')
   assert.equal(coarse.changes, null)
 })
+
+test('alternating holds and swing lift survive export and reject a lost apex', async () => {
+  const frame = evaluate(input)
+  const anchors = [1, 2, 4, 5].map((vertex) => ({
+    vertex,
+    anchorMm: [4, vertex === 2 || vertex === 5 ? 2.5 : -2.5, vertex >= 4 ? 3 : -3] as [
+      number,
+      number,
+      number,
+    ],
+  }))
+  const next = anchors.map(({ vertex, anchorMm: [x, y, z] }) => ({
+    vertex,
+    anchorMm: [x - 0.5, y, z] as [number, number, number],
+  }))
+  const swings = [
+    { release: 0.125, land: 0.375, liftMm: 1, anchors: next },
+    { release: 0.625, land: 0.875, liftMm: 1, anchors },
+  ]
+  const group = { object: 'front', anchors, swings }
+  const options = { groups: [group], motion: { fps: 64 }, hz: 128, contactToleranceMm: 0.01 }
+  const fit = await fitContacts(frame, options)
+  assert.equal(fit.status, 'corrected', JSON.stringify(fit))
+  assert.deepEqual(await fitContacts(frame, options, wasm), fit)
+  assert.equal(fit.after.swings?.length, 8)
+  for (const point of fit.after.swings!) {
+    assert.ok(point.delivered.riseMm >= 0.99)
+    assert.ok(point.source.dropMm < 1e-8)
+  }
+  const lost = await fitContacts(frame, {
+    ...options,
+    motion: { fps: 8 },
+    toleranceMm: 10,
+    groups: [{ ...group, swings: [{ ...swings[0], land: 0.25 }] }],
+  })
+  assert.equal(lost.status, 'failed')
+  assert.equal(lost.changes, null)
+  assert.ok(lost.after.firstFailure?.minRiseMm)
+  assert.equal(lost.after.firstFailure?.source.passed, true)
+  assert.equal(lost.after.firstFailure?.delivered.passed, false)
+  const bad = (swings: typeof group.swings) =>
+    fitContacts(frame, { ...options, groups: [{ ...group, swings }] })
+  await assert.rejects(bad(swings.toReversed()), /separated/)
+  await assert.rejects(bad([{ ...swings[0], anchors: anchors.slice(1) }]), /same distinct/)
+  await assert.rejects(bad([{ ...swings[0], land: 1 }]), /separated/)
+})
