@@ -9,6 +9,8 @@ use indexmap::IndexMap;
 use std::collections::VecDeque;
 mod follow;
 mod sensor;
+#[cfg(any(feature = "desktop", target_arch = "wasm32", test))]
+mod tape;
 pub(crate) mod trace;
 use sensor::{Sensor, Watch};
 #[derive(Deserialize)]

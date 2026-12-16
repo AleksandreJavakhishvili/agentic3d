@@ -148,6 +148,45 @@ try {
     const error = await compareFrame(page, exported.content[1].data)
     console.log(name, result.status, result.ticks, result.score, 'mean channel error', error)
     assert.ok(error < (gpu ? 5 : 0.1))
+    const recording = () => page.evaluate(() => window.agentic3d.recording())
+    const won = await recording()
+    assert.equal(
+      won.inputs.reduce((n, run) => n + run.ticks, 0),
+      result.ticks,
+    )
+    const seek = (tick) => page.evaluate((t) => window.agentic3d.seek(t), tick)
+    assert.equal((await seek(0)).ticks, 0)
+    await assert.rejects(seek(result.ticks + 1), /outside recording/)
+    assert.deepEqual(await seek(result.ticks), result)
+    if (name === 'orchard') {
+      assert.equal((await seek(142)).score, 0)
+      await page.keyboard.press('Shift+BracketRight')
+      assert.equal(await page.evaluate(() => window.agentic3d.report().score), 1)
+      const download = page.waitForEvent('download')
+      await page.keyboard.press('t')
+      const prefix = read(await (await download).path())
+      assert.deepEqual(prefix, { inputs: [{ x: 0, y: 1, ticks: 143 }] })
+      await page.keyboard.press('p')
+      await page.waitForFunction(() => window.agentic3d.report().ticks > 143)
+      await page.keyboard.press('p')
+      const branch = await recording()
+      const ticks = branch.inputs.reduce((n, run) => n + run.ticks, 0)
+      assert.equal(await page.evaluate(() => window.agentic3d.recordedTicks), ticks)
+      assert.ok(ticks < result.ticks)
+      const verified = JSON.parse(
+        execFileSync(cli, ['replay_game', '-'], { input: JSON.stringify({ scene, ...branch }) }),
+      )
+      const current = await page.evaluate(() => window.agentic3d.report())
+      for (const key of ['ticks', 'status', 'events', 'score']) assert.deepEqual(current[key], verified[key])
+      await page.evaluate((data) => {
+        const transfer = new DataTransfer()
+        transfer.items.add(new File([JSON.stringify(data)], 'test.json'))
+        window.dispatchEvent(new DragEvent('drop', { dataTransfer: transfer }))
+      }, won)
+      await page.waitForFunction(() => window.agentic3d.report().status === 'won')
+      assert.deepEqual(await recording(), won)
+      await page.waitForFunction(() => !document.querySelector('aside').textContent)
+    }
     if (gpu && name === 'orchard') {
       await page.evaluate(() => window.loseDevice())
       await page.waitForFunction(() => window.agentic3d.renderer === 'cpu')

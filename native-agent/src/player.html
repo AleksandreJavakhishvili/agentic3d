@@ -6,8 +6,10 @@
 body{margin:0;display:grid;place-content:center;min-height:100vh;background:#08121f;color:#dbefff;font:16px system-ui}
 canvas{width:min(100vw,150vh,1200px);height:auto;box-shadow:0 12px 65px #0007}
 output{max-width:80vw;white-space:pre-wrap}
+aside{position:fixed;top:12px;left:50%;transform:translateX(-50%);padding:10px 16px;background:#172a41;color:#fff;border:1px solid #437688;border-radius:8px;font-size:14px}
+aside:empty{display:none}
 </style>
-<output>Loading game…</output><canvas hidden></canvas>
+<output>Loading game…</output><canvas hidden></canvas><aside role="status"></aside>
 <script type="module">
 @WEBGPU@
 const out=document.querySelector('output')
@@ -74,23 +76,70 @@ try {
     finished=check(api.advance(x,y,action,ticks))===2
     dirty=true
   }
-  window.agentic3d={
+  function review(result){
+    finished=check(result)===2
+    time=0
+    pause(true)
+    draw()
+    return window.agentic3d.report()
+  }
+  const game=window.agentic3d={
     get renderer(){return gpu?'webgpu':'cpu'},
+    get recordedTicks(){return api.recorded_ticks()},
     report(){check(api.game_report());return JSON.parse(message())},
+    recording(){check(api.game_inputs());return JSON.parse(message())},
+    seek(tick){
+      if(!Number.isInteger(tick)||tick<0||tick>this.recordedTicks)throw Error('Tick outside recording')
+      return review(api.seek_game(tick))
+    },
     replay(inputs){
       send(new TextEncoder().encode(JSON.stringify(inputs)))
-      finished=check(api.replay_game())===2
-      time=0
-      pause(true)
-      draw()
-      return this.report()
+      return review(api.replay_game())
     }
   }
+  const notice=document.querySelector('aside')
+  let timer
+  function notify(text){
+    notice.textContent=String(text)
+    clearTimeout(timer)
+    timer=setTimeout(()=>notice.textContent='',2600)
+  }
+  function save(){
+    const recording=game.recording()
+    if(!recording.inputs.length)throw Error('No input ticks yet')
+    const link=document.createElement('a')
+    link.href=URL.createObjectURL(new Blob([JSON.stringify(recording)],{type:'application/json'}))
+    link.download='inputs-'+api.game_tick()+'.json'
+    link.click()
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  }
+  addEventListener('dragover',e=>e.preventDefault())
+  addEventListener('drop',async e=>{
+    e.preventDefault()
+    const file=e.dataTransfer.files[0]
+    if(!file)return
+    try{
+      if(file.size>8000000)throw Error('Recording exceeds 8 MB')
+      const recording=JSON.parse(await file.text())
+      const state=game.replay(recording.inputs)
+      notify('Loaded tick '+state.ticks+' · [ ] seek · P take control')
+    }catch(error){notify(error)}
+  })
   addEventListener('blur',()=>pause(true))
   addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey)return
     if(e.code.startsWith('Arrow')||e.code==='Space')e.preventDefault()
     if(e.repeat)return
+    if(e.code==='KeyT'||e.code==='Backspace'||e.code==='BracketLeft'||e.code==='BracketRight'){
+      e.preventDefault()
+      try{
+        if(e.code==='KeyT')return save()
+        const delta=(e.shiftKey?1:Math.round(1/dt))*(e.code==='BracketRight'?1:-1)
+        const state=game.seek(Math.max(0,Math.min(game.recordedTicks,api.game_tick()+delta)))
+        notify('Tick '+state.ticks+' / '+game.recordedTicks+' · P take control')
+      }catch(error){notify(error)}
+      return
+    }
     if(e.code==='KeyP')return pause(!paused)
     if(e.code==='KeyR')return reset()
     if(paused)return

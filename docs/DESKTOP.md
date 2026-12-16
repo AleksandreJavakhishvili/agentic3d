@@ -27,6 +27,22 @@ Pass a recording to play it in the window and close on completion. An optional f
 native-agent/target/release/agentic3d play examples/cargo-push.json examples/replays/cargo-push.json cargo-win.png
 ```
 
+### Record and rewind a game
+
+In live play, press **T** to save the inputs through the current tick. Desktop writes a fresh `recordings/game-*/inputs.json` under `AGENTIC3D_HOME` and shows the path in the window title. The browser downloads JSON. Press **Backspace** to rewind about one second and pause, then **P** to take control. The first new simulation tick replaces the future. Reset clears the live recording.
+
+On desktop, use `--record FILE` immediately after `play` to save on exit to a new path. This works for live games and for recording just the consumed portion of a supplied route. File playback remains automatic and closes at the end. The following records the 637 ticks up to the Moon Orchard win and checks the saved route headlessly.
+
+```sh
+agent=native-agent/target/release/agentic3d
+"$agent" play --record played.json examples/orchard.json examples/replays/orchard.json
+jq --slurpfile scene examples/orchard.json '. + {scene:$scene[0]}' played.json | "$agent" replay_game -
+```
+
+In the browser, drop a recording JSON file on the game to load it and pause at the last played tick. Use **[** and **]** to seek one second, or hold **Shift** for one tick. An agent can call `window.agentic3d.seek(143)`, inspect the resulting report and call `window.agentic3d.recording()` to retrieve that prefix. `window.agentic3d.recordedTicks` includes the remaining future until play branches. Seek reconstructs the simulation from the start, so long seeks can take time. Invalid inputs or out-of-range seeks preserve the current session.
+
+Recordings contain inputs only. Keep the matching scene or revision and any temporary changes. Equal controls are grouped into runs of up to 600 ticks. Live play continues beyond the 10,000-tick recording limit. Saving past the limit reports an error so a partial recording cannot be mistaken for a full one. Rewind into the retained interval to save a prefix. Replay and seek use the native simulation work limits, which can restrict long runs in dense scenes.
+
 To create a local macOS app with a bundled scene, install jq and use a new output path. The script builds the player, checks one idle tick and signs the bundle locally. This build is ad hoc signed and has no notarization.
 
 ```sh

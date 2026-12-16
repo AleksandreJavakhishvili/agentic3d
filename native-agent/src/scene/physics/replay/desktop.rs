@@ -1,7 +1,7 @@
 //! Optional native desktop front end. Input is sampled on the fixed simulation
 //! clock. The display can skip frames without changing recorded commands.
 use super::overlay::hud;
-use super::{duration, load, Axes, Object, Session, Value};
+use super::{load, tape::Tape, Session, Value};
 use crate::scene::viewport::{View, HEIGHT, WIDTH};
 use minifb::{Key, KeyRepeat, Window, WindowOptions};
 use std::{fs, path::PathBuf, time::Instant};
@@ -63,7 +63,26 @@ pub(crate) fn package(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn save_recording(tape: &Tape, tick: u64, path: Option<PathBuf>) -> Result<PathBuf, String> {
+    if tick == 0 {
+        return Err("No input ticks yet".into());
+    }
+    let data = tape.snapshot(tick)?.to_string();
+    let file = match path {
+        Some(file) => file,
+        None => crate::output_dir("recordings", "game")
+            .map_err(|e| e.to_string())?
+            .join("inputs.json"),
+    };
+    super::package::write(&file, data.as_bytes())?;
+    Ok(file)
+}
+
 pub(crate) fn launch(args: &[String]) -> Result<(), String> {
+    let (record, args) = match args {
+        [flag, path, rest @ ..] if flag == "--record" => (Some(path), rest),
+        _ => (None, args),
+    };
     let (source, revision, rest) = source(args)?;
     if rest.len() > 2 {
         return Err(
@@ -71,22 +90,14 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
         );
     }
     let (scene, game) = load(source)?;
-    let mut commands = Vec::new();
-    if let Some(file) = rest.first() {
-        let recording = read(file.into())?;
-        let inputs: Vec<Object<Axes>> =
-            serde_json::from_value(recording["inputs"].clone()).map_err(|e| e.to_string())?;
-        if !(1..=10000).contains(&duration(&inputs)?) {
-            return Err("Expected 1..10000 ticks".into());
-        }
-        for Object(input) in inputs {
-            commands.resize(
-                commands.len() + input.ticks as usize,
-                (input.axes()?, input.action),
-            );
-        }
-    }
-    let steps = commands.len().max(1) as u64;
+    let playback = !rest.is_empty();
+    let mut tape = if let Some(file) = rest.first() {
+        let mut recording = read(file.into())?;
+        Tape::parse(serde_json::from_value(recording["inputs"].take()).map_err(|e| e.to_string())?)?
+    } else {
+        Tape::default()
+    };
+    let steps = tape.len().max(1);
     let mut session = Session::new(&scene, &game, steps)?;
     let mut window = Window::new(&scene.name, WIDTH, HEIGHT, WindowOptions::default())
         .map_err(|e| e.to_string())?;
@@ -105,12 +116,38 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
         let now = Instant::now();
         // minifb 0.28 reports both macOS main-window transitions as inactive.
         // Keep manual pause available there.
-        let active = cfg!(target_os = "macos") || window.is_active() || !commands.is_empty();
+        let active = cfg!(target_os = "macos") || window.is_active() || playback;
         if window.is_key_pressed(Key::R, KeyRepeat::No) {
             session = Session::new(&scene, &game, steps)?;
+            if !playback {
+                tape = Tape::default();
+            }
             elapsed = 0.;
             paused = false;
             edge = false;
+        }
+        if !playback && window.is_key_pressed(Key::Backspace, KeyRepeat::No) {
+            let tick = session
+                .tick
+                .min(tape.len())
+                .saturating_sub((1. / dt).round() as u64);
+            match tape.seek(&mut session, tick) {
+                Ok(()) => {
+                    paused = true;
+                    elapsed = 0.;
+                    edge = false;
+                }
+                Err(err) => eprintln!("Cannot rewind: {err}"),
+            }
+        }
+        if !playback && window.is_key_pressed(Key::T, KeyRepeat::No) {
+            match save_recording(&tape, session.tick, None) {
+                Ok(path) => {
+                    window.set_title(&format!("{} - Saved {}", scene.name, path.display()));
+                    eprintln!("Saved {}", path.display());
+                }
+                Err(err) => window.set_title(&format!("{} - {err}", scene.name)),
+            }
         }
         if window.is_key_pressed(Key::P, KeyRepeat::No) {
             paused = !paused;
@@ -124,19 +161,19 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             ];
             // Live play has no finite recording duration. Bound work per display
             // frame instead of exhausting the entire replay budget over time.
-            if commands.is_empty() {
+            if !playback {
                 session.run.world.stats.substeps = 0;
                 session.work = 0;
             }
             while elapsed >= dt && session.status == "playing" {
-                let (xy, action) = if commands.is_empty() {
-                    (axes, edge || window.is_key_down(Key::Space))
-                } else if let Some(&cmd) = commands.get(session.tick as usize) {
-                    cmd
+                if playback {
+                    let Some((xy, action)) = tape.get(session.tick) else {
+                        break;
+                    };
+                    session.step(xy, action)?;
                 } else {
-                    break;
-                };
-                session.step(xy, action)?;
+                    tape.step(&mut session, axes, edge || window.is_key_down(Key::Space))?;
+                }
                 edge = false;
                 elapsed -= dt;
             }
@@ -144,8 +181,7 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             edge = false;
         }
         last = now;
-        let finished =
-            !commands.is_empty() && (session.tick == steps || session.status != "playing");
+        let finished = playback && (session.tick == steps || session.status != "playing");
         let key = (session.status, session.state.score, paused || !active);
         let changed = previous_hud != Some(key);
         if direct && changed {
@@ -177,12 +213,15 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             break;
         }
     }
-    if !commands.is_empty() && session.status == "playing" && session.tick < steps {
+    if playback && session.status == "playing" && session.tick < steps {
         return Err("Window closed before playback finished".into());
     }
     let mut report = session.report();
     if let Some(id) = revision {
         report["revision"] = Value::from(id);
+    }
+    if let Some(path) = record {
+        save_recording(&tape, session.tick, Some(path.into()))?;
     }
     println!("{report}");
     Ok(())

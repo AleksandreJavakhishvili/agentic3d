@@ -1,6 +1,6 @@
 //! One immutable game per WASM instance. Reset replaces the session, keeping
 //! geometry and the framebuffer. Dropping the instance releases all storage.
-use super::{load, overlay::browser_frame, Game, Session};
+use super::{load, overlay::browser_frame, tape::Tape, Game, Session};
 use crate::scene::{
     viewport::{View, WebBuffers, FOOTER, HEADER, HEIGHT, WIDTH},
     Scene,
@@ -9,6 +9,7 @@ use std::{cell::RefCell, sync::OnceLock};
 
 static SOURCE: OnceLock<(Scene, Game)> = OnceLock::new();
 struct Player {
+    tape: Tape,
     session: Session<'static>,
     view: View<'static>,
     rgba: Vec<u8>,
@@ -58,6 +59,7 @@ pub fn start_game() -> usize {
             .map_err(|_| "Game already loaded")?;
         let (scene, game) = SOURCE.get().unwrap();
         let player = Player {
+            tape: Tape::default(),
             session: Session::new(scene, game, 1)?,
             view: View::new(scene)?,
             gpu: None,
@@ -78,6 +80,7 @@ fn with_player(f: impl FnOnce(&mut Player) -> Result<usize, String>) -> usize {
 pub fn reset_game() -> usize {
     with_player(|p| {
         p.session = Session::new(p.session.scene, p.session.game, 1)?;
+        p.tape = Tape::default();
         Ok(1)
     })
 }
@@ -94,7 +97,8 @@ pub fn advance(x: f64, y: f64, action: u32, ticks: u32) -> usize {
             if s.status != "playing" {
                 break;
             }
-            s.step([x, y], action == 1 || (i == 0 && action == 2))?;
+            p.tape
+                .step(s, [x, y], action == 1 || (i == 0 && action == 2))?;
         }
         Ok(if s.status == "playing" { 1 } else { 2 })
     })
@@ -105,15 +109,35 @@ pub fn replay_game() -> usize {
         let inputs: Vec<super::Object<super::Axes>> = BUFFER
             .with_borrow(|b| serde_json::from_slice(b))
             .map_err(|e| e.to_string())?;
-        let steps = super::duration(&inputs)?;
-        if !(1..=10000).contains(&steps) {
-            return Err("Expected 1..10000 ticks".into());
-        }
-        let mut session = Session::new(p.session.scene, p.session.game, steps)?;
-        super::advance(&mut session, &inputs, steps)?;
-        p.session = session;
+        let mut tape = Tape::parse(inputs)?;
+        tape.seek(&mut p.session, tape.len())?;
+        tape.trim(p.session.tick);
+        p.tape = tape;
         Ok(if p.session.status == "playing" { 1 } else { 2 })
     })
+}
+#[no_mangle]
+pub fn seek_game(tick: u32) -> usize {
+    with_player(|p| {
+        p.tape.seek(&mut p.session, tick as u64)?;
+        Ok(if p.session.status == "playing" { 1 } else { 2 })
+    })
+}
+#[no_mangle]
+pub fn game_inputs() -> usize {
+    with_player(|p| {
+        let recording = p.tape.snapshot(p.session.tick)?;
+        BUFFER.with_borrow_mut(|buf| *buf = recording.to_string().into_bytes());
+        Ok(1)
+    })
+}
+#[no_mangle]
+pub fn game_tick() -> usize {
+    PLAYER.with_borrow(|p| p.as_ref().map_or(0, |player| player.session.tick as usize))
+}
+#[no_mangle]
+pub fn recorded_ticks() -> usize {
+    PLAYER.with_borrow(|p| p.as_ref().map_or(0, |player| player.tape.len() as usize))
 }
 #[no_mangle]
 pub fn game_report() -> usize {

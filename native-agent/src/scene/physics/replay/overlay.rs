@@ -79,9 +79,9 @@ pub(super) fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool, bro
         1,
         0x94b1d1,
         if browser {
-            "P  PAUSE   R  RESET"
+            "P PAUSE  R RESET  T SAVE"
         } else {
-            "P  PAUSE   R  RESET   ESC  EXIT"
+            "P PAUSE  R RESET  T SAVE  ESC END"
         },
     );
 }
