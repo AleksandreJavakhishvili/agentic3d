@@ -1,13 +1,51 @@
 import { MotionSamplingError } from './clip.js'
 import { NodeIO, type Node, type AnimationSampler, type Accessor, type Mesh } from '@gltf-transform/core'
-import { KHRLightsPunctual, KHRMaterialsIOR, KHRMaterialsTransmission } from '@gltf-transform/extensions'
+import {
+  KHRMaterialsClearcoat,
+  KHRLightsPunctual,
+  KHRMaterialsIOR,
+  KHRMaterialsTransmission,
+} from '@gltf-transform/extensions'
 import { z } from 'zod'
 import { sha256 } from './digest.js'
 import { meshPacket, type IndexedModel } from './mesh-packet.js'
 import { fixedBatch } from './physics/rigid-runtime.js'
 
 const name = z.string().min(1).max(256)
+const excursion = z
+  .strictObject({
+    object: name,
+    axis: z.enum(['x', 'y', 'z']),
+    vertex: z.int().nonnegative(),
+    start: z.number().nonnegative(),
+    end: z.number().positive(),
+    minMm: z.number().nonnegative(),
+    maxMm: z.number().nonnegative(),
+  })
+  .refine((r) => r.minMm <= r.maxMm, 'Expected minMm <= maxMm')
+const projection = z.strictObject({
+  object: name,
+  vertices: z.tuple([z.int().nonnegative(), z.int().nonnegative()]),
+  view: z
+    .tuple([z.number(), z.number(), z.number()])
+    .refine((v) => Math.hypot(...v) > 0, 'Expected nonzero viewing direction'),
+  minMm: z.number().nonnegative(),
+})
 export const playbackShape = {
+  projections: z
+    .array(projection)
+    .max(128)
+    .default([])
+    .describe(
+      'Minimum projected length between two rigid mesh vertices under an orthographic view direction in world axes (Z up).',
+    ),
+  excursions: z
+    .array(excursion)
+    .max(128)
+    .default([])
+    .describe(
+      'Peak-to-peak travel of a zero-based rigid mesh vertex along a world axis in mm (Z up) over an inclusive time window.',
+    ),
   chains: z
     .array(z.array(name).min(3).max(65))
     .max(64)
@@ -62,7 +100,7 @@ export const playbackShape = {
 }
 const schema = z.strictObject(playbackShape)
 type Rule = {
-  kind: 'link' | 'planted' | 'loop' | 'contact' | 'floor' | 'waypoint'
+  kind: 'projection' | 'excursion' | 'link' | 'planted' | 'loop' | 'contact' | 'floor' | 'waypoint'
   time?: number
   centerMm?: [number, number, number]
   start?: number
@@ -70,8 +108,18 @@ type Rule = {
   ground?: boolean
   object: string
   joints?: [string, string]
+  projection?: z.output<typeof projection>
+  excursion?: z.output<typeof excursion>
 }
-function rulesFor({ chains, planted, contacts, waypoints, loop }: z.output<typeof schema>) {
+function rulesFor({
+  projections,
+  excursions,
+  chains,
+  planted,
+  contacts,
+  waypoints,
+  loop,
+}: z.output<typeof schema>) {
   const rules: Rule[] = []
   for (const chain of chains) {
     if (chain.length % 2 === 0) throw Error('A chain must end with a joint')
@@ -91,9 +139,56 @@ function rulesFor({ chains, planted, contacts, waypoints, loop }: z.output<typeo
   for (const object of floors) rules.push({ kind: 'floor', object })
   for (const point of waypoints) rules.push({ kind: 'waypoint', ...point })
   for (const object of loop) rules.push({ kind: 'loop', object })
+  for (const excursion of excursions)
+    rules.push({ kind: 'excursion', object: excursion.object, excursion })
+  for (const projection of projections)
+    rules.push({ kind: 'projection', object: projection.object, projection })
   if (!rules.length || rules.length > 256)
-    throw Error('Choose 1–256 link, planted, contact, waypoint or loop checks')
+    throw Error('Choose 1–256 link, planted, contact, waypoint, projection, excursion or loop checks')
   return rules
+}
+
+// Material splits share a rigid transform. Number vertices in primitive order,
+// retaining duplicates so a point can be identified from accessor offsets.
+function playbackGeometry(mesh: Mesh, id: string, allowMorph: boolean) {
+  const primitives = mesh.listPrimitives()
+  if (!primitives.length || (allowMorph && primitives.length !== 1))
+    throw Error('Expected one primitive for deformable playback: ' + id)
+  const parts = primitives.map((primitive) => {
+    if (primitive.getMode() !== 4 || (!allowMorph && primitive.listTargets().length))
+      throw Error('Expected a rigid triangle mesh: ' + id)
+    const pos = primitive.getAttribute('POSITION')
+    const positions = pos?.getArray(),
+      indices = primitive.getIndices()?.getArray()
+    if (
+      !positions ||
+      !indices ||
+      pos?.getType() !== 'VEC3' ||
+      pos.getNormalized() ||
+      positions.length % 3 ||
+      indices.length % 3
+    )
+      throw Error('Expected indexed geometry with float positions: ' + id)
+    return { positions, indices }
+  })
+  if (parts.length === 1) return parts[0]
+  const n = parts.reduce((s, p) => s + p.positions.length, 0)
+  const m = parts.reduce((s, p) => s + p.indices.length, 0)
+  if (n + m > 8000000) throw Error('Playback geometry exceeds size limit')
+  const positions = new Float32Array(n),
+    indices = new Uint32Array(m)
+  let offset = 0,
+    j = 0
+  for (const part of parts) {
+    positions.set(part.positions, offset)
+    for (const index of part.indices) {
+      if (!Number.isInteger(index) || index < 0 || index >= part.positions.length / 3)
+        throw Error('Invalid primitive index: ' + id)
+      indices[j++] = index + offset / 3
+    }
+    offset += part.positions.length
+  }
+  return { positions, indices }
 }
 
 // Measure local indexed geometry once. Reuse the same bounds kernel as product exports.
@@ -102,23 +197,12 @@ function localBounds(nodes: Map<string, Node>, module?: WebAssembly.Module, allo
   const meshIds = new Map<Mesh, string>()
   for (const [id, node] of nodes) {
     const mesh = node.getMesh()!
-    const primitives = mesh.listPrimitives()
-    const primitive = primitives[0]
-    if (
-      node.getSkin() ||
-      primitives.length !== 1 ||
-      primitive.getMode() !== 4 ||
-      (!allowMorph && primitive.listTargets().length)
-    )
-      throw Error('Expected a rigid triangle mesh with one primitive: ' + id)
-    const pos = primitive.getAttribute('POSITION')
-    const positions = pos?.getArray(),
-      indices = primitive.getIndices()?.getArray()
-    if (!positions || !indices || pos?.getType() !== 'VEC3' || pos.getNormalized())
-      throw Error('Expected indexed geometry with float positions: ' + id)
+    if (node.getSkin()) throw Error('Expected a rigid triangle mesh: ' + id)
     const key = meshIds.get(mesh) ?? id
-    meshIds.set(mesh, key)
-    model.meshes[key] = { positions, indices }
+    if (!meshIds.has(mesh)) {
+      meshIds.set(mesh, key)
+      model.meshes[key] = playbackGeometry(mesh, id, allowMorph)
+    }
     model.objects[id] = {
       mesh: key,
       material: '',
@@ -140,6 +224,7 @@ async function decodePlayback(
   allowMorph = false,
 ) {
   const io = new NodeIO().registerExtensions([
+    KHRMaterialsClearcoat,
     KHRLightsPunctual,
     KHRMaterialsIOR,
     KHRMaterialsTransmission,
@@ -542,12 +627,12 @@ export async function auditGlbMotion(
   const options = schema.parse(input)
   const rules = rulesFor(options)
   const selected = new Set(rules.flatMap((r) => [r.object, ...(r.joints ?? [])]))
-  const { duration, keys, packet } = await decodePlayback(bytes, selected, module)
+  const { duration, keys, packet, model } = await decodePlayback(bytes, selected, module)
   // Match glTF FLOAT inputs and include contact boundaries even between keys.
-  for (const { start, end } of options.contacts) {
+  for (const { start, end } of [...options.contacts, ...options.excursions]) {
     const a = Math.fround(start),
       b = Math.fround(end)
-    if (!(a < b && b <= duration)) throw Error('Contact needs start < end within clip duration')
+    if (!(a < b && b <= duration)) throw Error('Window needs start < end within clip duration')
     keys.add(a)
     keys.add(b)
   }
@@ -570,9 +655,42 @@ export async function auditGlbMotion(
   const sampleIndex = new Map(times.map((t, i) => [t, i]))
   const at = (time: number) => sampleIndex.get(Math.fround(time))!
   const { chunks, index } = packet(times, rules.length, options.toleranceMm)
-  const kinds = { link: 0, planted: 1, loop: 2, contact: 3, floor: 5, waypoint: 6 }
+  const kinds = {
+    link: 0,
+    planted: 1,
+    loop: 2,
+    contact: 3,
+    floor: 5,
+    waypoint: 6,
+    excursion: 8,
+    projection: 9,
+  }
   const points: number[][] = []
+  const spans: number[][] = []
+  const views: number[][] = []
+  function vertexAt(object: string, vertex: number) {
+    const { positions } = model.meshes[model.objects[object].mesh]
+    const k = 3 * vertex
+    if (k + 2 >= positions.length) throw Error('Invalid playback vertex on ' + object)
+    return [positions[k], positions[k + 1], positions[k + 2]]
+  }
   for (const r of rules) {
+    if (r.excursion) {
+      const { axis, vertex, minMm, maxMm, start, end } = r.excursion
+      chunks.push([kinds.excursion, index(r.object), at(start), at(end)])
+      spans.push(['xyz'.indexOf(axis), ...vertexAt(r.object, vertex), minMm, maxMm])
+      continue
+    }
+    if (r.projection) {
+      const {
+        vertices: [a, b],
+        view: [x, y, z],
+        minMm,
+      } = r.projection
+      chunks.push([kinds.projection, index(r.object), views.length, minMm])
+      views.push([x, z, -y, ...vertexAt(r.object, a), ...vertexAt(r.object, b)])
+      continue
+    }
     if (r.kind === 'waypoint') {
       chunks.push([kinds.waypoint, index(r.object), at(r.time!), points.length])
       points.push(r.centerMm!)
@@ -581,11 +699,21 @@ export async function auditGlbMotion(
     const refs = r.kind === 'contact' ? [at(r.start!), at(r.end!)] : (r.joints?.map(index) ?? [0, 0])
     chunks.push([r.ground ? 4 : kinds[r.kind], index(r.object), ...refs])
   }
-  chunks.push(...points)
+  chunks.push(...points, ...spans, ...views)
   const output = play(chunks, module)
+  let nextSpan = 4 * rules.length,
+    nextView = nextSpan + spans.length
   const results = rules.map((r, i) => {
     const [maxErrorMm, worstTime, failures, first] = output.subarray(i * 4, i * 4 + 4)
-    return { ...r, maxErrorMm, worstTime, failures, firstFailure: failures ? first : null }
+    return {
+      ...r,
+      ...(r.projection ? { minProjectedMm: output[nextView++] } : {}),
+      ...(r.excursion ? { excursionMm: output[nextSpan++] } : {}),
+      maxErrorMm,
+      worstTime,
+      failures,
+      firstFailure: failures ? first : null,
+    }
   })
   return {
     sha256: sha256(bytes),

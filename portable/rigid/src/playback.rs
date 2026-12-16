@@ -1,6 +1,6 @@
 //! Rigid glTF playback in metres. Nodes arrive parent-first, with local
 //! bounds and T/R/S channels. No scene-authoring transforms are consulted.
-use crate::geometry::{add, length, rotate, scale, sub, vec3, V};
+use crate::geometry::{add, dot, length, rotate, scale, sub, vec3, V};
 use crate::mesh_packet::{integer, take};
 use crate::motion::normalize;
 
@@ -185,6 +185,9 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     // An all-7 packet requests selected transforms in authoring coordinates
     // for support analysis. Reserve output after the input records.
     let capture = records[0] == 7.;
+    let targets = records.chunks_exact(4).filter(|v| v[0] == 6.).count();
+    let spans = records.chunks_exact(4).filter(|v| v[0] == 8.).count();
+    let views = records.chunks_exact(4).filter(|v| v[0] == 9.).count();
     let size = if capture {
         if steps > 4096
             || steps * rules > 128 * 600
@@ -195,7 +198,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
         }
         16 * steps * rules
     } else {
-        3 * records.chunks_exact(4).filter(|v| v[0] == 6.).count()
+        3 * targets + 6 * spans + 9 * views
     };
     if p.len() != size {
         return None;
@@ -205,7 +208,15 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
     let mut travel = vec![0.; count + 1];
     let mut world = vec![ID; count + 1];
     let mut start = world.clone();
-    let mut out = vec![0.; if capture { size } else { 4 * rules }];
+    let mut out = vec![
+        0.;
+        if capture {
+            size
+        } else {
+            4 * rules + spans + views
+        }
+    ];
+    let mut extrema = vec![(f64::INFINITY, f64::NEG_INFINITY); spans];
     let mut anchors = vec![ID; rules];
     let mut links = vec![(0usize, 1.); rules];
     for (step, &time) in times.iter().enumerate() {
@@ -219,6 +230,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
         if step == 0 {
             start.copy_from_slice(&world);
         }
+        let mut span = 0;
         for (r, rule) in records.chunks_exact(4).enumerate() {
             let idx = |x| {
                 let k = integer(x)?;
@@ -301,7 +313,7 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                 6 => {
                     let at = integer(rule[2])?;
                     let point = integer(rule[3])?;
-                    if at >= steps || point >= p.len() / 3 {
+                    if at >= steps || point >= targets {
                         return None;
                     }
                     if step != at {
@@ -310,6 +322,69 @@ fn measure(mut p: &[f64]) -> Option<Vec<f64>> {
                     out[4 * r + 1] = time;
                     let [x, y, z] = vec3(&p[3 * point..]);
                     length(sub(f.center(n), scale([x, z, -y], 0.001)))
+                }
+                // Excursion records follow all waypoint triples. Each is an
+                // authoring axis, local glTF vertex, and acceptable range (mm).
+                8 => {
+                    let i = span;
+                    span += 1;
+                    let first = integer(rule[2])?;
+                    let last = integer(rule[3])?;
+                    let data = &p[3 * targets + 6 * i..];
+                    let axis = integer(data[0])?;
+                    if axis > 2
+                        || first >= last
+                        || last >= steps
+                        || data[4] < 0.
+                        || data[5] < data[4]
+                    {
+                        return None;
+                    }
+                    if step < first || step > last {
+                        continue;
+                    }
+                    let point = vec3(&data[1..]);
+                    let value = f.at(f.origin, point)[[0, 2, 1][axis]];
+                    if !value.is_finite() {
+                        return None;
+                    }
+                    let (lo, hi) = &mut extrema[i];
+                    *lo = lo.min(value);
+                    *hi = hi.max(value);
+                    if step != last {
+                        continue;
+                    }
+                    let distance = (*hi - *lo) * 1000.;
+                    out[4 * rules + i] = distance;
+                    out[4 * r + 1] = time;
+                    (data[4] - distance).max(distance - data[5]).max(0.) * 0.001
+                }
+                // Orthographic distance in the view plane. Keep the lowest
+                // sampled value and its time even for a passing threshold.
+                9 => {
+                    let i = integer(rule[2])?;
+                    if i >= views || rule[3] < 0. {
+                        return None;
+                    }
+                    let data = &p[3 * targets + 6 * spans + 9 * i..];
+                    let view = vec3(data);
+                    let norm = length(view);
+                    if norm <= 0. || !norm.is_finite() {
+                        return None;
+                    }
+                    let dir = scale(view, 1. / norm);
+                    let delta = f.at([0.; 3], sub(vec3(&data[3..]), vec3(&data[6..])));
+                    let projected = length(add(delta, dir, -dot(&dir, &delta)));
+                    let value = projected * 1000.;
+                    if !value.is_finite() {
+                        return None;
+                    }
+                    let offset = 4 * rules + spans + i;
+                    if step == 0 || value < out[offset] {
+                        out[offset] = value;
+                        out[4 * r + 1] = time;
+                    }
+                    (rule[3] - value).max(0.) * 0.001
                 }
                 _ => return None,
             } * 1000.;

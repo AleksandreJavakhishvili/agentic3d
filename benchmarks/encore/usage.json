@@ -1,0 +1,124 @@
+{
+  "rates": [
+    1,
+    0.1,
+    5
+  ],
+  "first": {
+    "agentic3d": {
+      "elapsedMs": 209037,
+      "model": "gpt-6.3-astra",
+      "calls": 14,
+      "records": 15,
+      "input": 336723,
+      "cached": 312995,
+      "uncached": 23728,
+      "output": 7148,
+      "total": 343871
+    },
+    "blender": {
+      "elapsedMs": 240381,
+      "model": "gpt-6.3-astra",
+      "calls": 12,
+      "records": 13,
+      "input": 241770,
+      "cached": 227769,
+      "uncached": 14001,
+      "output": 8139,
+      "total": 249909
+    },
+    "costs": {
+      "observed": [
+        0.0907675,
+        0.0774729
+      ],
+      "share": 0.9347805418561677,
+      "matched": [
+        0.0891771024441091,
+        0.07906329755589091
+      ],
+      "cold": [
+        0.372463,
+        0.282465
+      ]
+    }
+  },
+  "revision": {
+    "agentic3d": {
+      "elapsedMs": 59107,
+      "model": "gpt-6.3-astra",
+      "calls": 6,
+      "records": 7,
+      "input": 115635,
+      "cached": 104153,
+      "uncached": 11482,
+      "output": 1852,
+      "total": 117487
+    },
+    "blender": {
+      "elapsedMs": 75276,
+      "model": "gpt-6.3-astra",
+      "calls": 8,
+      "records": 9,
+      "input": 151465,
+      "cached": 139791,
+      "uncached": 11674,
+      "output": 1779,
+      "total": 153244
+    },
+    "costs": {
+      "observed": [
+        0.031157300000000002,
+        0.0345481
+      ],
+      "share": 0.913305877948334,
+      "matched": [
+        0.029845887323099965,
+        0.03585951267690003
+      ],
+      "cold": [
+        0.124895,
+        0.16036
+      ]
+    }
+  },
+  "combined": {
+    "agentic3d": {
+      "elapsedMs": 268144,
+      "model": "gpt-6.3-astra",
+      "calls": 20,
+      "records": 22,
+      "input": 452358,
+      "cached": 417148,
+      "uncached": 35210,
+      "output": 9000,
+      "total": 461358
+    },
+    "blender": {
+      "elapsedMs": 315657,
+      "model": "gpt-6.3-astra",
+      "calls": 20,
+      "records": 22,
+      "input": 393235,
+      "cached": 367560,
+      "uncached": 25675,
+      "output": 9918,
+      "total": 403153
+    },
+    "costs": {
+      "observed": [
+        0.1219248,
+        0.112021
+      ],
+      "share": 0.9279972752849184,
+      "matched": [
+        0.11954970769199841,
+        0.1143960923080016
+      ],
+      "cold": [
+        0.497358,
+        0.442825
+      ]
+    }
+  }
+}

@@ -190,7 +190,7 @@ The SDK also accepts a rigid WebAssembly module as its third argument. Both bind
 
 - Chains alternate joint and link names. Joints are centers of indexed local bounds. A link uses the centers of opposite faces along its longest scaled local axis at the first pose. The end assignment is fixed after that pose. Choose rigid members with clear long axes and joints at those endpoints.
 - Planted checks bound motion of the entire rigid mesh using displacement of the eight local bounds corners from the first pose. Loop checks compare those corners only at the two endpoints. The corner bound may overestimate the motion of curved shapes.
-- Supply one animation and uniquely named rigid meshes with a single indexed triangle primitive. Selected transforms support LINEAR and STEP. Skinned or morphing parts, zero-scale hiding and cubic curves are outside this audit. Use `audit_skin` for authored mesh deformation. The tool checks sampled geometry, without establishing stability, collision freedom or exact continuous-time contact.
+- Supply one animation and uniquely named rigid meshes with one or more indexed triangle primitives. Selected transforms support LINEAR and STEP. Skinned or morphing parts, zero-scale hiding and cubic curves are outside this audit. Use `audit_skin` for authored mesh deformation. The tool checks sampled geometry, without establishing stability, collision freedom or exact continuous-time contact.
 
 See the [matched revision](../benchmarks/sway/revision/README.md) and [negative controls](../tests/playback-audit.test.ts) for working examples.
 
@@ -254,6 +254,20 @@ const result = await auditGlbMotion(readFileSync('benchmarks/sway/walk.glb'), {
 Times are seconds rounded to glTF float precision. The sample grid subdivides the union of clip keys, inclusive interval boundaries and waypoint times. Contact error bounds the displacement of all eight corners from the start of that interval. With `ground: true`, error also includes the distance of the lowest bounds point from the floor during stance. A separate floor check measures penetration across the whole clip, including swing. This uses a flat floor at authoring Z = 0 (glTF Y = 0). Rotating or curved soles can have empty space at their bounds corners. For a held tool or a hand on a fixed rail, omit `ground`.
 
 Waypoints measure Euclidean distance to the transformed local bounds center in authoring millimetres, Z up. They can detect a part holding still at the wrong location. Each waypoint and each interval uses one check, plus one per distinct grounded mesh. The combined limit is 256 checks. The [walking example](../benchmarks/sway/walk.mjs) also verifies the exported soles at the vertex level using independent Three.js playback.
+
+### Check travel and camera angle
+
+Use these rules in `audit_motion`, `auditGlbMotion` or the geometry settings of `optimize_motion`. The [conductor study](../benchmarks/encore/README.md) uses the same checks on two independent exports.
+
+```ts
+const checks = {
+  excursions: [{ object: 'baton', vertex: 268, axis: 'z', start: 0, end: 1, minMm: 140, maxMm: 150 }],
+  projections: [{ object: 'baton', vertices: [268, 106], view: [-0.72, -1.1, 0.313], minMm: 30 }],
+  toleranceMm: 0.1,
+}
+```
+
+Vertices are zero-based positions in primitive order, counting repeated positions at material boundaries. Recheck indices after remeshing. A travel rule reports `excursionMm`, the sampled maximum minus minimum along one world axis. Its result is evaluated once at the end of the inclusive interval. A projection rule reports `minProjectedMm` and the time of greatest foreshortening over the whole clip. Give the orthographic viewing direction in Z-up coordinates. Rust normalizes it and measures endpoint separation in the view plane. A large span may still be obscured or off screen. Both rules allow the shared millimetre tolerance.
 
 ### Balance during changes of stance
 

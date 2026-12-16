@@ -388,3 +388,78 @@ test('selection refuses a lost parent turn and checks all support observation ra
   assert.ok('error' in failed.results[0])
   assert.match(failed.results[0].error, /half-turn/)
 })
+
+test('measure a moving vertex over separate windows alongside world waypoints', async () => {
+  const data = await glb(evaluate(scene), { motion: { fps: 1 }, shot: false })
+  const tip = {
+    object: 'a',
+    axis: 'y' as const,
+    vertex: 0,
+    start: 0,
+    end: 1,
+    minMm: 10,
+    maxMm: 10,
+  }
+  const options = {
+    toleranceMm: 0.001,
+    waypoints: [{ object: 'rod', time: 0.5, centerMm: [0, 0, 0] as [number, number, number] }],
+    excursions: [
+      tip,
+      { ...tip, end: 0.5, maxMm: 12 },
+      { ...tip, start: 0.5, minMm: 0, maxMm: 2 },
+      { ...tip, axis: 'z' as const, minMm: 0, maxMm: 0 },
+    ],
+  }
+  const result = await auditGlbMotion(data, options)
+  assert.deepEqual(await auditGlbMotion(data, options, wasm), result)
+  assert.deepEqual(
+    result.results.map((r) => r.failures),
+    [0, 0, 1, 1, 0],
+  )
+  const [, , a, b] = result.results
+  assert.ok(Math.abs(a.excursionMm! - 5) < 1e-5)
+  assert.ok(Math.abs(b.excursionMm! - (10 - 5)) < 1e-5)
+  assert.ok(Math.abs(b.maxErrorMm - (8 - 5)) < 1e-5)
+  assert.equal(b.firstFailure, 1)
+  for (const invalid of [{ start: 1 }, { end: 1.2 }, { maxMm: 9 }, { vertex: 99999 }]) {
+    await assert.rejects(auditGlbMotion(data, { excursions: [{ ...tip, ...invalid }] }))
+  }
+})
+
+test('multi-material rigid meshes preserve primitive offsets in playback', async () => {
+  const bytes = readFileSync(new URL('../benchmarks/encore/blender/result.glb', import.meta.url))
+  const options = {
+    contacts: [{ object: 'shoe_L', start: 0, end: 2, ground: true }],
+    excursions: [
+      { object: 'baton', axis: 'z' as const, vertex: 2588, start: 0, end: 1, minMm: 117, maxMm: 119 },
+    ],
+  }
+  const result = await auditGlbMotion(bytes, options)
+  assert.deepEqual(await auditGlbMotion(bytes, options, wasm), result)
+  assert.ok(result.passed)
+  assert.ok(Math.abs(result.results.at(-1)!.excursionMm! - 117.943) < 0.01)
+})
+
+test('a camera-aligned segment shrinks between keys even when the loop closes', async () => {
+  const bytes = readFileSync(new URL('../benchmarks/encore/agentic3d/result.glb', import.meta.url))
+  const projection = {
+    object: 'baton',
+    vertices: [268, 106] as [number, number],
+    minMm: 30,
+    view: [0.48, -1.1, 0.313] as [number, number, number],
+  }
+  const options = {
+    loop: ['baton'],
+    projections: [projection, { ...projection, view: [-0.72, -1.1, 0.313] as [number, number, number] }],
+    toleranceMm: 0.01,
+  }
+  const result = await auditGlbMotion(bytes, options)
+  assert.deepEqual(await auditGlbMotion(bytes, options, wasm), result)
+  const [loop, a, b] = result.results
+  assert.equal(loop.failures, 0)
+  assert.ok(a.failures > 0 && a.minProjectedMm! < 1.2)
+  assert.ok(a.worstTime > 0.6 && a.worstTime < 0.65)
+  assert.ok(Math.abs(a.maxErrorMm + a.minProjectedMm! - 30) < 1e-8)
+  assert.ok(b.minProjectedMm! > 42 && b.failures === 0)
+  await assert.rejects(auditGlbMotion(bytes, { projections: [{ ...projection, view: [0, 0, 0] }] }))
+})

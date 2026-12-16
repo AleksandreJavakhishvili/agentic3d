@@ -1,0 +1,1032 @@
+{
+  "agentic3d": {
+    "sha256": "e83133c66fc43b6789a30ba2f973faff40225274d4c539c793eeefa15c8c8f51",
+    "bytes": 336148,
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 124,
+    "heightMm": 205.03452261127356,
+    "shoeDriftMm": 0,
+    "shoeGroundErrorMm": 1.734723475976807e-15,
+    "loopGapMm": 0.000006056247254461113,
+    "velocityJumpMmS": 50.51884266223568,
+    "tipVertex": 268,
+    "excursionsMm": [
+      147.19546005296914,
+      106.03098777474573
+    ],
+    "ratio": 0.7203414272192217,
+    "audit": {
+      "sha256": "e83133c66fc43b6789a30ba2f973faff40225274d4c539c793eeefa15c8c8f51",
+      "duration": 2,
+      "sampleCount": 1201,
+      "toleranceMm": 0.1,
+      "passed": true,
+      "results": [
+        {
+          "kind": "contact",
+          "object": "shoe_L",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "contact",
+          "object": "shoe_R",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_L",
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_R",
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "baton",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_L",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_R",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 268,
+            "start": 0,
+            "end": 1,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 147.2400837160567,
+          "maxErrorMm": 0,
+          "worstTime": 1,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 268,
+            "start": 1,
+            "end": 2,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 106.03722306857718,
+          "maxErrorMm": 0,
+          "worstTime": 2,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 1.144491765957817,
+          "maxErrorMm": 0,
+          "worstTime": 0.6333333253860474,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 0.26171544653142675,
+          "maxErrorMm": 0,
+          "worstTime": 1.2683333158493042,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              0,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 12.567724609042397,
+          "maxErrorMm": 0,
+          "worstTime": 1.2583333253860474,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              -0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 24.418467597450416,
+          "maxErrorMm": 0,
+          "worstTime": 1.25,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              -0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 34.476066684640884,
+          "maxErrorMm": 0,
+          "worstTime": 1.2416666746139526,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              -0.72,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 42.18116773591718,
+          "maxErrorMm": 0,
+          "worstTime": 1.2333333492279053,
+          "failures": 0,
+          "firstFailure": null
+        }
+      ]
+    }
+  },
+  "blender": {
+    "sha256": "0b0e926a32e0e571a6a8374dbb26eaea5db5ded14e9738d21520706c45c07b2d",
+    "bytes": 3081184,
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 68,
+    "heightMm": 206.52499096429133,
+    "shoeDriftMm": 0,
+    "shoeGroundErrorMm": 0,
+    "loopGapMm": 0.000003240280426999058,
+    "velocityJumpMmS": 17.22956213746252,
+    "tipVertex": 2588,
+    "excursionsMm": [
+      117.82810543622973,
+      90.15591722251044
+    ],
+    "ratio": 0.7651478133228928,
+    "audit": {
+      "sha256": "0b0e926a32e0e571a6a8374dbb26eaea5db5ded14e9738d21520706c45c07b2d",
+      "duration": 2,
+      "sampleCount": 601,
+      "toleranceMm": 0.1,
+      "passed": true,
+      "results": [
+        {
+          "kind": "contact",
+          "object": "shoe_L",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "contact",
+          "object": "shoe_R",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_L",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_R",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "baton",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_L",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_R",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 2588,
+            "start": 0,
+            "end": 1,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 117.94280000894595,
+          "maxErrorMm": 0,
+          "worstTime": 1,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 2588,
+            "start": 1,
+            "end": 2,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 90.3732390934473,
+          "maxErrorMm": 0,
+          "worstTime": 2,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 72.17613258979814,
+          "maxErrorMm": 0,
+          "worstTime": 1.399999976158142,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 84.93823278532084,
+          "maxErrorMm": 0,
+          "worstTime": 1.403333306312561,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              0,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 95.59400988334501,
+          "maxErrorMm": 0,
+          "worstTime": 1.4333332777023315,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              -0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 102.57972560970062,
+          "maxErrorMm": 0,
+          "worstTime": 1.4666666984558105,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              -0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 104.68853892067419,
+          "maxErrorMm": 0,
+          "worstTime": 0.3333333432674408,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              -0.72,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 100.75666645026878,
+          "maxErrorMm": 0,
+          "worstTime": 0.3333333432674408,
+          "failures": 0,
+          "firstFailure": null
+        }
+      ]
+    }
+  },
+  "agentic3d-edit": {
+    "sha256": "d338e12399408e6c33972dff8cb3b7ae92f7ec205bc64588c0cb4c34b3d11401",
+    "bytes": 343400,
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 125,
+    "heightMm": 205.03452261127356,
+    "shoeDriftMm": 0,
+    "shoeGroundErrorMm": 1.734723475976807e-15,
+    "loopGapMm": 0.000006507347517938442,
+    "velocityJumpMmS": 46.215869723635755,
+    "tipVertex": 268,
+    "excursionsMm": [
+      147.25360824747858,
+      76.43449408559923
+    ],
+    "ratio": 0.5190670367624626,
+    "revisionAmplitudeMet": true,
+    "audit": {
+      "sha256": "d338e12399408e6c33972dff8cb3b7ae92f7ec205bc64588c0cb4c34b3d11401",
+      "duration": 2,
+      "sampleCount": 1201,
+      "toleranceMm": 0.1,
+      "passed": true,
+      "results": [
+        {
+          "kind": "contact",
+          "object": "shoe_L",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "contact",
+          "object": "shoe_R",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_L",
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_R",
+          "maxErrorMm": 3.469446951953614e-15,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "baton",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_L",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_R",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 268,
+            "start": 0,
+            "end": 1,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 147.28842849111896,
+          "maxErrorMm": 0,
+          "worstTime": 1,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 268,
+            "start": 1,
+            "end": 2,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 76.43522035119686,
+          "maxErrorMm": 0,
+          "worstTime": 2,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 1.1444917659578195,
+          "maxErrorMm": 0,
+          "worstTime": 0.6333333253860474,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 4.275872316676005,
+          "maxErrorMm": 0,
+          "worstTime": 1.3666666746139526,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              0,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 14.077250294517823,
+          "maxErrorMm": 0,
+          "worstTime": 1.3316667079925537,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              -0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 25.42570327265414,
+          "maxErrorMm": 0,
+          "worstTime": 1.306666660308838,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              -0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 35.176591555317096,
+          "maxErrorMm": 0,
+          "worstTime": 1.2916666269302368,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              268,
+              106
+            ],
+            "view": [
+              -0.72,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 42.685296654346836,
+          "maxErrorMm": 0,
+          "worstTime": 1.2799999713897705,
+          "failures": 0,
+          "firstFailure": null
+        }
+      ]
+    }
+  },
+  "blender-edit": {
+    "sha256": "120824821b60ea5e4ce2d40f8b7fc9c8d0bd49174724d5893702cc9c948433d2",
+    "bytes": 3031500,
+    "errors": 0,
+    "warnings": 0,
+    "meshes": 69,
+    "heightMm": 206.52499096429133,
+    "shoeDriftMm": 0,
+    "shoeGroundErrorMm": 0,
+    "loopGapMm": 0.0000029572534874497885,
+    "velocityJumpMmS": 17.342345256520076,
+    "tipVertex": 2588,
+    "excursionsMm": [
+      117.81050339878037,
+      62.42325831661107
+    ],
+    "ratio": 0.5298615701972911,
+    "revisionAmplitudeMet": true,
+    "audit": {
+      "sha256": "120824821b60ea5e4ce2d40f8b7fc9c8d0bd49174724d5893702cc9c948433d2",
+      "duration": 2,
+      "sampleCount": 601,
+      "toleranceMm": 0.1,
+      "passed": true,
+      "results": [
+        {
+          "kind": "contact",
+          "object": "shoe_L",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "contact",
+          "object": "shoe_R",
+          "start": 0,
+          "end": 2,
+          "ground": true,
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_L",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "floor",
+          "object": "shoe_R",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "baton",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_L",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "loop",
+          "object": "shoe_R",
+          "maxErrorMm": 0,
+          "worstTime": 0,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 2588,
+            "start": 0,
+            "end": 1,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 117.92426898350396,
+          "maxErrorMm": 0,
+          "worstTime": 1,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "excursion",
+          "object": "baton",
+          "excursion": {
+            "object": "baton",
+            "axis": "z",
+            "vertex": 2588,
+            "start": 1,
+            "end": 2,
+            "minMm": 0,
+            "maxMm": 300
+          },
+          "excursionMm": 62.50659402998292,
+          "maxErrorMm": 0,
+          "worstTime": 2,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 75.94616429959856,
+          "maxErrorMm": 0,
+          "worstTime": 1.399999976158142,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 86.57505587635463,
+          "maxErrorMm": 0,
+          "worstTime": 1.399999976158142,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              0,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 96.01503128329527,
+          "maxErrorMm": 0,
+          "worstTime": 1.4333332777023315,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              -0.24,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 102.47133994528065,
+          "maxErrorMm": 0,
+          "worstTime": 1.4333332777023315,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              -0.48,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 104.6885461211523,
+          "maxErrorMm": 0,
+          "worstTime": 0.3333333432674408,
+          "failures": 0,
+          "firstFailure": null
+        },
+        {
+          "kind": "projection",
+          "object": "baton",
+          "projection": {
+            "object": "baton",
+            "vertices": [
+              2588,
+              204
+            ],
+            "view": [
+              -0.72,
+              -1.1,
+              0.313
+            ],
+            "minMm": 0
+          },
+          "minProjectedMm": 100.75667321556607,
+          "maxErrorMm": 0,
+          "worstTime": 0.3333333432674408,
+          "failures": 0,
+          "firstFailure": null
+        }
+      ]
+    }
+  }
+}
