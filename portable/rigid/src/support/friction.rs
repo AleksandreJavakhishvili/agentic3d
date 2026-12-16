@@ -88,6 +88,7 @@ fn reduce(active: &mut Vec<Atom>) -> Option<()> {
 // radius, patch count, then [maximum fraction, vertex count, world xy...]*.
 // Result: status (1 feasible, -1 separated, 0 unresolved), residual or gap,
 // separator[5], contact count, then [patch, vertex, fx, fy, fz]*.
+// Separation replaces contacts with a threshold and one lower bound per patch.
 fn solve(mut data: &[f64]) -> Option<Vec<f64>> {
     let h = take(&mut data, 9)?;
     let (normal, mu, radius) = (h[2], h[6], h[7]);
@@ -139,6 +140,7 @@ fn solve(mut data: &[f64]) -> Option<Vec<f64>> {
     let mut active = Vec::with_capacity(6);
     for _ in 0..128 {
         let mut ranked = Vec::new();
+        let mut minima = [0.; 64];
         for (owner, patch) in patches.iter().enumerate() {
             if caps[owner] == 0. {
                 continue;
@@ -165,6 +167,7 @@ fn solve(mut data: &[f64]) -> Option<Vec<f64>> {
                 choice = Some((index, [x, y, u, v, x * v - y * u]));
             }
             if let Some(c) = choice {
+                minima[owner] = best;
                 ranked.push((owner, c, -best));
             }
         }
@@ -188,6 +191,11 @@ fn solve(mut data: &[f64]) -> Option<Vec<f64>> {
             let mut out = vec![-1., gap / norm];
             out.extend(direction.map(|x| x / norm));
             out.push(0.);
+            // The marginal patch defines a dual threshold. Round every
+            // score down so exact arithmetic can certify the cone bound.
+            let threshold = minima[contacts.last()?.owner] / norm;
+            out.push(threshold);
+            out.extend(minima[..count].iter().map(|x| x / norm - 1e-12));
             return Some(out);
         }
         active.push(Atom {

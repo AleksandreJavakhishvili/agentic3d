@@ -10,14 +10,20 @@ import { exportDirectory } from './workspace.js'
 const xy = z.tuple([z.number(), z.number()])
 const radiusMm = z.number().positive()
 const infeasible = z.literal('infeasible')
+const contact = z.strictObject({ pointXY: xy, forceN: z.array(z.number()).length(3) })
+const patch = z.strictObject({
+  object: z.string().min(1),
+  points: z.array(xy).max(512),
+  limitN: z.number().nonnegative(),
+})
+function distinct(ps: { object: string }[]) {
+  return new Set(ps.map((p) => p.object)).size === ps.length
+}
 const evidence = z.union([
   z.strictObject({
     status: z.literal('feasible'),
     radiusMm,
-    contacts: z
-      .array(z.strictObject({ pointXY: xy, forceN: z.array(z.number()).length(3) }))
-      .min(1)
-      .max(6),
+    contacts: z.array(contact).min(1).max(6),
   }),
   z.strictObject({
     status: infeasible,
@@ -42,6 +48,27 @@ const supportedSample = sampleSchema.extend({
   spinTorqueNmm: vectorSchema,
   evidence: z.union([
     evidence,
+    z.strictObject({
+      status: z.literal('feasible'),
+      radiusMm,
+      patches: z
+        .array(patch.extend({ contacts: z.array(contact).max(6) }))
+        .min(1)
+        .max(64)
+        .refine(distinct),
+    }),
+    z.strictObject({
+      status: infeasible,
+      radiusMm,
+      separator: z.array(z.number()).length(5),
+      gap: z.number().positive(),
+      threshold: z.number(),
+      patches: z
+        .array(patch.extend({ lower: z.number() }))
+        .min(1)
+        .max(64)
+        .refine(distinct),
+    }),
     z.strictObject({ status: z.literal('tipping'), edgeXY: z.tuple([xy, xy]) }),
   ]),
 })
@@ -111,7 +138,15 @@ function statement(
   }
   const { polygonXY, loadXY, normalN, shearXYN, yawMomentNmm, staticFriction, evidence: f } = sample
   const values = [...polygonXY.flat(), ...loadXY, normalN, ...shearXYN, yawMomentNmm, staticFriction]
-  if (f.status === 'feasible') {
+  if ('patches' in f) {
+    values.push(f.radiusMm)
+    if (f.status === 'infeasible') values.push(...f.separator, f.gap, f.threshold)
+    for (const p of f.patches) {
+      values.push(...p.points.flat(), p.limitN)
+      if ('lower' in p) values.push(p.lower)
+      else for (const c of p.contacts) values.push(...c.pointXY, ...c.forceN)
+    }
+  } else if (f.status === 'feasible') {
     values.push(f.radiusMm)
     for (const c of f.contacts) values.push(...c.pointXY, ...c.forceN)
   } else if ('separator' in f) values.push(f.radiusMm, ...f.separator, f.gap, ...(f.edgeXY ?? []).flat())
@@ -133,14 +168,38 @@ function statement(
       n(staticFriction),
     ].join(',') +
     '⟩'
+  const contacts = (cs: z.infer<typeof contact>[]) =>
+    '[' +
+    cs
+      .map(
+        ({ pointXY, forceN }) => '⟨' + [v(pointXY), v(forceN.slice(0, 2)), n(forceN[2])].join(',') + '⟩',
+      )
+      .join(',') +
+    ']'
   let predicate: string
   const edge = f.status === 'tipping' ? points(f.edgeXY) : '[]'
   if (f.status === 'tipping') predicate = 'SupportMotion.outside ' + demand + ' ' + edge
-  else if (f.status === 'feasible') {
-    const cs = f.contacts.map(
-      ({ pointXY, forceN }) => '⟨' + [v(pointXY), v(forceN.slice(0, 2)), n(forceN[2])].join(',') + '⟩',
+  else if ('patches' in f) {
+    const groups = f.patches.map(
+      (p) =>
+        '⟨' +
+        [points(p.points), n(p.limitN), 'lower' in p ? n(p.lower) : contacts(p.contacts)].join(',') +
+        '⟩',
     )
-    predicate = 'SupportEvidence.feasible ' + demand + ' ' + n(f.radiusMm) + ' [' + cs.join(',') + ']'
+    const args =
+      f.status === 'feasible'
+        ? ['SupportEvidence.shared', demand, n(f.radiusMm)]
+        : [
+            'SupportEvidence.sharedExcluded',
+            demand,
+            n(f.radiusMm),
+            n(f.gap),
+            v(f.separator),
+            n(f.threshold),
+          ]
+    predicate = args.join(' ') + ' [' + groups.join(',') + ']'
+  } else if (f.status === 'feasible') {
+    predicate = 'SupportEvidence.feasible ' + demand + ' ' + n(f.radiusMm) + ' ' + contacts(f.contacts)
   } else if ('separator' in f) {
     predicate = [
       'SupportEvidence.excluded',
@@ -174,7 +233,15 @@ function statement(
 async function compile(packet: unknown) {
   const parsed = versions.parse(packet)
   const { samples, axis, unchecked } = parsed
-  if (samples.reduce((n, s) => n + ('polygonXY' in s ? s.polygonXY.length : 0), 0) > 2048)
+  if (
+    samples.reduce(
+      (n, s) =>
+        n +
+        ('polygonXY' in s ? s.polygonXY.length : 0) +
+        ('patches' in s.evidence ? s.evidence.patches.reduce((a, p) => a + p.points.length, 0) : 0),
+      0,
+    ) > 2048
+  )
     throw Error('Support proof exceeds 2048 vertices')
   const windows =
     parsed.version === 2
@@ -241,6 +308,7 @@ export async function exportSupportProof(
     leanSha256,
     unchecked,
     samples: samples.map((s) => s.sample),
+    jointSamples: samples.filter((s) => 'patches' in s.evidence).map((s) => s.sample),
     noCompression: samples.filter((s) => s.evidence.status === 'noCompression').map((s) => s.sample),
     tipping: samples.filter((s) => s.evidence.status === 'tipping').map((s) => s.sample),
   }

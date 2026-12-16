@@ -49,6 +49,7 @@ export function checkFootprintFriction(
       separator: Array.from(out.subarray(2, 7)),
       gap: out[1],
       radiusMm: radius,
+      ...(patches && { threshold: out[8], bounds: Array.from(out.subarray(9, 9 + groups.length)) }),
       ...(!patches && edge >= 0 && { edgeXY: available }),
     }
   if (out[0] !== 1) return unresolved
@@ -66,8 +67,15 @@ export function checkFootprintFriction(
 
 // At zero yaw proportional traction suffices even at the shear limit.
 // Solve only for the normal loads to avoid ill-conditioning at saturation.
-export function proportionalContacts(polygon: XY[], pressure: XY, normalN: number, shearXYN: XY) {
-  const result = checkFootprintFriction(polygon, pressure, normalN, [0, 0], 0, 0)
+export function proportionalContacts(
+  polygon: XY[],
+  pressure: XY,
+  normalN: number,
+  shearXYN: XY,
+  patches?: Patch[],
+  module?: WebAssembly.Module,
+) {
+  const result = checkFootprintFriction(polygon, pressure, normalN, [0, 0], 0, 0, module, patches)
   if (result.status !== 'feasible') return { status: 'unresolved' as const }
   for (const c of result.contacts) {
     for (const k of [0, 1]) c.forceN[k] = shearXYN[k] * (c.forceN[2] / normalN)

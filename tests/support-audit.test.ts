@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { rigidWasmFile } from '../src/portable/files.js'
-import { openStudio, glb, evaluate, auditGlbSupport } from '../src/sdk.js'
+import { verifySupportFriction, openStudio, glb, evaluate, auditGlbSupport } from '../src/sdk.js'
 import carriage from '../examples/carriage.json' with { type: 'json' }
 import orchard from '../examples/orchard.json' with { type: 'json' }
 
@@ -882,3 +882,61 @@ test('a pressure cap and a yaw demand can pass separately and fail together', as
   }
   assert.ok(Math.abs(yaw - 4 * Math.PI) < 1e-7)
 })
+
+test(
+  'Lean checks per-support traction, caps and separation',
+  { skip: !process.env.TEST_LEAN },
+  async (t) => {
+    const { studio, revision } = await load(t, carriage)
+    for (const mu of [1.2, 0.86]) {
+      const twist = twistingLoad(mu)
+      const result = await studio.call('audit_support', {
+        revision,
+        ...twist,
+        normalLimitsN: { left: 0.41 },
+        inertial: { ...twist.inertial, checkFriction: true },
+      })
+      const proof = result.frictionProof
+      if (proof?.status !== 'verified' || !('observations' in proof)) assert.fail(JSON.stringify(proof))
+      assert.deepEqual(proof.jointSamples, [0.25])
+      const packet = JSON.parse(readFileSync(proof.observations, 'utf8'))
+      const f = packet.samples[0].evidence
+      assert.equal(f.status, mu > 1 ? 'feasible' : 'infeasible')
+      const left = f.patches.find((p: { object: string }) => p.object === 'left')
+      if (mu > 1) {
+        const swapped = structuredClone(packet)
+        const [a, b] = swapped.samples[0].evidence.patches
+        const points = a.points
+        a.points = b.points
+        b.points = points
+        assert.equal((await verifySupportFriction(swapped)).status, 'rejected')
+      }
+      left.limitN = mu > 1 ? 0 : 1
+      assert.equal((await verifySupportFriction(packet)).status, 'rejected')
+    }
+  },
+)
+
+test(
+  'zero twist certifies capped pressure and avoids uncapped fallback on overload',
+  { skip: !process.env.TEST_LEAN },
+  async (t) => {
+    const { studio, revision } = await load(t, carriage)
+    const request = twistingLoad(0.6)
+    for (const key of request.changes.animation.tracks[0].keys) key.value[2] = 0
+    const audit = (left: number) =>
+      studio.call('audit_support', {
+        revision,
+        ...request,
+        normalLimitsN: { left },
+        inertial: { ...request.inertial, checkFriction: true },
+      })
+    const proof = (await audit(0.41)).frictionProof
+    assert.equal(proof?.status, 'verified')
+    assert.deepEqual(proof && 'jointSamples' in proof && proof.jointSamples, [0.25])
+    const overloaded = await audit(0.3)
+    assert.equal(overloaded.passed, false)
+    assert.equal(overloaded.frictionProof?.status, 'noEvidence')
+    assert.deepEqual(overloaded.frictionProof?.unchecked, [0.25])
+  },
+)

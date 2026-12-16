@@ -316,7 +316,7 @@ export async function auditSupport(
     const couple =
       sharing &&
       dynamic?.reaction.staticFriction !== undefined &&
-      !!dynamic.reaction.yawMomentNmm &&
+      (!!dynamic.reaction.yawMomentNmm || !!checking) &&
       !dynamic.reaction.sliding
     const {
       parts,
@@ -444,29 +444,41 @@ export async function auditSupport(
           yawMomentNmm,
           staticFriction,
         }
-        // Lean verifies the uncapped outer hull only. A capped separator
-        // cannot establish impossibility for that broader problem.
-        const outer =
-          patches && capacityCode === 1 && friction
-            ? checkFootprintFriction(
-                polygonXY,
-                loadXY,
-                normalN,
-                shearXYN,
-                yawMomentNmm,
-                staticFriction,
-                module,
-              )
-            : friction
+        const groups = patches && capacityCode === 1 ? patches : undefined
         const evidence = tippingEdge
           ? { status: 'tipping' as const, edgeXY: tippingEdge }
           : reaction.sliding
             ? { status: 'infeasible' as const }
-            : (outer ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN))
-        if (evidence.status === 'unresolved') unchecked.push(sample)
+            : (friction ?? proportionalContacts(polygonXY, loadXY, normalN, shearXYN, groups, module))
+        const limits = groups?.map(({ object, points }) => ({
+          object,
+          points,
+          limitN: args.normalLimitsN?.[object] ?? normalN,
+        }))
+        if (
+          evidence.status === 'unresolved' ||
+          (args.normalLimitsN && !limits && evidence.status === 'feasible')
+        )
+          unchecked.push(sample)
         else if (evidence.status === 'feasible') {
           const { status, contacts, radiusMm } = evidence
-          observations.push({ ...common, evidence: { status, contacts, radiusMm } })
+          if (limits) {
+            const patches = limits.map((p) => ({
+              ...p,
+              contacts: contacts
+                .filter((c) => c.object === p.object)
+                .map(({ pointXY, forceN }) => ({ pointXY, forceN })),
+            }))
+            observations.push({ ...common, evidence: { status, radiusMm, patches } })
+          } else observations.push({ ...common, evidence: { status, contacts, radiusMm } })
+        } else if ('separator' in evidence && limits) {
+          const { status, radiusMm, separator, gap, threshold, bounds } = evidence
+          if (threshold === undefined || !bounds) throw Error('Missing friction bounds')
+          const patches = limits.map((p, i) => ({ ...p, lower: bounds[i] }))
+          observations.push({
+            ...common,
+            evidence: { status, radiusMm, separator, gap, threshold, patches },
+          })
         } else observations.push({ ...common, evidence })
       }
     } else if (checking) unchecked.push(sample)

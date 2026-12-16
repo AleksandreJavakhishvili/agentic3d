@@ -46,13 +46,13 @@ def radiusOK (w : Demand) (r : Int) : Bool :=
 def near (error bound : Int) : Bool :=
   decide (error.natAbs * 10^8 ≤ bound.natAbs)
 
-def feasible (w : Demand) (r : Int) (cs : List Contact) : Bool :=
+def balanced (w : Demand) (r : Int) (cs : List Contact) : Bool :=
   let total := fun f : Contact → Int => cs.foldl (fun v t => v + f t) 0
   let cap := w.mu*w.normal
   let x := fun t : Contact => t.p.x-w.center.x
   let y := fun t : Contact => t.p.y-w.center.y
-  valid w && radiusOK w r && decide (0 < cs.length ∧ cs.length ≤ 6) &&
-    cs.all (fun t => decide (t.p ∈ w.hull ∧ t.n > 0 ∧
+  valid w && radiusOK w r && decide (0 < cs.length) &&
+    cs.all (fun t => decide (t.n > 0 ∧
       (sq t.f.x + sq t.f.y)*sq w.s*10^12 ≤ sq (w.mu*t.n)*(10^12+1))) &&
     near (total Contact.n - w.normal) w.normal &&
     near ((total (fun t => t.f.x) - w.shear.x)*w.s) cap &&
@@ -60,6 +60,43 @@ def feasible (w : Demand) (r : Int) (cs : List Contact) : Bool :=
     near (total (fun t => x t*t.n)) (r*w.normal) &&
     near (total (fun t => y t*t.n)) (r*w.normal) &&
     near ((total (fun t => x t*t.f.y - y t*t.f.x) - w.yaw*w.s)*w.s) (r*cap)
+
+def feasible (w : Demand) (r : Int) (cs : List Contact) : Bool :=
+  decide (cs.length ≤ 6) && cs.all (fun t => decide (t.p ∈ w.hull)) && balanced w r cs
+
+structure LoadedPatch where
+  points : List Point
+  limit : Int
+  contacts : List Contact
+
+def shared (w : Demand) (r : Int) (ps : List LoadedPatch) : Bool :=
+  ps.all (fun p =>
+    let total := p.contacts.foldl (fun n t => n+t.n) 0
+    decide (p.limit ≥ 0 ∧ total*10^12 ≤ p.limit*(10^12+1)) &&
+    p.contacts.all (fun t => decide (t.p ∈ p.points))) &&
+  balanced w r (ps.flatMap LoadedPatch.contacts)
+
+structure BoundedPatch where
+  points : List Point
+  limit : Int
+  lower : Int
+
+-- Each patch's normalized score is at least lower. For any threshold h
+-- and admissible force n, n*lower ≥ n*h - limit*max(0,h-lower).
+-- Summing eliminates the unknown split since the n sum to w.normal.
+def sharedExcluded (w : Demand) (r gap : Int) (d : Direction) (h : Int)
+    (ps : List BoundedPatch) : Bool :=
+  let target := (d.c*w.shear.x+d.d*w.shear.y)*r*w.s + d.e*w.yaw*sq w.s
+  let lower := ps.foldl (fun acc p => if p.points.isEmpty then acc else acc - p.limit*max 0 (h-p.lower)) (h*w.normal)
+  let supports := fun p : BoundedPatch =>
+    decide (p.limit ≥ 0) && (p.limit == 0 || p.points.all (fun q =>
+      let x := q.x-w.center.x
+      let y := q.y-w.center.y
+      let a := d.a*x+d.b*y-p.lower*r
+      decide (a ≥ 0 ∧ sq a ≥ sq (d.c*r-d.e*y) + sq (d.d*r+d.e*x))))
+  valid w && radiusOK w r && ps.all supports &&
+    decide (gap > 0 ∧ w.mu > 0 ∧
+      2*(lower*r*w.mu-target) > gap*r*w.normal*w.mu)
 
 def excessive (w : Demand) : Bool :=
   valid w && decide ((sq w.shear.x + sq w.shear.y)*sq w.s > sq (w.mu*w.normal) ∨
