@@ -5,6 +5,7 @@ use crate::{
     geometry::{add, dot, length, scale, sub, V},
     walk::{Command, Hit, Motion},
 };
+use std::cell::Cell;
 
 #[derive(Clone, Copy)]
 pub(super) struct Motor {
@@ -92,13 +93,8 @@ impl World {
         let mut body = actor.body;
         body.half = body.half.map(|x| x - command.skin);
         let mut probe = Rigid::new(body)?;
-        let budget = std::cell::Cell::new(200_000usize);
-        let surface = |id| surface::Target {
-            id,
-            initial: &self.bodies[id],
-            mesh: self.walk_surfaces.get(&id),
-            budget: &budget,
-        };
+        let budget = Cell::new(200_000usize);
+        let surface = |id| self.walk_target(id, &budget, false);
         let rider = probe.clone();
         let mut cast =
             |origin: V, d: V, skip: Option<usize>| -> Result<Option<Hit>, &'static str> {
@@ -107,30 +103,13 @@ impl World {
                     return Ok(None);
                 }
                 probe.body.position = origin;
-                let mut best: Option<Hit> = None;
-                for (j, target) in self.bodies.iter().enumerate() {
-                    if id == j || skip == Some(j) || target.sensor || !actor.allows_pair(target) {
-                        continue;
-                    }
-                    let shape = surface(j);
-                    let r = probe.bound + shape.bound();
-                    if (0..3).any(|k| {
-                        let x = target.body.position[k] - origin[k];
-                        x < d[k].min(0.) - r || x > d[k].max(0.) + r
-                    }) {
-                        continue;
-                    }
-                    if let Some(hit) = shape.cast(&probe, target, d)? {
-                        if best.is_none_or(|h| hit.fraction < h.fraction) {
-                            best = Some(hit);
-                        }
-                    }
-                }
+                let mut best = self.walk_cast(id, &probe, d, skip, &budget, false)?;
                 if let Some(hit) = &mut best {
                     hit.fraction = (hit.fraction - command.skin / -dot(&d, &hit.normal)).max(0.);
                 }
                 Ok(best)
             };
+        let mut pending = [0.; 3];
         let mut motion = command.advance_with_walls(
             body.position,
             vertical_speed,
@@ -139,10 +118,12 @@ impl World {
                 |v| scale(v, command.dt),
             ),
             |p, d| cast(p, d, None),
-            |other, wall| {
+            |other, wall, rejected| {
                 // Static walls cancel inward velocity. Dynamic blockers instead
                 // supply their reaction through the shared contact solver.
-                if other < self.fixed {
+                if other >= self.fixed {
+                    pending = add(pending, wall, -rejected);
+                } else {
                     if let Some(v) = &mut velocity {
                         *v = add(*v, wall, -dot(v, &wall).min(0.));
                     }
@@ -201,8 +182,78 @@ impl World {
                 return Err("Invalid walker contact velocity");
             }
             self.bodies[id].walker_drive = Some(drive);
+            self.pending_walk.retain(|&(actor, _)| actor != id);
+            if length(pending) > 1e-10 {
+                self.pending_walk.push((id, pending));
+            }
         }
         self.bodies[id].body.position = motion.position;
         Ok(motion)
+    }
+
+    fn walk_target<'a>(
+        &'a self,
+        id: usize,
+        budget: &'a Cell<usize>,
+        after_drift: bool,
+    ) -> surface::Target<'a> {
+        surface::Target {
+            id,
+            initial: &self.bodies[id],
+            mesh: self.walk_surfaces.get(&id),
+            budget,
+            after_drift,
+        }
+    }
+
+    fn walk_cast(
+        &self,
+        id: usize,
+        probe: &Rigid,
+        d: V,
+        skip: Option<usize>,
+        budget: &Cell<usize>,
+        after_drift: bool,
+    ) -> Result<Option<Hit>, &'static str> {
+        let actor = &self.bodies[id];
+        let origin = probe.body.position;
+        let mut best: Option<Hit> = None;
+        for (j, target) in self.bodies.iter().enumerate() {
+            if id == j || skip == Some(j) || target.sensor || !actor.allows_pair(target) {
+                continue;
+            }
+            let shape = self.walk_target(j, budget, after_drift);
+            let r = probe.bound + shape.bound();
+            if (0..3).any(|k| {
+                let x = target.body.position[k] - origin[k];
+                x < d[k].min(0.) - r || x > d[k].max(0.) + r
+            }) {
+                continue;
+            }
+            if let Some(hit) = shape.cast(probe, target, d)? {
+                if best.is_none_or(|h| hit.fraction < h.fraction) {
+                    best = Some(hit);
+                }
+            }
+        }
+
+        Ok(best)
+    }
+    // Recast just the blocked horizontal displacement after rigid drift.
+    // A separating load makes room for a second push. A stopped load or
+    // another obstacle still limits the motor, even on a subdivided step.
+    pub(super) fn follow_loads(&mut self, fraction: f64) -> Result<(), &'static str> {
+        for &(id, pending) in &self.pending_walk {
+            let actor = &self.bodies[id];
+            let travel = scale(pending, fraction);
+            let budget = Cell::new(200_000);
+            let part = self
+                .walk_cast(id, actor, travel, None, &budget, true)?
+                .map_or(1., |hit| hit.fraction);
+            let actor = &mut self.bodies[id];
+            actor.body.position = add(actor.body.position, travel, part);
+            actor.travel = add(actor.travel, travel, part);
+        }
+        Ok(())
     }
 }

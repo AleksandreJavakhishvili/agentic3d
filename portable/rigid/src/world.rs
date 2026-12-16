@@ -299,6 +299,7 @@ pub struct World {
     resting: Vec<(usize, f64)>,
     // Interval-only addon worlds never allocate spawn storage.
     spawns: BTreeMap<usize, Body>,
+    pending_walk: Vec<(usize, V)>,
     walk_surfaces: BTreeMap<usize, walking::surface::Surface>,
     pub stats: Diagnostics,
 }
@@ -466,6 +467,7 @@ impl World {
             seen: vec![],
             resting: vec![],
             spawns,
+            pending_walk: Vec::new(),
             walk_surfaces: BTreeMap::new(),
             stats: Diagnostics::default(),
         })
@@ -492,6 +494,7 @@ impl World {
     fn clear_contacts(&mut self, index: usize) {
         let n = self.bodies.len();
         let b = &mut self.bodies[index];
+        self.pending_walk.retain(|&(id, _)| id != index);
         b.walker_drive = None;
         if let Some(m) = &mut b.motor {
             m.velocity = [0.; 3];
@@ -658,6 +661,7 @@ impl World {
         }
         if !self.continuous {
             self.integrate(h, h)?;
+            self.pending_walk.clear();
             if !self.touched.is_empty() {
                 self.touched.extend_from_slice(&self.seen);
                 self.touched.sort_unstable_by(f64::total_cmp);
@@ -682,6 +686,7 @@ impl World {
             }
             self.command(2., 1.)?;
         }
+        self.pending_walk.clear();
         self.touched.sort_unstable_by(f64::total_cmp);
         self.touched.dedup();
         Ok(())
@@ -695,6 +700,7 @@ impl World {
                 b.advance(h);
             }
         }
+        self.follow_loads(h / dt)?;
         self.reset_constraints();
         self.seen.clear();
         self.resting.clear();

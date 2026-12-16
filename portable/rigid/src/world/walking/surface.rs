@@ -88,6 +88,7 @@ pub(super) struct Target<'a> {
     pub initial: &'a Rigid,
     pub mesh: Option<&'a Surface>,
     pub budget: &'a Cell<usize>,
+    pub after_drift: bool,
 }
 
 impl Target<'_> {
@@ -106,12 +107,14 @@ impl Target<'_> {
         ceiling: f64,
     ) -> Result<Option<Hit>> {
         let Some(mesh) = self.mesh else {
-            return Ok(arc::cast(probe, target, d)?.map(|(fraction, normal)| Hit {
-                fraction,
-                normal,
-                id: self.id,
-                triangle: None,
-            }));
+            return Ok(
+                arc::cast(probe, target, d, self.after_drift)?.map(|(fraction, normal)| Hit {
+                    fraction,
+                    normal,
+                    id: self.id,
+                    triangle: None,
+                }),
+            );
         };
         let body = &probe.body;
         let bound = probe.bound;

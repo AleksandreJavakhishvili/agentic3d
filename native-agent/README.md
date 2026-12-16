@@ -274,7 +274,7 @@ jq -s '{scene:.[0],inputs:.[1].inputs,trace:{watch:["tug","crate"],stride:10,imp
   examples/porter.json examples/replays/porter.json | native-agent/target/release/agentic3d replay_game - | jq '.impactLog.events[0]'
 ```
 
-The [recording](../examples/replays/porter.json) rides for 50 ticks. The first push occurs on tick 88 at 50 mm/s and the crate reaches the dock on tick 284. See [motor behavior](../docs/PHYSICS.md#driven-contacts) for the limits of the kinematic approximation.
+The [recording](../examples/replays/porter.json) rides for 50 ticks. The first push occurs on tick 88 at 50 mm/s and the crate reaches the dock on tick 201. See [motor behavior](../docs/PHYSICS.md#driven-contacts) for the limits of the kinematic approximation.
 
 ### Limit walking force
 
@@ -282,13 +282,12 @@ For gradual acceleration, braking and recoil, set `walk.motor` on a kinematic ch
 
 ```sh
 jq -s '.[0].physics.bodies.tug.walk.motor={massKg:2,maxForceN:2} |
-  .[1].inputs[1].ticks=600 | .[1].inputs+=[.[1].inputs[1]] |
   {scene:.[0],inputs:.[1].inputs}' examples/porter.json examples/replays/porter.json > /tmp/porter-motor.json
 native-agent/target/release/agentic3d replay_game - < /tmp/porter-motor.json |
   jq '{status,ticks,velocity:.characters.tug.motorVelocityMmS}'
 ```
 
-The 3 kg cargo reaches the dock on tick 651 with this recording. For an offline game, set up [web export](#export-a-playable-game-through-mcp) and pipe `jq '{scene,winningInputs:.inputs}' /tmp/porter-motor.json` to `export_game -`. To examine recoil, request a replay trace with `sampleTicks` including 89, 90 and 91. Each sampled character reports the two horizontal motor velocity components in mm/s, excluding platform transport. The standalone CLI, MCP, desktop and WebAssembly players support this option. The TypeScript SDK walker schema does not yet accept it.
+The 3 kg cargo reaches the dock on tick 207 with this recording. For an offline game, set up [web export](#export-a-playable-game-through-mcp) and pipe `jq '{scene,winningInputs:.inputs}' /tmp/porter-motor.json` to `export_game -`. To examine recoil, request a replay trace with `sampleTicks` including 89, 90 and 91. Each sampled character reports the two horizontal motor velocity components in mm/s, excluding platform transport. The standalone CLI, MCP, desktop and WebAssembly players support this option. The TypeScript SDK walker schema does not yet accept it.
 
 ### Drive a rigid body
 

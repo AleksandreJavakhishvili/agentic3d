@@ -481,7 +481,12 @@ pub(super) fn separation(probe: &Rigid, target: &Rigid) -> Result<(f64, V)> {
 // With fixed orientations, a separating plane can close no faster than
 // the relative translation projected onto its normal. Advance to the plane,
 // then recompute the closest separating feature for curved shapes.
-pub(super) fn cast(rider: &Rigid, target: &Rigid, d: V) -> Result<Option<(f64, V)>> {
+pub(super) fn cast(
+    rider: &Rigid,
+    target: &Rigid,
+    d: V,
+    after_drift: bool,
+) -> Result<Option<(f64, V)>> {
     let mut probe = rider.clone();
     let mut t = 0.;
     let distance = length(d);
@@ -489,6 +494,11 @@ pub(super) fn cast(rider: &Rigid, target: &Rigid, d: V) -> Result<Option<(f64, V
         probe.body.position = crate::geometry::add(rider.body.position, d, t);
         let (gap, n) = separation(&probe, target)?;
         if t == 0. && gap < -1e-9 {
+            // An incoming rigid body can temporarily overlap the actor
+            // before the next projection. Leave resolution to the solver.
+            if after_drift {
+                return Ok(Some((0., n)));
+            }
             return Err("Walking collider overlaps obstacle");
         }
         let closing = -dot(&d, &n);

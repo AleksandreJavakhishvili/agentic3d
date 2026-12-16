@@ -1400,7 +1400,7 @@ fn porter_rides_then_pushes_and_can_release_the_crate() {
     };
     let win = play(json!({"scene":scene,"inputs":replay["inputs"]}));
     assert_eq!(win["status"], "won");
-    assert_eq!(win["ticks"], 284);
+    assert_eq!(win["ticks"], 201);
     assert_eq!(win["centersMm"]["crate"][0], 43.5);
     // With friction removed the released crate must coast at
     // the motor speed. A centered, inelastic hit gives impulse m * v.
@@ -1474,6 +1474,59 @@ fn walker_motor_accelerates_and_exchanges_momentum() {
                 close(speed(4), -20.);
                 close(x(4, "tug") - x(3, "tug"), -0.2);
             }
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn sustained_push_shares_acceleration_and_stops_at_a_wall() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/porter.json")).unwrap();
+    scene["physics"]["bodies"]["tug"]["walk"]["motor"] = json!({"massKg":2,"maxForceN":2});
+    let trace = |scene: &Value, ticks: u32, watch: &[u32]| {
+        let args = json!({"scene":scene,"inputs":[{"ticks":50,"x":0,"y":0},{"ticks":ticks,"x":1,"y":0}],
+        "trace":{"watch":["tug","crate"],"sampleTicks":watch}});
+        serde_json::from_str::<Value>(&run(&home, &["replay_game", "-"], &args.to_string()))
+            .unwrap()
+    };
+    let x = |frame: &Value, id: &str| frame["objects"][id]["matrix"][12].as_f64().unwrap();
+    let speed = |frame: &Value| {
+        frame["characters"]["tug"]["motorVelocityMmS"][0]
+            .as_f64()
+            .unwrap()
+    };
+    let close = |a: f64, b: f64| assert!((a - b).abs() < 1e-7, "{a} vs {b}");
+    // Keep applying force well after docking. No game rule may freeze the bodies.
+    scene["game"]["rules"] = json!([]);
+    let held = trace(&scene, 300, &[207, 210, 260, 350]);
+    for frame in &held["samples"].as_array().unwrap()[1..] {
+        close(x(frame, "crate"), 43.5);
+        close(x(frame, "tug"), 29.5);
+        close(speed(frame), 0.);
+    }
+    // During sustained frictionless contact the 2 N drive accelerates the
+    // combined 5 kg by 400 mm/s². Each 10 ms tick adds 4 mm/s.
+    for body in ["deck", "crate"] {
+        scene["physics"]["bodies"][body]["friction"] = json!(0);
+    }
+    for substeps in [1, 2, 4, 8] {
+        scene["physics"]["substeps"] = json!(substeps);
+        let out = trace(&scene, 46, &[91, 92, 93, 94, 95, 96]);
+        let frames = &out["samples"].as_array().unwrap()[1..];
+        assert_eq!(frames.len(), 6);
+        for f in frames {
+            close(x(f, "crate") - x(f, "tug"), 14.);
+        }
+        for pair in frames.windows(2) {
+            close(speed(&pair[1]) - speed(&pair[0]), 4.);
+        }
+        for triple in frames.windows(3) {
+            close(
+                x(&triple[2], "crate") - 2. * x(&triple[1], "crate") + x(&triple[0], "crate"),
+                0.04,
+            );
         }
     }
     fs::remove_dir_all(home).unwrap();
