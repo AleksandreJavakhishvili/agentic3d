@@ -750,7 +750,7 @@ pub(crate) fn freeze(source: &mut Value, replay: &Value) -> Result<Value, String
         visible.rotation = crate::scene::prefab::angles(pose.axes);
         parts[id] = serde_json::to_value(visible).map_err(|e| e.to_string())?;
     }
-    for key in ["game", "physics", "prefabs", "instances"] {
+    for key in ["game", "physics", "animation", "prefabs", "instances"] {
         source.as_object_mut().unwrap().remove(key);
     }
     source["parts"] = parts;

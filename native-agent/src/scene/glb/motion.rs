@@ -194,9 +194,7 @@ pub(super) fn encode(
                 .world
                 .bodies()
                 .enumerate()
-                .filter_map(|(i, b)| {
-                    (b.mass.is_some() || run.walkers.contains_key(&i)).then_some(i)
-                })
+                .filter_map(|(i, _)| run.moving(i).then_some(i))
                 .collect();
             let mut tracks: Vec<_> = moving
                 .iter()
@@ -237,7 +235,7 @@ pub(super) fn encode(
                 if i % substeps == 0 {
                     run.prepare_tick(1 + i / substeps)?
                 }
-                run.walk_interval((i % substeps) as u8)?;
+                run.walk_interval(i)?;
                 run.world.step_observed(run.h, |world, fraction| {
                     record(world, (i as f64 + fraction) * run.h)
                 })?;

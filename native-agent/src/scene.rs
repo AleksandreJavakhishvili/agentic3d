@@ -252,13 +252,13 @@ fn coordinates(v: Vector) -> bool {
 
 impl Scene {
     fn validate(&self) -> Result<(), String> {
+        if let Some(Object(clip)) = &self.animation {
+            clip.validate(self)?;
+        }
         if let Some(Object(game)) = &self.game {
             physics::replay::validate(self, game)?;
         } else if let Some(Object(config)) = &self.physics {
             config.world(self)?;
-        }
-        if let Some(Object(clip)) = &self.animation {
-            clip.validate(self)?;
         }
         if self.version != 1 {
             return Err("expected version 1 scene".into());

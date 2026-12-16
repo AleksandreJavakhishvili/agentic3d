@@ -67,7 +67,7 @@ try {
   }
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay', 'lantern-run', 'signal-run', 'beacon-steps', 'skywell']) {
+  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay', 'lantern-run', 'signal-run', 'beacon-steps', 'skywell', 'tide-dial']) {
     const file = 'examples/' + name + '.json'
     const scene = read(file)
     const { inputs } = read('examples/replays/' + name + '.json')

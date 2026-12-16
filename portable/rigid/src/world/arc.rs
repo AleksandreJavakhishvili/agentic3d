@@ -49,7 +49,7 @@ impl Body {
     fn axis(&self) -> V {
         rotate(self.orientation, [0., 0., 1.])
     }
-    fn reach(&self, n: V) -> f64 {
+    pub(super) fn reach(&self, n: V) -> f64 {
         let [x, y, z] = self.half;
         let [i, j, k] = local(self.orientation, n).map(f64::abs);
         match self.shape {

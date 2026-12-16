@@ -32,12 +32,12 @@ function run(tool, args) {
 let base = 1,
   ticks = 0,
   peak = 0
-function compare(actual, expected, label) {
+function compare(actual, expected, label, tolerance = 1e-8) {
   assert.equal(actual.length, expected.length)
   for (let i = 0; i < actual.length; i++) {
     const error = Math.abs(actual[i] - expected[i])
     peak = Math.max(peak, error)
-    assert.ok(error < 1e-8, label + ' ' + i + ' ' + actual[i] + ' vs ' + expected[i])
+    assert.ok(error < tolerance, label + ' ' + i + ' ' + actual[i] + ' vs ' + expected[i])
   }
 }
 function compareImpact(actual, expected) {
@@ -180,7 +180,7 @@ function checkGame(scene, inputs, snapshot) {
   for (const [name, body] of Object.entries(scene.physics.bodies))
     if (body.type === 'dynamic' || body.walk) compare(centersMm[name], transforms[name].slice(12, 15), name)
 }
-async function checkTrace(scene, inputs, trace) {
+async function checkTrace(scene, inputs, trace, positionTolerance = 1e-8) {
   const actual = run('replay_game', { scene, inputs, trace })
   const expected = await traceGame(evaluate(scene), {
     inputs,
@@ -214,7 +214,9 @@ async function checkTrace(scene, inputs, trace) {
     assert.deepEqual(outcome, target)
     assert.deepEqual(Object.keys(objects), Object.keys(expectedObjects))
     for (const [name, item] of Object.entries(objects)) {
-      compare(item.matrix, expectedObjects[name].matrix, name + ' matrix at ' + sample.tick)
+      const matrix = expectedObjects[name].matrix
+      compare(item.matrix.slice(0, 12), matrix.slice(0, 12), name + ' basis at ' + sample.tick)
+      compare(item.matrix.slice(12), matrix.slice(12), name + ' position at ' + sample.tick, positionTolerance)
       assert.equal(item.visible, expectedObjects[name].visible)
       assert.deepEqual(item.collidesWith, expectedObjects[name].collidesWith)
     }
@@ -617,6 +619,23 @@ try {
   assert.deepEqual(window.shared, [{ from: 49, through: 67 }])
   assert.equal(window.selected, 58)
   assert.equal(run('replay_game', { scene: beacon, ...window.replay }).status, 'won')
+  const tide = JSON.parse(readFileSync(new URL('../examples/tide-dial.json', import.meta.url)))
+  const ride = JSON.parse(readFileSync(new URL('../examples/replays/tide-dial.json', import.meta.url)))
+  const tilt = JSON.parse(readFileSync(new URL('../examples/patches/tide-dial-tilt.json', import.meta.url)))
+  const follow = { stride: 1, watch: ['rider', 'dial', 'hand'] }
+  // The SDK uses a convex cast for tilted cylinders. Allow 0.1 nanometres
+  // in translation only. Ground, sensor and rule transitions must match exactly.
+  for (const [scene, ticks] of [[tide, 123], [{ ...tide, ...tilt }, 126]]) {
+    const rideTrace = await checkTrace(scene, ride.inputs, follow, scene === tide ? 1e-8 : 1e-7)
+    assert.equal(rideTrace.samples.at(-1).tick, ticks)
+    assert.equal(rideTrace.samples.at(-1).status, 'won')
+  }
+  const early = await checkTrace(tide, [{ x: 0, y: 1, ticks: 150, action: true }], follow)
+  assert.equal(early.samples.at(-1).status, 'lost')
+  assert.equal(early.samples.at(-1).tick, 46)
+  const loop = await checkTrace(tide, [{ x: 0, y: 0, ticks: 450 }], { ...follow, stride: 5 })
+  assert.equal(loop.samples.at(-1).characters.rider.ground, 'dial')
+  compare(loop.samples.at(-1).objects.rider.matrix.slice(12, 15), [0, 12, 3], 'after loop')
   const sky = JSON.parse(readFileSync(new URL('../examples/skywell.json', import.meta.url)))
   const bridge = JSON.parse(readFileSync(new URL('../examples/replays/skywell.json', import.meta.url)))
   const landing = { entity: 'pip', phase: 'begin', ground: 'deck', triangles: [10, 11] }

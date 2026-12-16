@@ -19,6 +19,8 @@ pub struct Motion {
     pub blocked: bool,
     pub grounded: bool,
     pub support: Option<usize>,
+    pub(crate) normal: V,
+    pub pushes: Vec<(usize, V)>,
     pub triangle: Option<usize>,
 }
 pub struct Command {
@@ -176,6 +178,8 @@ impl Command {
             stepped,
             grounded: landed,
             support: support.map(|s| s.id),
+            pushes: vec![],
+            normal: support.map_or([0.; 3], |s| s.normal),
             triangle: support.and_then(|s| s.triangle),
         })
     }

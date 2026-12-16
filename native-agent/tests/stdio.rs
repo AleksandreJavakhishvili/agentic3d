@@ -1090,3 +1090,70 @@ fn mesh_support_regions_trigger_once_and_validate_face_ids() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn moving_platform_capture_is_frozen_and_replayable() {
+    let home = workspace();
+    let cli = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value = serde_json::from_str(include_str!("../../examples/tide-dial.json")).unwrap();
+    let route: Value =
+        serde_json::from_str(include_str!("../../examples/replays/tide-dial.json")).unwrap();
+    cli(
+        "replace",
+        json!({"base":1,"label":"Dial","scene":scene,"select":[]}),
+    );
+    let capture = cli(
+        "sample",
+        json!({"replay":{"inputs":route["inputs"],"tick":90}}),
+    );
+    for field in ["animation", "game", "physics"] {
+        assert!(capture.get(field).is_none(), "{field}");
+    }
+    let pos = &capture["parts"]["rider"]["position"];
+    assert!((pos[1].as_f64().unwrap() - 12.).abs() < 1e-8);
+    let win = cli(
+        "replay_game",
+        json!({"revision":2,"inputs":route["inputs"]}),
+    );
+    assert_eq!(win["ticks"], 123);
+    assert_eq!(win["status"], "won");
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn gate_crossing_and_lift_catch_between_ticks() {
+    let home = workspace();
+    let play = |scene: &Value, ticks: u32| {
+        let args = json!({"scene":scene,"inputs":[{"x":0,"y":0,"ticks":ticks}]});
+        serde_json::from_str::<Value>(&run(&home, &["replay_game", "-"], &args.to_string()))
+            .unwrap()
+    };
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/beacon-steps.json")).unwrap();
+    scene["parts"]["gate"] =
+        json!({"shape":"box","dimensions":[2,18,10],"position":[-72,0,5],"material":"sky"});
+    scene["physics"]["bodies"]["gate"] = json!({"shape":"box","type":"kinematic"});
+    scene["animation"] = json!({"duration":1,"tracks":[{"target":"parts.gate.position","keys":[{"time":0,"value":[-72,0,5]},{"time":1./120.,"value":[-52,0,5]},{"time":1./60.,"value":[-72,0,5]}]}]});
+    for steps in [1, 4] {
+        scene["physics"]["substeps"] = json!(steps);
+        let hit = play(&scene, 1);
+        let pip = &hit["characters"]["pip"];
+        assert!(
+            (hit["centersMm"]["pip"][0].as_f64().unwrap() + 48.).abs() < 1e-6,
+            "{hit}"
+        );
+        assert!((pip["pushes"][0]["distanceMm"].as_f64().unwrap() - 12.).abs() < 1e-6);
+        assert!(play(&scene, 2)["characters"]["pip"].get("pushes").is_none());
+    }
+    scene["parts"]["pip"]["position"] = json!([-60, 0, 13]);
+    scene["parts"]["gate"]["dimensions"] = json!([20, 18, 2]);
+    scene["parts"]["gate"]["position"] = json!([-60, 0, 2]);
+    scene["animation"]["tracks"][0]["keys"] =
+        json!([{"time":0,"value":[-60,0,2]},{"time":1./60.,"value":[-60,0,26]}]);
+    let lifted = play(&scene, 1);
+    assert_eq!(lifted["characters"]["pip"]["ground"], "gate", "{lifted}");
+    assert!((lifted["centersMm"]["pip"][2].as_f64().unwrap() - 32.).abs() < 1e-6);
+    fs::remove_dir_all(home).unwrap();
+}

@@ -54,7 +54,7 @@ The exporter records the initial pose and every solver substep, giving 361 sampl
 
 ![Marble meeting the stop at tick 53](tray.png)
 
-Use an unanimated assembly with `physics.backend` set to `"native"`. Key `physics.bodies` by root box, sphere or cylinder IDs. Set `type` to `"fixed"`, `"dynamic"` or [`"kinematic"` with walking settings](#walk-and-search-for-a-jump).
+Use an assembly with `physics.backend` set to `"native"`. Key `physics.bodies` by root box, sphere or cylinder IDs. Set `type` to `"fixed"`, `"dynamic"` or `"kinematic"` for a [walker](#walk-and-search-for-a-jump) or [moving platform](#ride-a-moving-platform).
 
 Dynamic spheres, boxes and cylinders default to continuous collision detection (CCD). The solver tests translating and rotating pairs, including brief overlaps between clear endpoint poses. Set `physics.contactTiming` to `"entry"` for first-entry impact timing and slip transitions. The following command tries this on the saved tray without modifying history.
 
@@ -112,7 +112,7 @@ jq --slurpfile replay examples/replays/cargo-push.json \
 
 The tug first contacts the crate at tick 29. At tick 165 the crate touches the dock, scores one point and wins. The result contains `status`, `ticks`, `score`, the last 128 `events` and final body positions in `centersMm`. Setting the recording's x axis to zero leaves the game playing after all 240 ticks.
 
-The standalone player accepts unanimated native rigid assemblies with a dynamic or walking player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each dynamic entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
+The standalone player accepts native rigid assemblies with a dynamic or walking player. Only walking worlds support [animated platforms](#ride-a-moving-platform). It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each dynamic entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
 Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, other actions and vehicle controllers.
 
@@ -264,9 +264,22 @@ Ticks 49–67 win at all four resolutions. The selected press at tick 58 reaches
 
 The standalone controller sweeps against primitive poses at the start of each walking update. Moving characters resolve in body order. Dynamic bodies see the updated character as an immovable obstacle during integration. Use the SDK for animated platform transport and platform pushes.
 
+### Ride a moving platform
+
+In [Tide Dial](../examples/tide-dial.json) the deck turns a quarter revolution in 90 ticks. The rider stays upright and jumps toward the gem. Run this from the repository root to check the winning tick (123).
+
+```sh
+jq --slurpfile scene examples/tide-dial.json '. + {scene:$scene[0]}' examples/replays/tide-dial.json |
+  native-agent/target/release/agentic3d replay_game - | jq '{status,ticks,score}'
+```
+
+Give a solid root box, cylinder or sphere a matching kinematic body without `walk`. Animate `parts.ID.position` or `parts.ID.rotation`. Attach decorations as children. The player splits movement at keys and loop boundaries and samples intermediate turns to carry the rider. A replay sample freezes the transforms and removes the tracks.
+
+A gate translating horizontally or a lift moving vertically can push a walker. Read the current tick's corrections in `characters[id].pushes`. For rotating obstacles pushing bystanders, mixed vertical and horizontal pushes, moving meshes or animations with dynamic bodies, use the SDK. The standalone player can miss those pushes.
+
 ### Stop on a landing
 
-In an unanimated walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. This mode supports worlds with walkers and fixed bodies. Use the SDK when dynamic rigid bodies also need mesh contacts.
+In a walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. This mode supports worlds with walkers and fixed bodies. Use the SDK when dynamic rigid bodies also need mesh contacts.
 
 A support watch identifies a walking `entity` and a `phase` of `begin` or `end`. Omit `ground` to detect changes between grounded and airborne states. Give a ground ID to monitor one solid, or add `triangles` to group 1–256 faces of a mesh into a region. Moving between faces in one region keeps the same support. A departure reports the previous face. A landing reports the new face. The first matching substep is recorded and the tick finishes before sampling.
 

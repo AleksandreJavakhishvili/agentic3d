@@ -1,5 +1,6 @@
 pub(crate) mod control;
 pub(crate) mod impact;
+mod platform;
 pub(crate) mod replay;
 mod walking;
 use super::{
@@ -293,12 +294,18 @@ impl<'a> Layers<'a> {
 impl Config {
     pub(super) fn world<'a>(
         &'a self,
-        scene: &Scene,
-    ) -> Result<(Vec<&'a str>, World, Layers<'a>), String> {
-        if self.backend != "native" || scene.generator != "assembly" || scene.animation.is_some() {
-            return Err(
-                "Standalone physics requires backend native and an unanimated assembly".into(),
-            );
+        scene: &'a Scene,
+    ) -> Result<
+        (
+            Vec<&'a str>,
+            World,
+            Layers<'a>,
+            Option<platform::Timeline<'a>>,
+        ),
+        String,
+    > {
+        if self.backend != "native" || scene.generator != "assembly" {
+            return Err("Standalone physics requires backend native and an assembly".into());
         }
         if !(0.001..=1. / 30.).contains(&self.dt) || !(1..=8).contains(&self.substeps) {
             return Err("Expected dt in [0.001, 1/30] and 1..8 substeps".into());
@@ -320,7 +327,11 @@ impl Config {
                         "Mesh walking requires a fixed solid box proxy for {name}"
                     ));
                 }
-                if part.parent.is_some() || (!mesh && part.shape != spec.shape) {
+                if part.parent.is_some()
+                    || (!mesh
+                        && part.shape != spec.shape
+                        && !(spec.sensor && part.shape == Shape::Procedural))
+                {
                     return Err(format!("Expected matching root primitive for {name}"));
                 }
                 let shape = match spec.shape {
@@ -329,7 +340,7 @@ impl Config {
                     Shape::Sphere => Collider::Sphere,
                     _ => return Err(format!("Unsupported collider for {name}")),
                 };
-                if (kind == "kinematic") != spec.walk.is_some()
+                if (spec.walk.is_some() && kind != "kinematic")
                     || spec.walk.as_ref().is_some_and(|w| {
                         !w.0.valid()
                             || spec.sensor
@@ -428,7 +439,8 @@ impl Config {
                 return Err(format!("Invalid load schedule or dynamic target {target}"));
             }
         }
-        Ok((names, world, layers))
+        let timeline = platform::Timeline::bind(scene, self, &names, &mut world)?;
+        Ok((names, world, layers, timeline))
     }
 }
 
@@ -474,6 +486,7 @@ pub(super) struct Run<'a> {
     impacts: impact::Recorder,
     pub(super) walkers: BTreeMap<usize, walking::State>,
     transitions: Vec<walking::Change>,
+    timeline: Option<platform::Timeline<'a>>,
     walk_input: Option<(usize, [f64; 2], bool)>,
     sensors: agentic3d_rigid::world::Sensors,
     layers: Layers<'a>,
@@ -489,7 +502,7 @@ impl<'a> Run<'a> {
         control: Option<control::Recording>,
     ) -> Result<Self, String> {
         let Object(config) = scene.physics.as_ref().ok_or("Missing physics settings")?;
-        let (names, mut world, layers) = config.world(scene)?;
+        let (names, mut world, layers, timeline) = config.world(scene)?;
         let n = names.len() as u64;
         if !(1..=10000).contains(&steps) || n * n * steps * u64::from(config.substeps) > 20_000_000
         {
@@ -513,6 +526,7 @@ impl<'a> Run<'a> {
                         .then_some((i, walking::State::default()))
                 })
                 .collect(),
+            timeline,
             transitions: vec![],
             walk_input: None,
             sensors,
@@ -538,7 +552,7 @@ impl<'a> Run<'a> {
         let mut contacts = BTreeSet::new();
         self.impacts.hits.clear();
         for local in 0..self.config.substeps {
-            self.walk_interval(local)?;
+            self.walk_interval((tick - 1) * self.substeps() + u64::from(local))?;
             self.step_interval(tick, local)?;
             for (a, b) in self.world.contacts() {
                 let mut pair = [self.names[a], self.names[b]];
@@ -564,6 +578,9 @@ impl<'a> Run<'a> {
             json!({"sensor":self.names[a],"other":self.names[b],"phase":phase,"substep":substep})
         }).collect();
         output["sensors"] = json!({"overlaps":overlaps,"events":events});
+    }
+    pub(super) fn moving(&self, id: usize) -> bool {
+        self.config.bodies[self.names[id]].kind != "fixed"
     }
     pub fn substeps(&self) -> u64 {
         u64::from(self.config.substeps)
@@ -659,7 +676,7 @@ pub(crate) fn simulate(
     let world = &run.world;
     let mut parts = json!({});
     for (&name, b) in names.iter().zip(world.bodies()) {
-        if b.mass.is_some() || config.bodies[name].walk.is_some() {
+        if b.mass.is_some() || config.bodies[name].kind == "kinematic" {
             parts[name] = json!({"position":b.position,"rotation":angles(b.orientation)});
         }
     }
@@ -679,6 +696,9 @@ pub(crate) fn simulate(
       "diagnostics":{"substeps":d.substeps,"sphereSplits":d.sphere_splits,"boxSplits":d.box_splits,"cylinderSplits":d.cylinder_splits,"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}});
     if stop.is_some() {
         report["breakpoint"] = json!(breakpoint);
+    }
+    if scene.animation.is_some() && report["changes"].is_object() {
+        report["changes"]["animation"] = Value::Null;
     }
     run.impacts.finish(&mut report);
     Ok(report)

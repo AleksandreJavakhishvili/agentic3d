@@ -40,8 +40,16 @@ impl Settings {
             .all(|v| (0. ..=1e6).contains(v))
     }
 }
+struct Push {
+    source: usize,
+    first: u8,
+    last: u8,
+    distance: f64,
+    delta: [f64; 3],
+}
 #[derive(Default)]
 pub(crate) struct State {
+    pushes: Vec<Push>,
     speed: f64,
     ground: Option<usize>,
     triangle: Option<usize>,
@@ -49,12 +57,43 @@ pub(crate) struct State {
     blocked: bool,
 }
 impl Run<'_> {
-    pub(crate) fn walk_interval(&mut self, local: u8) -> Result<(), &'static str> {
-        if local == 0 {
+    pub(crate) fn walk_interval(&mut self, index: u64) -> Result<(), &'static str> {
+        let local = (index % self.substeps()) as u8;
+        if self.timeline.is_none() {
+            return self.segment(local, true, self.h, &[]);
+        }
+        let start = index as f64 * self.h;
+        let end = (index + 1) as f64 * self.h;
+        let mut a = start;
+        for b in self.timeline.as_ref().unwrap().segments(start, end)? {
+            let paths = self.timeline.as_ref().unwrap().paths(a, b)?;
+            self.segment(
+                local,
+                a == start,
+                self.h * ((b - a) / (end - start)),
+                &paths,
+            )?;
+            for path in paths {
+                self.world
+                    .move_platform(path.id, *path.poses.last().ok_or("Missing platform pose")?)?;
+            }
+            a = b;
+        }
+        Ok(())
+    }
+    fn segment(
+        &mut self,
+        local: u8,
+        first: bool,
+        dt: f64,
+        paths: &[agentic3d_rigid::world::PlatformPath],
+    ) -> Result<(), &'static str> {
+        if local == 0 && first {
             self.transitions.clear();
         }
         for (&id, state) in &mut self.walkers {
-            if local == 0 {
+            if local == 0 && first {
+                state.pushes.clear();
                 state.stepped = false;
                 state.blocked = false;
             }
@@ -75,7 +114,7 @@ impl Run<'_> {
                 .filter(|(actor, _, _)| *actor == id)
                 .unwrap_or((id, [0.; 2], false));
             let command = Command {
-                dt: self.h,
+                dt,
                 gravity: self.config.gravity[2],
                 skin,
                 min_up: spec.max_slope.to_radians().cos(),
@@ -85,10 +124,34 @@ impl Run<'_> {
                 jump_speed: spec.jump_speed,
                 ballistic: matches!(spec.flight, Flight::Ballistic),
                 axes,
-                jump: jump && local == 0,
+                jump: jump && local == 0 && first,
             };
             let before = state.contact();
-            let motion = self.world.walk(id, &command, state.speed)?;
+            let motion = self
+                .world
+                .walk_with_platforms(id, &command, state.speed, paths)?;
+            for (source, delta) in motion.pushes {
+                let index = state
+                    .pushes
+                    .iter()
+                    .position(|p| p.source == source)
+                    .unwrap_or_else(|| {
+                        state.pushes.push(Push {
+                            source,
+                            first: local + 1,
+                            last: local + 1,
+                            distance: 0.,
+                            delta: [0.; 3],
+                        });
+                        state.pushes.len() - 1
+                    });
+                let push = &mut state.pushes[index];
+                push.last = local + 1;
+                push.distance += delta.iter().map(|x| x * x).sum::<f64>().sqrt();
+                for (x, d) in push.delta.iter_mut().zip(delta) {
+                    *x += d
+                }
+            }
             state.speed = motion.vertical_speed;
             state.ground = motion.support.filter(|_| motion.grounded);
             state.triangle = motion.triangle.filter(|_| motion.grounded);
@@ -112,6 +175,12 @@ impl Run<'_> {
                 "grounded":s.ground.is_some(),"ground":s.ground.map(|i|self.names[i]),
                 "verticalSpeed":s.speed,"blocked":s.blocked,"stepped":s.stepped
             });
+            if !s.pushes.is_empty() {
+                output["characters"][self.names[id]]["pushes"]=Value::Array(s.pushes.iter().map(|p|json!({
+                    "entity":self.names[id],"source":self.names[p.source],"firstSubstep":p.first,"lastSubstep":p.last,
+                    "distanceMm":p.distance,"deltaMm":p.delta
+                })).collect());
+            }
             if let Some(index) = s.triangle {
                 output["characters"][self.names[id]]["groundTriangle"] = json!(index);
             }

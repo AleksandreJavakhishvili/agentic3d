@@ -5,6 +5,7 @@ mod arc;
 mod sensors;
 mod walking;
 pub use sensors::Sensors;
+pub use walking::platform::{PlatformPath, PlatformPose};
 mod continuous;
 mod impact;
 pub use impact::Impact;

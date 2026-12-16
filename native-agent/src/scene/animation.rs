@@ -18,7 +18,7 @@ fn objects<'de, T: serde::Deserialize<'de>, D: serde::Deserializer<'de>>(
 pub(super) struct Clip {
     pub duration: f64,
     #[serde(default, rename = "loop")]
-    repeat: bool,
+    pub(super) repeat: bool,
     #[serde(default, deserialize_with = "present")]
     timing: Option<Object<Timing>>,
     #[serde(deserialize_with = "objects")]
@@ -186,12 +186,15 @@ impl Clip {
         }
         lo
     }
-    fn apply(&self, scene: &mut Value, seconds: f64) {
-        let t = self.source(if self.repeat {
+    pub(super) fn time(&self, seconds: f64) -> f64 {
+        self.source(if self.repeat {
             seconds % self.duration
         } else {
             seconds.min(self.duration)
-        });
+        })
+    }
+    fn apply(&self, scene: &mut Value, seconds: f64) {
+        let t = self.time(seconds);
         for track in &self.tracks {
             let mut dest = &mut *scene;
             for field in track.target.split('.') {
