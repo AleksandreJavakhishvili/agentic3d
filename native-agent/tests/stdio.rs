@@ -483,7 +483,7 @@ fn play_inline_sandbox_without_node() {
         ("/scene/game/rules/0/on", json!({"type":"timer","ticks":0})),
         (
             "/scene/game/rules/0/actions/0",
-            json!({"type":"reset","target":"tug"}),
+            json!({"type":"reset","target":"dock"}),
         ),
         (
             "/scene/game/rules/0/on",

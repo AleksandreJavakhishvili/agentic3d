@@ -32,10 +32,15 @@ impl<'a> Watch<'a> {
         }
     }
 
+    // A teleport changes the start of the next segment, not the entry state.
+    pub fn rebase(&mut self) {
+        self.previous = None;
+    }
     pub fn sample(
         &mut self,
         name: &'a str,
         scene: &'a Scene,
+        visible: bool,
         poses: &mut BTreeMap<&'a str, Option<Pose>>,
     ) -> Result<(), String> {
         let center = world_pose(name, &scene.parts, poses)?.origin;
@@ -44,10 +49,10 @@ impl<'a> Watch<'a> {
         let Some(start) = self.previous.replace(end) else {
             return Ok(());
         };
-        let hit = dot(end, end) <= self.radius_sq;
+        let hit = visible && dot(end, end) <= self.radius_sq;
         self.entered = hit && !self.inside;
         self.exited = !hit && self.inside;
-        if !hit && !self.inside {
+        if visible && !hit && !self.inside {
             // The closest point can be inside even when both endpoints are outside.
             let delta = std::array::from_fn(|k| end[k] - start[k]);
             let length_sq = dot(delta, delta);

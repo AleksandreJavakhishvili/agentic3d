@@ -40,7 +40,6 @@ pub(super) struct Renderer {
     order: Vec<usize>,
     batches: Vec<Batch>,
     rows: Vec<[Row; 5]>,
-    center: [f64; 3],
     shot: Shot,
     uniform: w::Buffer,
     color: w::TextureView,
@@ -325,7 +324,6 @@ impl Renderer {
             order,
             batches,
             rows,
-            center: view.camera.center,
             shot,
             uniform,
             color,
@@ -340,19 +338,22 @@ impl Renderer {
     }
     pub(super) fn draw(
         &mut self,
-        transforms: &[Pose],
+        center: [f64; 3],
+        transforms: &[Option<Pose>],
         pixels: &mut [u32],
         hud_changed: bool,
         capture: bool,
     ) -> Result<(), String> {
         let mut extent = 1f32;
         for (data, &index) in self.rows.iter_mut().zip(&self.order) {
-            let pose = transforms[index];
+            let Some(pose) = transforms[index] else {
+                continue;
+            };
             for (row, axis) in data.iter_mut().zip(pose.axes) {
                 row[..3].copy_from_slice(&axis.map(|x| x as f32));
             }
             for k in 0..3 {
-                data[3][k] = (pose.origin[k] - self.center[k]) as f32;
+                data[3][k] = (pose.origin[k] - center[k]) as f32;
             }
             extent = extent.max(
                 data[3][..3].iter().map(|v| v.abs()).sum::<f32>()
@@ -413,7 +414,20 @@ impl Renderer {
             pass.set_vertex_buffer(1, self.instances.slice(..));
             pass.set_index_buffer(self.indices.slice(..), w::IndexFormat::Uint32);
             for batch in &self.batches {
-                pass.draw_indexed(batch.indices.clone(), 0, batch.instances.clone());
+                // Keep the static instance buffer layout across visibility changes.
+                // Skip hidden spans in both the shadow and color passes.
+                let mut start = batch.instances.start;
+                for i in batch.instances.clone() {
+                    if transforms[self.order[i as usize]].is_none() {
+                        if start < i {
+                            pass.draw_indexed(batch.indices.clone(), 0, start..i);
+                        }
+                        start = i + 1;
+                    }
+                }
+                if start < batch.instances.end {
+                    pass.draw_indexed(batch.indices.clone(), 0, start..batch.instances.end);
+                }
             }
         }
         if let Some(presenter) = &mut self.presenter {

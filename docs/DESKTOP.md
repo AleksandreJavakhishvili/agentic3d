@@ -13,6 +13,8 @@ Hold the right arrow to push the crate into the dock. Arrow keys or WASD move, S
 
 For a timing game, run `native-agent/target/release/agentic3d play examples/glide-relay.json`. Tap Space to climb through both rings. Each new press fires a 100 ms thrust pulse. Try tapping 0.6 and 4 seconds after starting. R restarts the flight. To watch the winning run append `examples/replays/glide-relay.json` to the command.
 
+Run `native-agent/target/release/agentic3d play examples/lantern-run.json` to roll the pearl between lanes and collect four lanterns. The camera follows along X. Append `examples/replays/lantern-run.json` for the winning route.
+
 Pass a recording to play it in the window and close on completion. An optional final argument saves the last frame to a new PNG. The process prints the same outcome, event log and final positions as [headless replay](../native-agent/README.md#replay-a-game-without-node).
 
 ```sh
@@ -30,7 +32,7 @@ The player supports the same rigid sandbox subset as `replay_game`. The default 
 
 ### Lighting the game
 
-Both native renderers approximate each scene light as a directional source aimed from its position at its target. The strongest active light casts shadows. Equal powers resolve by name in ascending order. Up to 32 active lights contribute diffuse color and specular highlights. The preview scales intensity by the square root of (power ÷ 4000), capped at 3. A scene with an empty lights object gets a default white light. Set all powers to zero for ambient illumination alone.
+Both native renderers approximate each scene light as a directional source aimed from its position at its target. The strongest active light casts shadows. Equal powers resolve by name in ascending order. Up to 32 active lights contribute diffuse color and specular highlights. The preview scales intensity by the square root of (power ÷ 4000), capped at 3. When the sum of peak RGB intensities exceeds 2, the preview scales all lights together to that budget. Both paths smoothly compress highlights above 0.5 in linear color. A scene with an empty lights object gets a default white light. Set all powers to zero for ambient illumination alone.
 
 To try a blue fill on the shadow side of the crate, add this entry alongside the existing key in the lights object of a copy of Cargo Push.
 
@@ -73,7 +75,7 @@ cargo test --release --locked --manifest-path native-agent/Cargo.toml --features
 
 The hardware test runs Cargo Push and a second version with the blue fill above and 96 decorative spheres (276,480 extra triangles). It requires a hardware adapter even when the default player would fall back. Both renderers draw the same 34 poses from tick 0 to 165 in five-tick steps. After the first frame, the test alternates draw order and reports median milliseconds for 33 draws per renderer. Timings include transform preparation, rendering and GPU readback. They exclude startup, physics, HUD, capture and window presentation. The test also compares every foreground pixel and checks the win.
 
-One local release run at 960 × 640 on Apple M5 Max with Metal produced the following results.
+One local release run before highlight compression, at 960 × 640 on Apple M5 Max with Metal produced the following results.
 
 | Scene | CPU median | GPU median | Worst frame mean absolute RGB difference (0–255) |
 |---|---:|---:|---:|

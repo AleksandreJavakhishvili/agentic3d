@@ -112,6 +112,12 @@ impl Recording {
 }
 
 impl Driver {
+    pub fn reset(&mut self, id: usize) {
+        if self.id == id {
+            self.previous = None;
+        }
+    }
+
     pub fn apply(
         &mut self,
         world: &mut World,

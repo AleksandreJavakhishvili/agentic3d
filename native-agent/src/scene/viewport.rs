@@ -18,6 +18,11 @@ pub(super) const HEADER: usize = 64;
 pub(super) const FOOTER: usize = 54;
 const SHADOW: usize = 512;
 const MAX_LIGHTS: usize = 32;
+// Compress highlights smoothly without clipping individual channels.
+fn display(x: f64) -> Result<f64, String> {
+    let excess = (x - 0.5).max(0.);
+    Ok(srgb(x.min(0.5) + excess / (1. + 2. * excess))? as f64)
+}
 struct Directional {
     direction: Vector,
     half: Vector,
@@ -47,7 +52,7 @@ struct Vertex {
 pub(super) struct View<'a> {
     #[cfg(feature = "gpu")]
     gpu: Option<gpu::Renderer>,
-    transforms: Vec<Pose>,
+    transforms: Vec<Option<Pose>>,
     frame: Frame<'a>,
     scene: &'a Scene,
     camera: Projection,
@@ -153,6 +158,17 @@ impl<'a> View<'a> {
             let [r, g, b, _] = color(&l.color)?;
             add(frame[2], [r, g, b].map(|x| x * strength));
         }
+        // Limit total directional irradiance in the preview. Area-source
+        // powers can be much higher than the corresponding distant lights.
+        let budget: f64 = lights
+            .iter()
+            .map(|l| l.rgb.into_iter().fold(0., f64::max))
+            .sum();
+        if budget > 2. {
+            for light in &mut lights {
+                light.rgb = light.rgb.map(|x| x * (2. / budget));
+            }
+        }
         let light = Projection {
             axes,
             center: c.target,
@@ -215,12 +231,17 @@ impl<'a> View<'a> {
     }
     #[cfg(test)]
     pub fn draw(&mut self, names: &[&'a str], world: &World) -> Result<(), String> {
-        self.frame(names, world, false, true)
+        self.frame(names, world, &Default::default(), false, true)
+    }
+    pub fn set_target(&mut self, target: Vector) {
+        self.camera.center = target;
+        self.light.center = target;
     }
     pub fn frame(
         &mut self,
         names: &[&'a str],
         world: &World,
+        hidden: &indexmap::IndexSet<&str>,
         hud_changed: bool,
         capture: bool,
     ) -> Result<(), String> {
@@ -232,14 +253,25 @@ impl<'a> View<'a> {
         self.transforms.clear();
         for part in &self.frame.instances {
             self.transforms
-                .push(world_pose(&part.name, &self.scene.parts, &mut poses)?);
+                .push(if hidden.contains(part.name.as_ref()) {
+                    None
+                } else {
+                    Some(world_pose(&part.name, &self.scene.parts, &mut poses)?)
+                });
         }
         #[cfg(feature = "gpu")]
         if let Some(renderer) = &mut self.gpu {
-            return renderer.draw(&self.transforms, &mut self.pixels, hud_changed, capture);
+            return renderer.draw(
+                self.camera.center,
+                &self.transforms,
+                &mut self.pixels,
+                hud_changed,
+                capture,
+            );
         }
         let exposure = self.scene.exposure.exp2();
         for (part, &pose) in self.frame.instances.iter().zip(&self.transforms) {
+            let Some(pose) = pose else { continue };
             let mesh = &self.frame.meshes[&part.mesh];
             let mat = &self.scene.materials[part.material];
             let [r, g, b, _] = color(&mat.color)?;
@@ -268,8 +300,8 @@ impl<'a> View<'a> {
                 let mut rgb = [0.; 3];
                 let mut shaded = [0.; 3];
                 for k in 0..3 {
-                    rgb[k] = srgb(lit[k] * exposure)? as f64;
-                    shaded[k] = srgb((lit[k] - key[k]).max(0.) * exposure)? as f64;
+                    rgb[k] = display(lit[k] * exposure)?;
+                    shaded[k] = display((lit[k] - key[k]).max(0.) * exposure)?;
                 }
                 self.vertices.push(Vertex {
                     screen: self.camera.project(p),

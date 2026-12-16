@@ -94,9 +94,17 @@ jq --slurpfile replay examples/replays/cargo-push.json \
 
 The tug first contacts the crate at tick 29. At tick 165 the crate touches the dock, scores one point and wins. The result contains `status`, `ticks`, `score`, the last 128 `events` and final body positions in `centersMm`. Setting the recording's x axis to zero leaves the game playing after all 240 ticks.
 
-The standalone player accepts unanimated native rigid assemblies with a dynamic player. Its sandbox fields are `mode`, `player`, `instructions`, `goal`, `entities` and `rules`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
+The standalone player accepts unanimated native rigid assemblies with a dynamic player. It accepts `mode`, `player`, `instructions`, `goal`, `entities`, `rules`, `follow` and `invisibleMeshes`. Each entity can have a directional controller. Every controller receives the same input. Use 1–10,000 ticks total and 1–600 per input run. An optional boolean `action` triggers on a new press. Contact rules fire when a pair first touches, and timer rules fire on multiples of their period.
 
-Rules support `once`, `minScore` and `touching`, with score, finish, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, other actions, cameras that follow the player and vehicle or walking controllers.
+Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, rigid collider sensors, physical body enable/disable, other actions and vehicle or walking controllers.
+
+### Track a player and collect objects
+
+[Lantern Run](../examples/lantern-run.json) places reusable lantern and stripe prefabs. Instance names prefix each local part ID with an underscore separator. A placement transforms root parts, preserves child transforms and can override materials by local ID. The native parser supports simple rigid bodies in prefabs. Joints and springs still require the full host.
+
+Use `game.follow` to move the camera with the player or a named `entity`. The default axes are xy. Set `offset` and `deadZone` half widths in mm, `halfLife` in seconds and optional `bounds.min` and `bounds.max` for the anchor. Tracking runs once per simulation tick. The report includes the translated camera eye, target and span. A reset action on a dynamic body restores the original motion and snaps the camera if tracking that body or its child. Scheduled loads continue. A teleport does not sweep sensors through intervening objects.
+
+Use `invisibleMeshes` for static render exclusions. An `enable` action with a nonphysical part as target toggles that part and its game sensor. Collecting a lantern hides its globe, cap and bead. The report lists hidden IDs when any are hidden. Neither rendering path draws hidden meshes or their shadows.
 
 ### Trigger a force when crossing a gate
 

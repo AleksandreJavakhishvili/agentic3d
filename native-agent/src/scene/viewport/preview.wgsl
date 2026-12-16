@@ -68,7 +68,9 @@ struct Surface {
         }
         visibility=sum/9.;
     }
-    let rgb=clamp((lit-key*(1.-visibility))*shot.exposure_count.x,vec3f(0.),vec3f(1.));
+    let linear=max((lit-key*(1.-visibility))*shot.exposure_count.x,vec3f(0.));
+    let excess=max(linear-vec3f(0.5),vec3f(0.));
+    let rgb=min(linear,vec3f(0.5))+excess/(vec3f(1.)+2.*excess);
     let srgb=select(1.055*pow(rgb,vec3f(1./2.4))-0.055,12.92*rgb,rgb<=vec3f(0.0031308));
     return vec4f(srgb,1.);
 }

@@ -131,7 +131,12 @@ addon.game_v1 = (packet) => {
 }
 function checkGame(scene, inputs, snapshot) {
   const { status, ticks, score, events, transforms } = snapshot
-  const { centersMm, ...report } = run('replay_game', { scene, inputs })
+  const { centersMm, camera, hidden = [], ...report } = run('replay_game', { scene, inputs })
+  assert.deepEqual(hidden, snapshot.hidden)
+  if (snapshot.camera) {
+    for (const key of ['eye', 'target']) compare(camera[key], snapshot.camera[key], 'camera.' + key)
+    assert.equal(camera.span, snapshot.camera.span)
+  } else assert.equal(camera, undefined)
   assert.deepEqual(report, { status, ticks, score, events })
   for (const [name, body] of Object.entries(scene.physics.bodies))
     if (body.type === 'dynamic') compare(centersMm[name], transforms[name].slice(12, 15), name)
@@ -515,6 +520,52 @@ try {
     } finally {
       flight.free()
     }
+  }
+  const lantern = JSON.parse(readFileSync(new URL('../examples/lantern-run.json', import.meta.url)))
+  const lanternRun = JSON.parse(
+    readFileSync(new URL('../examples/replays/lantern-run.json', import.meta.url)),
+  )
+  const rolling = await createSession(evaluate(lantern))
+  try {
+    const prefix = []
+    for (const command of lanternRun.inputs) {
+      prefix.push(command)
+      runInputs(rolling, [command])
+      checkGame(lantern, prefix, rolling.snapshot())
+    }
+    const result = rolling.snapshot()
+    assert.equal(result.status, 'won')
+    assert.equal(result.hidden.length, 12)
+    assert.ok(result.camera.target[0] > 110)
+  } finally {
+    rolling.free()
+  }
+  const respawn = structuredClone(cargo)
+  respawn.parts.chase = {
+    shape: 'box',
+    dimensions: [1, 1, 1],
+    position: [3, 0, 5],
+    parent: 'tug',
+    material: 'brass',
+  }
+  respawn.game.invisibleMeshes = ['chase']
+  respawn.game.follow = { entity: 'chase', axes: 'xz', halfLife: 0.25, deadZone: [1, 0, 0] }
+  respawn.game.rules = [{ on: { type: 'action' }, actions: [{ type: 'reset', target: 'tug' }] }]
+  const fresh = await createSession(evaluate(respawn))
+  try {
+    const prefix = []
+    for (const command of [
+      { x: 1, y: 0, ticks: 50 },
+      { x: 0, y: 0, ticks: 1, action: true },
+      { x: 1, y: 0, ticks: 25 },
+    ]) {
+      prefix.push(command)
+      runInputs(fresh, [command])
+      checkGame(respawn, prefix, fresh.snapshot())
+      if (command.action) assert.deepEqual(fresh.snapshot().camera.target, [-37, 0, 9])
+    }
+  } finally {
+    fresh.free()
   }
   const timed = structuredClone(cargo)
   timed.game.goal = 3

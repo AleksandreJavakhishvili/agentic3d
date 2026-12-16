@@ -7,11 +7,16 @@ use super::{
 use agentic3d_rigid::game::{Decision, State, Status};
 use indexmap::IndexMap;
 use std::collections::VecDeque;
+mod follow;
 mod sensor;
 use sensor::{Sensor, Watch};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Game {
+    #[serde(default, deserialize_with = "present")]
+    follow: Option<Object<follow::Follow>>,
+    #[serde(default, rename = "invisibleMeshes")]
+    invisible_meshes: Vec<String>,
     mode: String,
     player: String,
     instructions: String,
@@ -64,6 +69,13 @@ enum Trigger {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
 enum Action {
+    Reset {
+        target: String,
+    },
+    Enable {
+        target: String,
+        value: bool,
+    },
     Score {
         amount: i32,
     },
@@ -113,6 +125,8 @@ pub(crate) mod desktop;
 struct Session<'a> {
     game: &'a Game,
     scene: &'a super::Scene,
+    camera: Option<follow::Tracker<'a>>,
+    disabled: indexmap::IndexSet<&'a str>,
     watches: IndexMap<&'a str, Watch<'a>>,
     run: Run<'a>,
     ids: BTreeMap<&'a str, usize>,
@@ -145,7 +159,7 @@ fn load(mut source: Value) -> Result<(super::Scene, Game), String> {
 
 impl<'a> Session<'a> {
     fn new(scene: &'a super::Scene, game: &'a Game, steps: u64) -> Result<Self, String> {
-        let run = Run::new(scene, steps, None)?;
+        let mut run = Run::new(scene, steps, None)?;
         let ids: BTreeMap<_, _> = run
             .names
             .iter()
@@ -162,6 +176,18 @@ impl<'a> Session<'a> {
         if !dynamic(&game.player) {
             return Err("Expected dynamic player".into());
         }
+        let camera = game
+            .follow
+            .as_ref()
+            .map(|Object(f)| f.bind(scene, &game.player, &run))
+            .transpose()?;
+        if game
+            .invisible_meshes
+            .iter()
+            .any(|n| !scene.parts.contains_key(n))
+        {
+            return Err("Unknown invisible mesh".into());
+        }
         let mut drivers = Vec::new();
         let mut watches = IndexMap::new();
         let mut poses = super::body_poses(&run.names, &run.world);
@@ -175,7 +201,7 @@ impl<'a> Session<'a> {
                     return Err(format!("Invalid radius or watched body for sensor {name}"));
                 }
                 let mut watch = Watch::new(actor, sensor.radius);
-                watch.sample(name, scene, &mut poses)?;
+                watch.sample(name, scene, true, &mut poses)?;
                 watches.insert(name.as_str(), watch);
             }
             if let Some(Object(settings)) = &entity.controller {
@@ -209,6 +235,14 @@ impl<'a> Session<'a> {
             }
             for action in &rule.actions {
                 let valid = match action {
+                    Action::Reset { target } if dynamic(target) => {
+                        run.world.remember_spawn(ids[target.as_str()])?;
+                        true
+                    }
+                    Action::Reset { .. } => false,
+                    Action::Enable { target, .. } => {
+                        scene.parts.contains_key(target) && !ids.contains_key(target.as_str())
+                    }
                     Action::Score { amount } => (-10000..=10000).contains(amount),
                     Action::Finish { status } => matches!(status.as_str(), "won" | "lost"),
                     Action::Force {
@@ -230,6 +264,8 @@ impl<'a> Session<'a> {
             }
         }
         Ok(Self {
+            camera,
+            disabled: Default::default(),
             game,
             scene,
             watches,
@@ -252,6 +288,8 @@ impl<'a> Session<'a> {
         let tick = self.tick;
         let Self {
             run,
+            camera,
+            disabled,
             scene,
             watches,
             game,
@@ -265,14 +303,14 @@ impl<'a> Session<'a> {
         } = self;
 
         let pressed = state.begin(down);
-        for driver in drivers {
+        for driver in drivers.iter_mut() {
             driver.apply(&mut run.world, run.config.dt, axes)?;
         }
         let contacts = run.advance(tick)?;
         if !watches.is_empty() {
             let mut poses = super::body_poses(&run.names, &run.world);
             for (&name, watch) in watches.iter_mut() {
-                watch.sample(name, scene, &mut poses)?;
+                watch.sample(name, scene, !disabled.contains(name), &mut poses)?;
                 if watch.entered {
                     events.emit(tick, "enter", name, Some(watch.actor));
                 }
@@ -287,6 +325,8 @@ impl<'a> Session<'a> {
         if pressed {
             events.emit(tick, "action", &game.player, None);
         }
+        let mut reset = false;
+        let mut snap = false;
         'rules: for (index, Object(rule)) in game.rules.iter().enumerate() {
             let source = match &rule.on {
                 Trigger::Enter { entity, .. } if watches[entity.as_str()].entered => entity,
@@ -323,6 +363,29 @@ impl<'a> Session<'a> {
                     return Err("Game action budget exceeded".into());
                 }
                 match action {
+                    Action::Reset { target } => {
+                        let id = ids[target.as_str()];
+                        run.world.reset_body(id)?;
+                        for driver in drivers.iter_mut() {
+                            driver.reset(id);
+                        }
+                        reset = true;
+                        snap |= camera.as_ref().is_some_and(|c| c.root == target);
+                        events.emit(tick, "reset", target, None);
+                    }
+                    Action::Enable { target, value } => {
+                        if *value {
+                            disabled.shift_remove(target.as_str());
+                        } else {
+                            disabled.insert(target.as_str());
+                        }
+                        events.emit(
+                            tick,
+                            if *value { "enabled" } else { "disabled" },
+                            target,
+                            None,
+                        );
+                    }
                     Action::Score { amount } => {
                         state.award(*amount);
                         events.emit(tick, "score", source, None);
@@ -359,6 +422,16 @@ impl<'a> Session<'a> {
                 }
             }
         }
+        if reset && !watches.is_empty() {
+            let mut poses = super::body_poses(&run.names, &run.world);
+            for (&name, watch) in watches.iter_mut() {
+                watch.rebase();
+                watch.sample(name, scene, !disabled.contains(name), &mut poses)?;
+            }
+        }
+        if let Some(camera) = camera {
+            camera.advance(scene, run, snap)?;
+        }
         *previous = contacts;
         self.status = match state.end(game.goal) {
             Status::Won => "won",
@@ -367,6 +440,13 @@ impl<'a> Session<'a> {
         };
         events.emit(tick, self.status, &game.player, None);
         Ok(())
+    }
+    fn hidden(&self) -> indexmap::IndexSet<&str> {
+        self.disabled
+            .iter()
+            .copied()
+            .chain(self.game.invisible_meshes.iter().map(String::as_str))
+            .collect()
     }
     fn report(&self) -> Value {
         let Self {
@@ -381,7 +461,16 @@ impl<'a> Session<'a> {
         for (name, body) in run.names.iter().zip(run.world.bodies()) {
             positions[*name] = json!(body.position);
         }
-        json!({"status":status,"ticks":tick,"score":state.score,"events":events.0,"centersMm":positions})
+        let mut report = json!({"status":status,"ticks":tick,"score":state.score,"events":events.0,"centersMm":positions});
+        if let Some(camera) = &self.camera {
+            let c = &self.scene.camera.0;
+            report["camera"] = json!({"eye":camera.translate(c.eye),"target":camera.translate(c.target),"span":c.span});
+        }
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            report["hidden"] = json!(hidden);
+        }
+        report
     }
 }
 fn duration(inputs: &[Object<Axes>]) -> Result<u64, String> {

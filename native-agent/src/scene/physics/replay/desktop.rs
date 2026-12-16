@@ -70,14 +70,29 @@ fn hud(pixels: &mut [u32], name: &str, s: &Session, paused: bool) {
         0xb6cbe2,
         &format!("SCORE  {} / {}", s.state.score, s.game.goal),
     );
-    text(
-        pixels,
-        28,
-        HEIGHT - 33,
-        1,
-        0xd1e3f6,
-        &s.game.instructions.chars().take(67).collect::<String>(),
-    );
+    let mut remaining = s.game.instructions.trim();
+    let mut y = if remaining.chars().count() <= 67 {
+        HEIGHT - 33
+    } else {
+        HEIGHT - 46
+    };
+    while !remaining.is_empty() {
+        let end = remaining
+            .char_indices()
+            .nth(67)
+            .map_or(remaining.len(), |(idx, _)| {
+                // Keep at least 60 characters per full line so 180 fit the footer.
+                remaining[..idx]
+                    .char_indices()
+                    .skip(60)
+                    .filter(|(_, c)| c.is_whitespace())
+                    .last()
+                    .map_or(idx, |(i, _)| i)
+            });
+        text(pixels, 28, y, 1, 0xd1e3f6, &remaining[..end]);
+        remaining = remaining[end..].trim_start();
+        y += 15;
+    }
     text(
         pixels,
         655,
@@ -194,9 +209,13 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             hud(&mut view.pixels, &scene.name, &session, key.2);
             previous_hud = Some(key);
         }
+        if let Some(camera) = &session.camera {
+            view.set_target(camera.translate(scene.camera.0.target));
+        }
         view.frame(
             &session.run.names,
             &session.run.world,
+            &session.hidden(),
             changed,
             finished && args.len() == 3,
         )?;
@@ -255,6 +274,31 @@ mod tests {
         assert!(start == view.pixels);
     }
 
+    #[test]
+    fn hidden_instances_leave_both_passes_and_camera_moves_the_frame() {
+        let source: Value =
+            serde_json::from_str(include_str!("../../../../../examples/cargo-push.json")).unwrap();
+        let (scene, game) = load(source).unwrap();
+        let s = Session::new(&scene, &game, 1).unwrap();
+        let mut view = View::new(&scene).unwrap();
+        check_visibility(&mut view, &s);
+    }
+    fn check_visibility<'a>(view: &mut View<'a>, s: &Session<'a>) {
+        let mut capture = |center, hidden| {
+            view.set_target(center);
+            view.frame(&s.run.names, &s.run.world, &hidden, false, true)
+                .unwrap();
+            view.pixels.clone()
+        };
+        let start = capture([0.; 3], Default::default());
+        let hidden = capture([0.; 3], indexmap::IndexSet::from(["tug"]));
+        let followed = capture([-40., 0., 4.], Default::default());
+        let red = |p: u32| p >> 16;
+        let tug = HEIGHT / 2 * WIDTH + 305;
+        assert!(red(start[tug]) > 160 && red(hidden[tug]) < 100);
+        assert!(red(followed[HEIGHT / 2 * WIDTH + WIDTH / 2]) > 160);
+        assert!(start == capture([0.; 3], Default::default()));
+    }
     fn blue_fill(power: u32) -> Value {
         json!({"position":[50,30,100],"power":power,"size":50,"color":"#0000ff"})
     }
@@ -315,6 +359,9 @@ mod tests {
             let mut session = Session::new(&scene, &game, 165).unwrap();
             let mut cpu = View::new(&scene).unwrap();
             let mut gpu = View::with_mode(&scene, "gpu").unwrap();
+            if count == 0 {
+                check_visibility(&mut gpu, &session);
+            }
             let mut timings = [Vec::new(), Vec::new()];
             let mut worst = 0f64;
             for sample in 0..=33 {
