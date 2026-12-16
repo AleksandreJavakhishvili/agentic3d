@@ -35,7 +35,11 @@
     "core:bench": "tsx tools/optics-benchmark.ts",
     "diamond:live": "npm run core:build && tsx tools/diamond-live.ts",
     "core:test": "npm run diamond:live && cargo test --locked --manifest-path portable/Cargo.toml && node tools/test.mjs core",
-    "drone": "npm run core:build && tsx examples/drone.ts"
+    "drone": "npm run core:build && tsx examples/drone.ts",
+    "agent:build": "npm run rigid:build && node tools/build-agent.mjs",
+    "agent:mcp": "node release/agent/mcp.mjs",
+    "agent:cli": "node release/agent/cli.mjs",
+    "agent:test": "npm run rigid:build && node --import tsx --test tests/agent-build.test.ts"
   },
   "type": "module",
   "dependencies": {
@@ -58,6 +62,7 @@
     "@types/pngjs": "^6.0.5",
     "@types/three": "^0.187.0",
     "electron": "^45.7.0",
+    "esbuild": "0.28.2",
     "gltf-validator": "^2.0.0-dev.3.10",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.2",

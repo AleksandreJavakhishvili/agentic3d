@@ -7,8 +7,7 @@ import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const pin = 'bdf85539a2b458ba50e2acd92ec8a15d3bbc048b'
-const engines = ['Agentic3D', 'Sculta'] as const
-type Engine = (typeof engines)[number]
+type Engine = 'Agentic3D' | 'Source' | 'Sculta'
 
 function assembly(count: number) {
   const parts = Array.from({ length: count }, (_, i) => ({
@@ -96,13 +95,23 @@ async function verify(bytes: Buffer, parts: ReturnType<typeof assembly>['parts']
 async function benchmark(repo: string, dir: string) {
   assert.equal(execFileSync('git', ['-C', repo, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(), pin)
   execFileSync('git', ['-C', repo, 'diff', '--quiet', 'HEAD', '--'])
+  const entry = process.env.AGENTIC3D_MCP_ENTRY
+  const paired = process.argv[3] === '--paired' || process.argv[3] === '--paired-rss'
+  if (paired) assert(entry, 'Set AGENTIC3D_MCP_ENTRY to the built server')
+  const engines: Engine[] = paired ? ['Source', 'Sculta', 'Agentic3D'] : ['Agentic3D', 'Sculta']
+  const source = [
+    process.execPath,
+    '--import',
+    import.meta.resolve('tsx'),
+    fileURLToPath(new URL('../src/mcp.ts', import.meta.url)),
+  ]
   const args = {
-    Agentic3D: [
-      process.execPath,
-      '--import',
-      import.meta.resolve('tsx'),
-      fileURLToPath(new URL('../src/mcp.ts', import.meta.url)),
-    ],
+    Source: source,
+    Agentic3D: entry
+      ? entry.endsWith('.mjs')
+        ? [process.execPath, resolve(entry)]
+        : [resolve(entry)]
+      : source,
     Sculta: [join(repo, 'target/release/sculta-mcp'), '--root', dir],
   }
   const options = { cwd: dir, env: { ...process.env, AGENTIC3D_HOME: dir } }
@@ -138,12 +147,12 @@ async function benchmark(repo: string, dir: string) {
       return { engine, names, bytes: Buffer.byteLength(result), tokens, result: reply.result }
     })
     console.log(
-      JSON.stringify({ pin, node: process.version, encoding: 'o200k_base', listings }, null, 2),
+      JSON.stringify({ pin, node: process.version, entry, encoding: 'o200k_base', listings }, null, 2),
     )
     return
   }
-  const rss = process.argv[3] === '--rss'
-  assert(rss || !process.argv[3], 'Expected --rss or --discovery')
+  const rss = process.argv[3] === '--rss' || process.argv[3] === '--paired-rss'
+  assert(rss || paired || !process.argv[3], 'Expected --rss, --discovery, --paired or --paired-rss')
   if (rss) assert.equal(process.platform, 'darwin', 'RSS requires macOS /usr/bin/time -l')
   const request = (name: string, params: object) =>
     JSON.stringify({
@@ -171,12 +180,12 @@ async function benchmark(repo: string, dir: string) {
     }
   }
   const results = []
-  for (const count of rss ? [512] : [8, 64, 256, 512]) {
+  for (const count of rss || paired ? [512] : [8, 64, 256, 512]) {
     const input = assembly(count)
     for (const mode of rss ? ['cold'] : ['cold', 'warm']) {
       const warm = mode === 'warm'
-      const workers = warm ? { Agentic3D: persistent('Agentic3D'), Sculta: persistent('Sculta') } : null
-      const samples: Record<Engine, number[]> = { Agentic3D: [], Sculta: [] }
+      const workers = warm ? new Map(engines.map((engine) => [engine, persistent(engine)])) : null
+      const samples: Record<Engine, number[]> = { Agentic3D: [], Source: [], Sculta: [] }
       const responseBytes = new Map<Engine, number>()
       const sizes = new Map<Engine, number>()
       try {
@@ -185,8 +194,8 @@ async function benchmark(repo: string, dir: string) {
             const path = join(dir, engine + '.glb')
             rmSync(path, { force: true })
             const line =
-              engine === 'Agentic3D'
-                ? request('compile_glb', { source: input[engine], shot: false })
+              engine !== 'Sculta'
+                ? request('compile_glb', { source: input.Agentic3D, shot: false })
                 : request('eval', {
                     code: input[engine],
                     scene: true,
@@ -194,12 +203,12 @@ async function benchmark(repo: string, dir: string) {
                     out: [path],
                   })
             if (workers && engine === 'Sculta')
-              check(await workers.Sculta.call(request('tx', { action: 'reset' })))
+              check(await workers.get('Sculta')!.call(request('tx', { action: 'reset' })))
             const [cmd, ...argv] = args[engine]
             let peakBytes = 0
             const start = rss ? 0 : performance.now()
             let reply: string
-            if (workers) reply = await workers[engine].call(line)
+            if (workers) reply = await workers.get(engine)!.call(line)
             else {
               const r = spawnSync(rss ? '/usr/bin/time' : cmd, rss ? ['-l', cmd, ...argv] : argv, {
                 ...options,
@@ -223,12 +232,12 @@ async function benchmark(repo: string, dir: string) {
             const artifact =
               engine === 'Sculta' ? path : JSON.parse(JSON.parse(reply).result.content[0].text).asset
             const bytes = readFileSync(artifact)
-            if (engine === 'Agentic3D') {
+            if (engine !== 'Sculta') {
               const header = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
               assert.equal(header.asset.generator, 'Agentic3D')
             }
             await verify(bytes, input.parts)
-            if (engine === 'Agentic3D') {
+            if (engine !== 'Sculta') {
               assert.equal(dirname(dirname(artifact)), join(dir, 'exports'))
               rmSync(artifact)
             }
@@ -238,8 +247,7 @@ async function benchmark(repo: string, dir: string) {
           }
         }
       } finally {
-        workers?.Agentic3D.close()
-        workers?.Sculta.close()
+        workers?.forEach((worker) => worker.close())
       }
       for (const engine of engines) {
         const values = samples[engine],
@@ -266,7 +274,7 @@ async function benchmark(repo: string, dir: string) {
       }
     }
   }
-  console.log(JSON.stringify({ pin, node: process.version, results }, null, 2))
+  console.log(JSON.stringify({ pin, node: process.version, entry, results }, null, 2))
 }
 
 {
