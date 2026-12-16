@@ -28,6 +28,7 @@ const frame = evaluate({
       dimensions: [12, 12, 44],
     },
   },
+  interchange: { clipName: 'Sweep', namedMeshes: ['pointer'], metalFactor: 0.7 },
   animation: {
     duration: 2,
     loop: true,
@@ -43,7 +44,6 @@ const frame = evaluate({
 const bytes = await glb(frame, {
   shot: false,
   motion: { fps: 30 },
-  interchange: { clipName: 'Sweep', namedMeshes: ['pointer'], metalFactor: 0.7 },
 })
 const motion = await auditGlbMotion(bytes, { planted: ['stand'], loop: ['pointer'] })
 const shot = await auditGlbVisibility(bytes, { subjects: ['pointer'], cameras: [frame.scene.camera] })

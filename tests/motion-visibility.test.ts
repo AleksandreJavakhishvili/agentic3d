@@ -126,6 +126,11 @@ test('export and visibility audit share the delivery profile without changing me
   assert.equal(audit.sha256, manifest.sha256['model.glb'])
   assert.deepEqual(manifest.interchange, interchange)
   const bytes = readFileSync(delivery.asset)
+  const reopened = evaluate(JSON.parse(readFileSync(delivery.project, 'utf8')))
+  assert.deepEqual(reopened.scene.interchange, interchange)
+  assert.deepEqual(await glb(reopened, { motion, shot: false }), bytes)
+  const original = await studio.call('export', { revision, motion, shot: false })
+  assert.equal(JSON.parse(readFileSync(original.project, 'utf8')).interchange, undefined)
   const doc = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
   assert.equal(doc.animations[0].name, 'Slide')
   assert.equal(doc.materials[0].pbrMetallicRoughness.metallicFactor, 0.68)
@@ -141,4 +146,52 @@ test('export and visibility audit share the delivery profile without changing me
     /Missing exported object/,
   )
   await assert.rejects(glb(frame, { interchange: { metalFactor: 2 } }))
+})
+
+test('saved interchange survives revision, partial overrides and static product selection', async (t) => {
+  const studio = openStudio()
+  t.after(() => studio.close())
+  const interchange = { clipName: 'Slide', namedMeshes: ['signal', 'screen'], metalFactor: 0.68 }
+  const { revision: base } = await studio.call('replace', {
+    base: (await studio.call('inspect', {})).revision,
+    label: 'Source',
+    scene: JSON.parse(JSON.stringify(model)),
+  })
+  const { revision } = await studio.call('edit', {
+    base,
+    label: 'Set delivery',
+    changes: { interchange },
+  })
+  const settings = { revision, shot: false, motion, interchange: { metalFactor: 0 } }
+  const audit = await studio.call('audit_motion_visibility', { ...settings, ...options })
+  const delivery = await studio.call('export', settings)
+  const manifest = JSON.parse(readFileSync(delivery.manifest, 'utf8'))
+  assert.deepEqual(manifest.interchange, { ...interchange, metalFactor: 0 })
+  assert.equal(manifest.sha256['model.glb'], audit.sha256)
+  const subset = await studio.call('export', { revision, product: { include: ['signal'] } })
+  assert.deepEqual(JSON.parse(readFileSync(subset.manifest, 'utf8')).interchange, {
+    namedMeshes: ['signal'],
+    metalFactor: 0.68,
+  })
+  const saved = evaluate(JSON.parse(readFileSync(subset.project, 'utf8')))
+  assert.deepEqual(saved.scene.interchange, interchange)
+  await assert.rejects(
+    glb(saved, { product: { include: ['signal'] }, interchange: { namedMeshes: ['screen'] } }),
+    /Missing exported object/,
+  )
+  await assert.rejects(
+    studio.call('edit', {
+      base: revision,
+      label: 'Bad',
+      changes: { interchange: { namedMeshes: ['ghost'] } },
+    }),
+    /Missing exported object/,
+  )
+  const cleared = await studio.call('edit', {
+    base: revision,
+    label: 'Clear',
+    changes: { interchange: null },
+  })
+  const reset = await studio.call('export', { revision: cleared.revision, shot: false, motion })
+  assert.deepEqual(readFileSync(reset.asset), await glb(evaluate(model), { shot: false, motion }))
 })

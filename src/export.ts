@@ -17,8 +17,8 @@ export async function exportProject(
   const asset = join(folder, 'model.glb'),
     project = join(folder, 'scene.json'),
     manifest = join(folder, 'manifest.json')
-  const source = JSON.stringify(frame.scene, null, 2)
-  const { bytes: binary, product } = await encodeGlb(frame, options)
+  const { bytes: binary, product, interchange, handoff } = await encodeGlb(frame, options)
+  const source = JSON.stringify({ ...frame.scene, interchange: handoff }, null, 2)
   const inventory = {
     version: 1,
     engine: pkg.version,
@@ -29,7 +29,7 @@ export async function exportProject(
     simulation: options.simulation,
     motion: options.motion ? bakeSettings(frame.scene, options.motion, options) : undefined,
     product,
-    interchange: options.interchange,
+    interchange,
     shot:
       product || options.shot === false
         ? false

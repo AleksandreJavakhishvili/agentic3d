@@ -9,21 +9,8 @@ import { addShot, modelBasis } from './shot.js'
 import type { Frame } from './types.js'
 
 import type { CaptureSource } from './timeline.js'
-export const interchangeSchema = z.strictObject({
-  namedMeshes: z
-    .array(z.string().min(1).max(256))
-    .max(2048)
-    .refine((ids) => new Set(ids).size === ids.length, 'Use distinct mesh names')
-    .optional()
-    .describe('Give these object nodes matching mesh names without copying geometry buffers.'),
-  clipName: z.string().trim().min(1).max(256).optional(),
-  metalFactor: z
-    .number()
-    .min(0)
-    .max(1)
-    .optional()
-    .describe('Metallic factor for metal materials in GLB only. Defaults to 1.'),
-})
+import { interchangeSchema, resolveInterchange } from './interchange.js'
+export { interchangeSchema }
 export type ExportOptions = CaptureSource & {
   interchange?: z.input<typeof interchangeSchema>
   product?: ProductOptions
@@ -75,8 +62,13 @@ export async function encodeGlb(
   if (!motion && (replay || simulation)) throw Error('Animated capture requires motion settings')
   if (product && (shot || motion))
     throw Error('Product export uses a static source without shot or baked motion')
-  const profile = interchangeSchema.optional().parse(interchange)
   const selection = product ? productSelection(model, product) : undefined
+  const { applied: profile, handoff } = resolveInterchange(
+    scene.interchange,
+    interchange,
+    !!motion,
+    selection?.selected,
+  )
   const children: number[] = []
   const nodes: GLTF.INode[] = [{ name: scene.name, ...modelBasis, children }]
   if (selection) nodes[0].scale = modelBasis.scale.map((v) => v * selection.report.scale)
@@ -253,5 +245,5 @@ export async function encodeGlb(
     }
   }
   doc.buffers = [{ byteLength: size }]
-  return { bytes: pack(doc, arrays, size), product: selection?.report }
+  return { bytes: pack(doc, arrays, size), product: selection?.report, interchange: profile, handoff }
 }

@@ -127,6 +127,8 @@ export function evaluate(input: unknown) {
   for (const o of Object.values(model.objects)) {
     if (!Object.hasOwn(scene.materials, o.material)) throw Error('Missing material ' + o.material)
   }
+  for (const name of scene.interchange?.namedMeshes ?? [])
+    if (!Object.hasOwn(model.objects, name)) throw Error('Missing exported object: ' + name)
   validateLights(scene.lights)
   const frame = { scene, model }
   rigMotion(frame)(frame)

@@ -1,3 +1,4 @@
+import { interchangeSchema } from './interchange.js'
 import { groomEdits } from './groom.js'
 import { heightEdits } from './heightfield.js'
 import { fusionSettings, fusionShape } from './fusion.js'
@@ -135,6 +136,11 @@ const instance = z.strictObject({
 })
 export const sceneSchema = z.strictObject({
   version: z.literal(1),
+  interchange: interchangeSchema
+    .optional()
+    .describe(
+      'Saved GLB defaults shared by audits and exports. Per-call settings override individual fields.',
+    ),
   environment: z
     .strictObject({ strength: z.number().min(0).max(20).optional(), yaw: coordinate.optional() })
     .optional(),
@@ -186,6 +192,7 @@ export const patchSchema = sceneSchema
       .describe(
         'Mesh asset ID to crease angle in degrees. 0 for flat faces, 180 to smooth across shared edges.',
       ),
+    interchange: interchangeSchema.nullable(),
     drone: droneSchema.nullable(),
     physics: physicsSchema.nullable(),
     massesKg: bodyMasses,
