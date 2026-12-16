@@ -7,7 +7,7 @@ use crate::{
 };
 use std::sync::OnceLock;
 const EPS: f64 = 2e-8;
-const PARALLEL: f64 = 1e-8;
+pub(crate) const PARALLEL: f64 = 1e-8;
 pub(crate) fn parallel(c: V) -> bool {
     norm2(c) < PARALLEL * PARALLEL
 }
@@ -169,7 +169,7 @@ fn patch(a: &Prism, b: &Prism, d: V, n: V, depth: f64, out: &mut [f64]) -> usize
 
 // Bound the common perpendicular's deviation from its chord over a rotation
 // interval. Infinity asks the arc search to subdivide near a phase flip.
-fn rim_error(p: &[f64]) -> f64 {
+pub(crate) fn rim_error(p: &[f64]) -> f64 {
     let left = vec3(p);
     let right = vec3(&p[3..]);
     let s = p[6] * p[7];

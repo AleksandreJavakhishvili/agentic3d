@@ -16,7 +16,7 @@ pub(super) fn inverse_bound(p: &[f64]) -> f64 {
     }
 }
 
-fn bounds(p: &[f64], s: &[f64], h: f64) -> (f64, f64) {
+pub(crate) fn bounds(p: &[f64], s: &[f64], h: f64) -> (f64, f64) {
     let q = s[..4].try_into().unwrap();
     let spin = vec3(&s[4..]);
     let moment = vec3(&s[7..]);

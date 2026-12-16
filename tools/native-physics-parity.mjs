@@ -89,6 +89,7 @@ async function check(scene, steps) {
       compare(part.position, expected.centerMm, 'final position')
     }
     ticks += steps
+    return result
   } finally {
     world.free()
   }
@@ -141,6 +142,60 @@ try {
   pair.parts.stop.shape = 'sphere'
   pair.parts.stop.dimensions = [12, 12, 12]
   await check(pair, 1)
+  // Both endpoints are clear. The rotating corner sweeps through a thin
+  // overlap centred on 45 degrees, in a single scheduled interval.
+  for (const moving of ['box', 'cylinder']) {
+    for (const target of ['box', 'sphere', 'cylinder']) {
+      const scene = structuredClone(fast)
+      scene.name = moving + ' arc against ' + target
+      delete scene.parts.tray
+      delete scene.physics.bodies.tray
+      Object.assign(scene.parts.marble, {
+        shape: moving,
+        rotation: [0, 44, 0],
+        position: [0, 0, 0],
+        dimensions: [2, 2, 2],
+      })
+      Object.assign(scene.physics.bodies.marble, {
+        shape: moving,
+        velocity: [0, 0, 0],
+        angularVelocity: [0, (Math.PI / 90) * 120, 0],
+      })
+      Object.assign(scene.parts.stop, {
+        shape: target,
+        position: [1 + Math.SQRT2 - 0.00003, 0, 0],
+        dimensions: [2, 2, 2],
+      })
+      scene.physics.bodies.stop.shape = target
+      const hit = await check(scene, 1)
+      assert.equal(hit.contactSpans.length, 1, scene.name)
+      const counter =
+        target === 'sphere'
+          ? 'sphereSplits'
+          : target === 'cylinder' || moving === 'cylinder'
+            ? 'cylinderSplits'
+            : 'boxSplits'
+      assert.equal(hit.diagnostics[counter], 1, scene.name)
+    }
+  }
+  for (const moving of ['box', 'cylinder']) {
+    for (const target of ['box', 'cylinder']) {
+      const scene = structuredClone(pair)
+      scene.name = moving + ' versus ' + target
+      scene.parts.marble.shape = scene.physics.bodies.marble.shape = moving
+      scene.parts.stop.shape = scene.physics.bodies.stop.shape = target
+      const hit = await check(scene, 1)
+      assert.equal(hit.contactSpans.length, 1, scene.name)
+    }
+  }
+  const roller = structuredClone(tray)
+  roller.name = 'Sliding cylinder'
+  roller.parts.marble.shape = roller.physics.bodies.marble.shape = 'cylinder'
+  roller.parts.marble.rotation = [90, 0, 0]
+  roller.parts.marble.position = [-40, 0, 6]
+  roller.physics.bodies.marble.ccd = true
+  roller.physics.contactTiming = 'entry'
+  await check(roller, 45)
   // More than 64 simultaneous contacts exercises paging and sweep ordering.
   const dense = structuredClone(tray)
   delete dense.parts.stop

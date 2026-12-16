@@ -38,15 +38,15 @@ The exporter records the initial pose and every solver substep, giving 361 sampl
 
 Use an unanimated assembly with `physics.backend` set to `"native"`. Key `physics.bodies` by root box, sphere or cylinder IDs. Set `type` to `"fixed"` or `"dynamic"`.
 
-Dynamic spheres default to continuous collision detection (CCD). They can collide with other moving spheres and fixed boxes, cylinders or spheres. Set `physics.contactTiming` to `"entry"` for first-entry impact timing and slip transitions. The following command tries this on the saved tray without modifying history.
+Dynamic spheres, boxes and cylinders default to continuous collision detection (CCD). The solver tests translating and rotating pairs, including brief overlaps between clear endpoint poses. Set `physics.contactTiming` to `"entry"` for first-entry impact timing and slip transitions. The following command tries this on the saved tray without modifying history.
 
 ```sh
 jq '{revision:2,steps:90,stride:10,changes:{physics:(.physics | .contactTiming="entry" | .bodies.marble.ccd=true)}}' examples/native-tray.json |
   "$agent" simulate - | jq '{contactSpans,diagnostics}'
 ```
 
-- For moving boxes or cylinders, set `ccd:false` on **all** dynamic bodies and omit `contactTiming`. Discrete steps can miss fast collisions. The full host handles continuous sweeps of rotating shapes, joints, compounds, cloth and Rapier.
-- `diagnostics.substeps` counts actual integration intervals including adaptive subdivisions. `sphereSplits` counts extra sweep cuts. The exporter records every accepted endpoint. Simulations requiring over 512 intervals per authored substep fail explicitly. Reduce `dt` or increase `substeps` in that case.
+- Set `ccd:false` on every moving body for discrete stepping. A pair still uses CCD if either body enables it. Discrete steps can miss fast collisions. Rotational sweeps use bounded numerical searches. Very short departures from an initial contact can fall between probes, and a failed search returns an error. Use the full host for mesh collisions, joints, compounds, cloth and Rapier.
+- `diagnostics.substeps` counts actual integration intervals including adaptive subdivisions. `sphereSplits`, `cylinderSplits` and `boxSplits` count extra sweep cuts. Pairs containing a sphere count as sphere cuts, followed by cylinder pairs and then box pairs. The exporter records every accepted endpoint. Simulations requiring over 512 intervals per authored substep fail explicitly. Reduce `dt` or increase `substeps` in that case.
 - Default gravity is [0, 0, -9810] mm/s². Set `dt` in seconds (default 1/120, range 0.001 to 1/30) and `substeps` from 1 to 8 (default 1). Dynamic mass defaults to 1 kg. Initial linear and angular velocities use mm/s and rad/s.
 - Supply `steps` from 1 to 10,000. Optional `stride` defaults to the step count. Frames include the initial and final poses. Inclusive `contactSpans` cover every tick even between frames. Orientations use XYZW quaternions.
 - Use `revision` to pin the input or omit it for the latest revision. Simulation leaves history unchanged. Returned `changes` sets the final transforms and removes physics for a static snapshot. Reapply any temporary input overrides alongside these changes. If a final position exceeds the scene bounds, `changes` is null.

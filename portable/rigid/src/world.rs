@@ -1,6 +1,7 @@
 //! Primitive worlds for hosts that own no solver state. Collision
 //! pages, frame preparation, island recovery and rolling use the same kernels
 //! as the addon. Body indices stay stable for the lifetime of a world.
+mod arc;
 mod continuous;
 use crate::{
     contact_frame::{self, AXIS, BODY, HEADER, POLICY, RECORD as FRAME_ROW},
@@ -31,6 +32,14 @@ pub struct Body {
     pub friction: f64,
     pub restitution: f64,
 }
+impl Body {
+    fn pose(&self, row: &mut [f64]) {
+        row[..3].copy_from_slice(&self.position);
+        row[3..7].copy_from_slice(&self.orientation);
+        row[7..10].copy_from_slice(&self.half);
+    }
+}
+#[derive(Clone)]
 struct Rigid {
     body: Body,
     props: [f64; 22],
@@ -126,9 +135,7 @@ impl Rigid {
     }
     fn collider(&self, p: &mut [f64], i: usize, cutoff: f64) {
         let b = &self.body;
-        p[..3].copy_from_slice(&b.position);
-        p[3..7].copy_from_slice(&b.orientation);
-        p[7..10].copy_from_slice(&b.half);
+        b.pose(p);
         p[10] = b.shape as u8 as f64;
         p[11] = i as f64;
         p[12] = 65537.;
@@ -192,6 +199,8 @@ impl Rigid {
 pub struct Diagnostics {
     pub passes: usize,
     pub sphere_splits: usize,
+    pub box_splits: usize,
+    pub cylinder_splits: usize,
     pub substeps: usize,
     pub limit_hits: usize,
     pub normal_blocks: usize,
@@ -208,6 +217,7 @@ pub struct World {
     entry: bool,
     grid: Vec<f64>,
     sweep: Vec<f64>,
+    bounds: Vec<arc::Bounds>,
     touched: Vec<f64>,
     collision: Vec<f64>,
     solve: Vec<f64>,
@@ -234,8 +244,8 @@ impl World {
         }
         let angular = input[fixed..].iter().any(|b| b.shape != Shape::Sphere);
         let continuous = input.iter().any(|b| b.ccd);
-        if (continuous || entry) && (angular || input[..fixed].iter().any(|b| b.ccd)) {
-            return Err("Standalone CCD and entry timing require spherical moving bodies and fixed obstacles without CCD");
+        if input[..fixed].iter().any(|b| b.ccd) {
+            return Err("CCD belongs on dynamic bodies");
         }
         let bodies = input
             .into_iter()
@@ -250,6 +260,7 @@ impl World {
             entry,
             grid: vec![],
             sweep: vec![],
+            bounds: vec![arc::Bounds::default(); n],
             touched: vec![],
             collision: vec![],
             solve: vec![],
@@ -313,7 +324,11 @@ impl World {
             if self.entry {
                 pre[10] = mu;
             }
-            pre[0] = a.radius;
+            pre[0] = if self.entry && mu > 0. && a.body.shape == Shape::Cylinder {
+                -a.body.half[0].max(a.body.half[1])
+            } else {
+                a.radius
+            };
             pre[1..4].copy_from_slice(&event[4..7]);
             pre[4..7].copy_from_slice(&a.body.velocity);
             pre[7..10].copy_from_slice(&a.body.spin);
@@ -449,7 +464,9 @@ impl World {
                 count as f64,
                 self.members.len() as f64,
                 supported as f64,
-                0.,
+                self.bodies
+                    .iter()
+                    .any(|b| b.rolling.is_some_and(|v| v[0] < 0.)) as u8 as f64,
                 self.angular as u8 as f64,
             ]);
             let speed = p.len() + 4 * count;

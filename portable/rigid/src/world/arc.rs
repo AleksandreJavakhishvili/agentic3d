@@ -1,0 +1,353 @@
+//! Earliest rotational crossing. Probe copies of the free trajectories so
+//! the live world is advanced exactly once at the selected impact time.
+use super::{Body, Rigid, Shape};
+use crate::{
+    boxes,
+    crossing::{self, poly::pair},
+    geometry::{cross, dot, length, local, norm2, rotate, scale, sub, vec3, V},
+    motion, sphere,
+};
+type Result<T> = std::result::Result<T, &'static str>;
+
+#[derive(Clone, Copy, Default)]
+pub(super) struct Bounds {
+    pub speed: f64,
+    angular: f64,
+    curvature: f64,
+}
+impl Bounds {
+    pub fn new(b: &Rigid, h: f64, fall: V, entry: bool) -> Self {
+        let w = b.body.spin;
+        let mut out = Self {
+            curvature: 2. * length(fall),
+            ..Self::default()
+        };
+        if b.radius > 0.
+            || w == [0.; 3]
+            || (b.body.shape == Shape::Cylinder
+                && norm2(cross(b.body.axis(), w)) <= 1e-26 * norm2(w))
+        {
+            return out;
+        }
+        let mut s = [0.; 10];
+        s[..4].copy_from_slice(&b.body.orientation);
+        s[4..7].copy_from_slice(&w);
+        let (speed, angular) = motion::bounds::bounds(&b.props, &s, h);
+        out.speed = if entry && speed * b.bound < 1e-10 {
+            0.
+        } else {
+            speed
+        };
+        out.angular = angular;
+        out.curvature += angular * b.bound;
+        out
+    }
+}
+impl Body {
+    fn axis(&self) -> V {
+        rotate(self.orientation, [0., 0., 1.])
+    }
+    fn reach(&self, n: V) -> f64 {
+        let [x, y, z] = self.half;
+        let [i, j, k] = local(self.orientation, n).map(f64::abs);
+        match self.shape {
+            Shape::Sphere => x.max(y).max(z),
+            Shape::Box => i * x + j * y + k * z,
+            Shape::Cylinder => i.hypot(j) * x.max(y) + k * z,
+        }
+    }
+    fn turn(&self, other: &Body, bound: f64) -> f64 {
+        if self.shape == Shape::Sphere {
+            return 0.;
+        }
+        let q = self.orientation;
+        let r = other.orientation;
+        let sign = if dot(&q, &r) + q[3] * r[3] < 0. {
+            -1.
+        } else {
+            1.
+        };
+        2. * bound
+            * q.into_iter()
+                .zip(r)
+                .fold(0_f64, |d, (a, b)| d.hypot(a - sign * b))
+    }
+}
+struct Sample {
+    t: f64,
+    a: Body,
+    b: Body,
+    n: V,
+    gap: f64,
+    rims: Option<V>,
+}
+fn cylinders(a: &Body, b: &Body, mode: f64, v: V) -> [f64; 30] {
+    let mut p = [0.; 30];
+    p[0] = mode;
+    p[1..4].copy_from_slice(&v);
+    for (at, body) in [(4, a), (9, b)] {
+        p[at..at + 3].copy_from_slice(&body.axis());
+        p[at + 3] = body.half[0].max(body.half[1]);
+        p[at + 4] = body.half[2];
+    }
+    pair::run(&mut p);
+    p
+}
+impl Sample {
+    fn separation(&self, n: V, round: bool) -> f64 {
+        let d = dot(&sub(self.a.position, self.b.position), &n);
+        if !round && self.rims.is_some() {
+            d - cylinders(&self.a, &self.b, 2., n)[17]
+        } else {
+            d - self.a.reach(n) - self.b.reach(n)
+        }
+    }
+}
+struct Search<'a> {
+    a: &'a Rigid,
+    b: &'a Rigid,
+    h: f64,
+    g: V,
+    margin: f64,
+    curve: f64,
+    speed: f64,
+    angular: f64,
+}
+impl Search<'_> {
+    fn sample(&self, t: f64) -> Result<Sample> {
+        let at = |body: &Rigid| {
+            let mut probe = body.clone();
+            if t > 0. && probe.inverse > 0. {
+                probe.advance(t * self.h, self.g)
+            }
+            probe.body
+        };
+        let (a, b) = (at(self.a), at(self.b));
+        let delta = sub(a.position, b.position);
+        let mut rims = None;
+        let (gap, n) = if a.shape == Shape::Sphere {
+            let mut p = [0.; 27];
+            p[0] = b.shape as u8 as f64;
+            b.pose(&mut p[1..]);
+            p[11] = -1.;
+            p[12] = f64::INFINITY;
+            p[13..16].copy_from_slice(&a.position);
+            p[16] = self.a.radius;
+            if sphere::run(&mut p) != 1 {
+                return Err("Invalid sphere arc");
+            }
+            (-p[24], vec3(&p[21..]))
+        } else if a.shape == Shape::Cylinder {
+            let p = cylinders(&a, &b, 1., delta);
+            rims = Some(vec3(&p[18..]));
+            (p[17], vec3(&p[14..]))
+        } else if b.shape == Shape::Cylinder {
+            let mut p = [0.; 24];
+            p[0] = 12.;
+            p[1..4].copy_from_slice(&local(b.orientation, delta));
+            p[10] = b.half[0].max(b.half[1]);
+            p[11] = b.half[2];
+            for i in 0..3 {
+                let mut axis = [0.; 3];
+                axis[i] = 1.;
+                let edge = scale(local(b.orientation, rotate(a.orientation, axis)), a.half[i]);
+                p[12 + 3 * i..15 + 3 * i].copy_from_slice(&edge);
+            }
+            if crossing::run(&mut p) != 1 {
+                return Err("Invalid box-cylinder arc");
+            }
+            (p[23], rotate(b.orientation, vec3(&p[4..])))
+        } else {
+            let mut p = [0.; 82];
+            p[0] = 2.;
+            a.pose(&mut p[2..]);
+            b.pose(&mut p[12..]);
+            if boxes::run(&mut p) < 0 {
+                return Err("Invalid box arc");
+            }
+            (p[25], vec3(&p[22..]))
+        };
+        if !gap.is_finite() {
+            return Err("Nonfinite rotational gap");
+        }
+        Ok(Sample {
+            a,
+            b,
+            t,
+            n,
+            gap,
+            rims,
+        })
+    }
+    fn first(&self, l: &Sample, r: &Sample, depth: u8, budget: &mut usize) -> Result<Option<f64>> {
+        let w = r.t - l.t;
+        // A material point deviates from its chord by at most M w² / 8.
+        // A fixed separating plane at both ends can therefore reject a span.
+        let mut error = self.curve * w * w / 8. + 1e-13;
+        if let (Some(x), Some(y)) = (l.rims, r.rims) {
+            let outer = error + 2. * pair::PARALLEL * self.a.bound;
+            for n in [l.n, r.n] {
+                if l.separation(n, true) > outer && r.separation(n, true) > outer {
+                    return Ok(None);
+                }
+            }
+            error += pair::rim_error(&[
+                x[0],
+                x[1],
+                x[2],
+                y[0],
+                y[1],
+                y[2],
+                w,
+                self.speed,
+                self.angular,
+                self.a.bound + self.b.bound,
+            ]);
+        }
+        if (l.gap > error && r.separation(l.n, false) > error)
+            || (r.gap > error && l.separation(r.n, false) > error)
+        {
+            return Ok(None);
+        }
+        let gap = l.gap.min(r.gap);
+        if l.rims.is_none() && gap > error {
+            // Interpolating the normal adds a bilinear chord error.
+            let travel = length(sub(
+                sub(l.a.position, l.b.position),
+                sub(r.a.position, r.b.position),
+            )) + l.a.turn(&r.a, self.a.bound)
+                + l.b.turn(&r.b, self.b.bound);
+            if gap > error + length(sub(l.n, r.n)) * travel / 4. {
+                return Ok(None);
+            }
+        }
+        if depth == 48 {
+            return Ok((r.gap <= self.margin / 2.).then_some(r.t));
+        }
+        *budget = budget
+            .checked_sub(1)
+            .ok_or("Rotational crossing did not converge. Reduce dt or increase substeps.")?;
+        let m = self.sample((l.t + r.t) / 2.)?;
+        if m.gap > 0. && l.separation(m.n, false).min(r.separation(m.n, false)) > error {
+            return Ok(None);
+        }
+        if let Some(t) = self.first(l, &m, depth + 1, budget)? {
+            return Ok(Some(t));
+        }
+        self.first(&m, r, depth + 1, budget)
+    }
+}
+pub(super) fn entry(
+    a: &Rigid,
+    b: &Rigid,
+    x: Bounds,
+    y: Bounds,
+    h: f64,
+    g: V,
+    entry: bool,
+) -> Result<Option<f64>> {
+    let (a, b) =
+        if b.radius > 0. || (a.body.shape == Shape::Cylinder && b.body.shape != Shape::Cylinder) {
+            (b, a)
+        } else {
+            (a, b)
+        };
+    let margin = match (a.body.shape, b.body.shape) {
+        (Shape::Sphere, _) => 1e-8,
+        (Shape::Box, Shape::Cylinder) => {
+            1e-10
+                * a.body
+                    .half
+                    .into_iter()
+                    .chain(b.body.half)
+                    .fold(0., f64::max)
+        }
+        _ => 2e-8,
+    };
+    let search = Search {
+        a,
+        b,
+        h,
+        g,
+        margin,
+        curve: x.curvature + y.curvature,
+        speed: x.speed + y.speed,
+        angular: x.angular + y.angular,
+    };
+    let mut start = search.sample(0.)?;
+    if start.gap <= margin {
+        if !entry || start.gap < -margin {
+            return Ok(None);
+        }
+        // Probe departures before looking for re-entry. A short enough
+        // excursion between probes can still escape detection.
+        for i in (1..=20).rev() {
+            start = search.sample(2_f64.powi(-i))?;
+            if start.gap > margin {
+                break;
+            }
+            if start.gap < -margin {
+                return Ok(None);
+            }
+        }
+        if start.gap <= margin {
+            return Ok(None);
+        }
+    }
+    let end = search.sample(1.)?;
+    if !entry && end.gap <= margin {
+        return Ok(None);
+    }
+    search.first(&start, &end, 0, &mut 4096)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{geometry::xyz_rotation, world::World};
+    #[test]
+    fn hidden_corner_impact_after_a_page_of_near_misses() {
+        let dt = 1. / 120.;
+        let fixed = Body {
+            shape: Shape::Box,
+            position: [2.7, 0., 0.],
+            half: [1.; 3],
+            orientation: [0., 0., 0., 1.],
+            spin: [0.; 3],
+            velocity: [0.; 3],
+            mass: None,
+            ccd: false,
+            friction: 0.,
+            restitution: 1.,
+        };
+        // For 32 candidates per page the only hit is on page two.
+        let mut bodies = vec![fixed; 32];
+        let theta = 44.5_f64.to_radians();
+        bodies.push(Body {
+            position: [1. + theta.sin() + theta.cos(), 0., 0.],
+            ..fixed
+        });
+        bodies.push(Body {
+            mass: Some(1.),
+            ccd: true,
+            position: [0.; 3],
+            orientation: xyz_rotation([0., 44., 0.]),
+            spin: [0., 2_f64.to_radians() / dt, 0.],
+            ..fixed
+        });
+        let mut world = World::new(bodies, [0.; 3]).unwrap();
+        let mut times = Vec::new();
+        world
+            .step_observed(dt, |_, t| {
+                times.push(t);
+                Ok(())
+            })
+            .unwrap();
+        // x = sin(theta) + cos(theta) reaches the wall at 44.5 degrees
+        // and drops below it again at 45.5 degrees without a collision.
+        assert_eq!(world.stats.box_splits, 1);
+        assert_eq!(times.len(), 2);
+        assert!((times[0] - 0.25).abs() < 1e-7, "{times:?}");
+        assert_eq!(world.contacts().collect::<Vec<_>>(), [(33, 32)]);
+    }
+}

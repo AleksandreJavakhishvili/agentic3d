@@ -262,7 +262,7 @@ pub(crate) fn simulate(
     Ok(
         json!({"revision":revision,"backend":"native","steps":steps,"dt":config.dt,"substeps":config.substeps,"frames":frames,"contactSpans":spans,
       "changes":patch,
-      "diagnostics":{"substeps":d.substeps,"sphereSplits":d.sphere_splits,"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}}),
+      "diagnostics":{"substeps":d.substeps,"sphereSplits":d.sphere_splits,"boxSplits":d.box_splits,"cylinderSplits":d.cylinder_splits,"velocityPasses":d.passes,"velocityLimitHits":d.limit_hits,"normalBlocks":d.normal_blocks,"frictionBlocks":d.friction_blocks,"frictionBudgetHits":d.budget_hits}}),
     )
 }
 
@@ -313,9 +313,6 @@ mod tests {
         assert_eq!(end["velocityMmS"][0], -18000.);
         scene["physics"]["bodies"]["marble"]["velocity"] = json!([500000, 0, 0]);
         assert!(simulate(1, &scene, 1, 1).unwrap_err().contains("512"));
-        scene["parts"]["marble"]["shape"] = json!("box");
-        scene["physics"]["bodies"]["marble"]["shape"] = json!("box");
-        assert!(simulate(1, &scene, 1, 1).unwrap_err().contains("spherical"));
     }
     #[test]
     fn out_of_bounds_motion_preserves_samples_without_a_render_patch() {
