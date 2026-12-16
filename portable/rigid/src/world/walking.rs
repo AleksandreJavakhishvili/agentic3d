@@ -82,6 +82,7 @@ impl World {
             if let Some(path) = paths.iter().find(|p| Some(p.id) == motion.support) {
                 platform::carry(
                     &rider,
+                    vertical_speed,
                     &self.bodies[path.id],
                     path,
                     command,
@@ -99,9 +100,15 @@ impl World {
             {
                 continue;
             }
-            platform::push(&rider, platform, path, command, &mut motion, |p, d| {
-                cast(p, d, Some(path.id))
-            })?;
+            platform::push(
+                &rider,
+                vertical_speed,
+                platform,
+                path,
+                command,
+                &mut motion,
+                |p, d| cast(p, d, Some(path.id)),
+            )?;
         }
         if !length(motion.position).is_finite() || !motion.vertical_speed.is_finite() {
             return Err("Invalid walking pose");

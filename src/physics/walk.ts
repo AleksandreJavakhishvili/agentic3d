@@ -189,6 +189,7 @@ function platformPath(
 function advance(
   solver: ReturnType<typeof fixedBatch>,
   pushSolver: ReturnType<typeof fixedBatch>,
+  liftSolver: ReturnType<typeof fixedBatch>,
   body: Footprint,
   obstacles: Platform[],
   start: number,
@@ -274,6 +275,7 @@ function advance(
     hits.push(hit)
     packet[16] = hits.length
   }
+  const initialSpeed = state.verticalSpeed
   const result = solver.packet
   position.fromArray(result, 97)
   state.verticalSpeed = result[100]
@@ -283,9 +285,25 @@ function advance(
   const support = hits[result[104]]
   state.ground = state.grounded && support ? support.name : null
   let groundTriangle = support?.triangle
+  function catchLift(relative: Vector3, depth: number, owner: string) {
+    if (config.flight !== 'ballistic' || result[101] || result[102] || relative.z >= 0) return false
+    const drop = body.center.z - position.z
+    liftSolver.packet.set([drop, depth, -relative.z, dt, gravity, initialSpeed, skin])
+    const code = liftSolver.run()
+    if (code < 0) throw Error('Invalid walking lift contact')
+    if (!code) return false
+    const ride = relative.clone().multiplyScalar(-liftSolver.packet[7])
+    position.z += depth - ride.z
+    displace(vertical(ride.z), owner, ride)
+    return true
+  }
   if (support?.platform.instance.turn && support.platform.instance.drive) {
     const { platform, normal, name } = support
-    if (state.grounded) {
+    const { drive, turn } = support.platform.instance
+    const travel = drive(start).position.clone().sub(drive(end).position)
+    const caught = state.grounded && normal.z >= 1 - 1e-7 && turn(start) === turn(end)
+      && catchLift(travel, -travel.z, name)
+    if (state.grounded && !caught) {
       for (const point of platformPath(platform, position, normal, shape, start, end, skin)) {
         const travel = point.sub(position)
         const wall = cast(position, travel, name)
@@ -346,7 +364,9 @@ function advance(
       push.multiplyScalar(depth / push.dot(final))
     }
     const movement = new Vector3().fromArray(pushSolver.packet, 11).add(push)
-    displace(push, owner, movement)
+    if (kind !== 2 || state.grounded || !catchLift(relative, push.z, owner)) {
+      displace(push, owner, movement)
+    }
     if (kind === 2) {
       const rising = push.z > 0
       state.blocked ||= !rising
@@ -494,6 +514,7 @@ export function walkingSystem(
   if (!walkers.length) return
   const solver = fixedBatch('walk_v1', 105)
   const pushSolver = fixedBatch('walk_push_v1', 14)
+  const liftSolver = fixedBatch('walk_lift_v1', 8)
   const driven = instances.filter(
     (b, j) => b.turn && !b.config.sensor && walkers.some(({ i }) => canCollide(groups[i], groups[j])),
   )
@@ -564,6 +585,7 @@ export function walkingSystem(
           const delta = advance(
             solver,
             pushSolver,
+            liftSolver,
             shapes[i],
             obstacles,
             a,

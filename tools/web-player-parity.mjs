@@ -228,8 +228,8 @@ try {
     return first
   }
   const lift = await firstTick(diagonalLift())
-  // Gravity advances the walker 0.0625 mm before the one-step sweep.
-  const rise = 24 - (5 - 0.0625)
+  // In tick units, solve 5 = 24t + 0.0625t².
+  const rise = 24 * (1 - 10 / (24 + Math.sqrt(24 ** 2 + 4 * 0.0625 * 5)))
   const expected = [-10 + rise / 2, rise / 4, 31]
   lift.centersMm.pip.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) < 1e-7))
   const push = lift.characters.pip.pushes[0]

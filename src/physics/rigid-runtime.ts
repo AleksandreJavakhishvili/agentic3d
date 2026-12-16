@@ -17,6 +17,7 @@ type FixedKernel =
   | 'controller_v1'
   | 'walk_v1'
   | 'walk_push_v1'
+  | 'walk_lift_v1'
   | 'impulse_v1'
   | 'motion_v1'
   | 'rolling_v3'

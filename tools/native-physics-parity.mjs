@@ -244,17 +244,22 @@ async function checkTrace(scene, inputs, trace, positionTolerance = 1e-8) {
   }
   return actual
 }
-const nativePush = addon.walk_push_v1
-const walkPush = fixedBatch('walk_push_v1', 14, wasm)
-let pushContacts = 0
-addon.walk_push_v1 = (packet) => {
-  walkPush.packet.set(packet)
-  const status = nativePush(packet)
-  assert.equal(walkPush.run(), status)
-  compare(walkPush.packet, packet, 'walking push')
-  pushContacts++
-  return status
+function verifyWalkingKernel(name, size) {
+  const native = addon[name]
+  const browser = fixedBatch(name, size, wasm)
+  let calls = 0
+  addon[name] = (packet) => {
+    browser.packet.set(packet)
+    const status = native(packet)
+    assert.equal(browser.run(), status)
+    compare(browser.packet, packet, name)
+    calls++
+    return status
+  }
+  return { count: () => calls, restore: () => { addon[name] = native } }
 }
+const pushesChecked = verifyWalkingKernel('walk_push_v1', 14)
+const liftsChecked = verifyWalkingKernel('walk_lift_v1', 8)
 const nativeController = addon.controller_v1
 let controllerTicks = 0
 const directional = fixedBatch('controller_v1', 8, wasm)
@@ -664,16 +669,23 @@ try {
   const loop = await checkTrace(tide, [{ x: 0, y: 0, ticks: 450 }], { ...follow, stride: 5 })
   assert.equal(loop.samples.at(-1).characters.rider.ground, 'dial')
   compare(loop.samples.at(-1).objects.rider.matrix.slice(12, 15), [0, 12, 3], 'after loop')
-  for (const substeps of [1, 4, 8]) {
-    const lift = diagonalLift()
-    lift.physics.substeps = substeps
-    const run = await checkTrace(lift, [{ x: 0, y: 0, ticks: 1 }], {
-      watch: ['pip'], stop: { kind: 'walkPush', entity: 'pip' },
-    })
-    assert.equal(run.samples.at(-1).characters.pip.ground, 'gate')
-    assert.equal(run.samples.at(-1).status, 'won')
+  for (const gap of [5, 0.03]) {
+    for (const substeps of [1, 4, 8]) {
+      const lift = diagonalLift()
+      lift.parts.pip.position[2] = 7 + gap
+      lift.physics.substeps = substeps
+      const run = await checkTrace(lift, [{ x: 0, y: 0, ticks: 1 }], {
+        watch: ['pip'], stop: { kind: 'walkPush', entity: 'pip' },
+      })
+      const touch = 2 * gap / (24 + Math.sqrt(24 ** 2 + 0.25 * gap))
+      const final = run.samples.at(-1)
+      compare(final.objects.pip.matrix.slice(12, 15), [2 - 12 * touch, 6 - 6 * touch, 31], 'lift landing')
+      compare([run.breakpoint.distanceMm], [24 * (Math.ceil(touch * substeps) / substeps - touch)], 'lift push')
+      assert.equal(final.characters.pip.ground, 'gate')
+      assert.equal(run.samples.at(-1).status, 'won')
+    }
   }
-  assert.ok(pushContacts > 0)
+  assert.ok(pushesChecked.count() > 0 && liftsChecked.count() > 0)
   const gateScene = JSON.parse(readFileSync(new URL('../verification/swing-gate.json', import.meta.url)))
   const gateWatch = { entity: 'pip', source: 'gate', minDistanceMm: 10 }
   gateScene.parts.gate.position = [-25, 0, 5]
@@ -1009,11 +1021,12 @@ try {
     assert.equal(stopped.timeline.length, 0)
   }
   console.log(
-    JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, pushContacts, transitions, peak }),
+    JSON.stringify({ scenes: base, ticks, intervals, impulses, controllerTicks, pushContacts: pushesChecked.count(), liftChecks: liftsChecked.count(), transitions, peak }),
   )
 } finally {
   addon.game_v1 = nativeGame
-  addon.walk_push_v1 = nativePush
+  pushesChecked.restore()
+  liftsChecked.restore()
   addon.controller_v1 = nativeController
   addon.impulse_v1 = nativeImpulse
   addon.world_v4 = nativeStep

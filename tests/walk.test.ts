@@ -645,6 +645,8 @@ for (const backend of ['native', 'rapier']) {
 for (const backend of ['native', 'rapier']) {
   for (const mesh of [false, true]) {
     const label = backend + (mesh ? ' mesh' : ' primitive')
+    // Rapier stores body positions as f32 between substeps.
+    const liftTolerance = backend === 'rapier' ? 5e-6 : 1e-7
     test(label + ' diagonal lift carries only after contact and measures only the push', async (t) => {
       const time = 10 / (2400 + Math.sqrt(2400 ** 2 + 2 * 1000 * 5))
       for (const n of [1, 4, 8]) {
@@ -652,12 +654,9 @@ for (const backend of ['native', 'rapier']) {
         const w = await openPhysics(lift)
         t.after(() => w.free())
         const [x, y, z] = run(w, 1)
-        // Gravity advances before the sweep, bounding touchdown error by
-        // the free-fall distance left in the substep containing contact.
         const t1 = Math.ceil(time * n / 0.01) * 0.01 / n
-        const error = 500 * (t1 ** 2 - time ** 2)
-        assert.ok(Math.abs(x - (2 - 1200 * time)) <= error / 2 + 1e-6, String(x))
-        assert.ok(Math.abs(y - (6 - 600 * time)) <= error / 4 + 1e-6, String(y))
+        assert.ok(Math.abs(x - (2 - 1200 * time)) < liftTolerance, String(x))
+        assert.ok(Math.abs(y - (6 - 600 * time)) < liftTolerance, String(y))
         near(z, 31)
         const actor = w.characters()!.player
         assert.equal(actor.ground, 'gate')
@@ -665,7 +664,20 @@ for (const backend of ['native', 'rapier']) {
         near(hit.deltaMm[0], 0)
         near(hit.deltaMm[1], 0)
         near(hit.distanceMm, hit.deltaMm[2])
-        near(hit.distanceMm, 3 + 2400 * t1 - (8 - 500 * t1 ** 2))
+        assert.ok(Math.abs(hit.distanceMm - 2400 * (t1 - time)) < liftTolerance)
+      }
+    })
+    test(label + ' landing within the original deck height carries only after impact', async (t) => {
+      // The rider falls 0.05 mm over a tick and starts just 0.03 mm above the deck.
+      const time = 0.06 / (100 + Math.sqrt(100 ** 2 + 2 * 1000 * 0.03))
+      for (const n of [1, 4, 8]) {
+        const lift = movingGate(backend, n, [-10, 0, 2], [-5, 0, 3], [20, 20, 2], 7.03, false, mesh)
+        const w = await openPhysics(lift)
+        t.after(() => w.free())
+        const [x, , z] = run(w, 1)
+        assert.ok(Math.abs(x - (-5 - 500 * time)) < liftTolerance, String(x))
+        near(z, 8)
+        assert.equal(w.characters()!.player.ground, 'gate')
       }
     })
     test(label + ' diagonal side contact does not lift a walker', async (t) => {

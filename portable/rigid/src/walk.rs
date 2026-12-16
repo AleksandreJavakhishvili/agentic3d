@@ -258,6 +258,44 @@ pub(crate) fn run(p: &mut [f64]) -> i32 {
     }
 }
 
+/// Fraction of a linearly rising deck's interval left after first touch.
+/// The ordinary walk already applied gravity. Recover the gap at the
+/// beginning of the interval from the end pose and normal correction.
+/// In normalized time u, gap = (rise - speed*dt)*u - gravity*dt²*u²/2.
+pub(crate) fn lift_fraction(
+    drop: f64,
+    depth: f64,
+    rise: f64,
+    dt: f64,
+    gravity: f64,
+    speed: f64,
+    skin: f64,
+) -> Option<f64> {
+    if rise <= 0. || speed > 0. || gravity >= 0. || dt <= 0. || drop <= 0. {
+        return None;
+    }
+    let gap = drop + (rise - depth);
+    let linear = rise - speed * dt;
+    let acceleration = -gravity * dt * dt;
+    if gap <= 5. * skin || gap > linear + 0.5 * acceleration {
+        return None;
+    }
+    // Rationalize to avoid cancellation at high speeds or small clearances.
+    let touch = 2. * gap / (linear + (linear * linear + 2. * acceleration * gap).sqrt());
+    Some((1. - touch).clamp(0., 1.))
+}
+
+pub(crate) fn run_lift(p: &mut [f64]) -> i32 {
+    if p.len() < 8 || !p[..7].iter().all(|v| v.is_finite()) || p[6] <= 0. {
+        return -1;
+    }
+    let Some(f) = lift_fraction(p[0], p[1], p[2], p[3], p[4], p[5], p[6]) else {
+        return 0;
+    };
+    p[7] = f;
+    1
+}
+
 /// Only the normal correction counts as a push. A flat lift also carries
 /// the rider sideways for the portion of the interval after touchdown.
 pub(crate) struct Push {
@@ -325,6 +363,19 @@ pub(crate) fn run_push(p: &mut [f64]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn falling_lift_uses_relative_speed_and_gravity() {
+        // Start with a 6 mm gap. In half a second the walker falls 2 mm
+        // (2 mm/s initial speed, 8 mm/s² gravity) and the lift rises 4 mm.
+        let mut p = [6., 8., 8., 1., -8., -2., 0.0001, 0.];
+        assert_eq!(run_lift(&mut p), 1);
+        assert_eq!(p[7], 0.5);
+        p[0] = 14.1;
+        assert_eq!(run_lift(&mut p), 0);
+        p[0] = f64::NAN;
+        assert_eq!(run_lift(&mut p), -1);
+    }
 
     #[test]
     fn diagonal_push_packet_separates_lift_motion_and_carry() {

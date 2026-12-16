@@ -3,7 +3,7 @@
 use super::super::{arc, Rigid, Shape, World};
 use crate::{
     geometry::{add, dot, length, lerp, local, multiply, rotate, scale, short_arc_spin, sub, Q, V},
-    walk::{translation_push, Command, Hit, Motion, Push},
+    walk::{lift_fraction, translation_push, Command, Hit, Motion, Push},
 };
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -55,14 +55,55 @@ fn seat(probe: &mut Rigid, platform: &Rigid, p: V, skin: f64) -> Result<Option<(
     )))
 }
 
+// Undo the part of the predicted fall that took place after contact,
+// then cast the actual ride from the contact pose to the destination.
+fn catch_lift(
+    probe: &Rigid,
+    speed: f64,
+    travel: V,
+    depth: f64,
+    command: &Command,
+    motion: &mut Motion,
+) -> Option<Push> {
+    if !command.ballistic || motion.blocked || motion.stepped {
+        return None;
+    }
+    let drop = probe.body.position[2] - motion.position[2];
+    let remaining = lift_fraction(
+        drop,
+        depth,
+        -travel[2],
+        command.dt,
+        command.gravity,
+        speed,
+        command.skin,
+    )?;
+    let rise = -travel[2] * remaining;
+    motion.position[2] += depth - rise;
+    Some(Push {
+        correction: [0., 0., rise],
+        carry: scale([travel[0], travel[1], 0.], -remaining),
+        vertical: true,
+    })
+}
+
 pub(super) fn carry(
     probe: &Rigid,
+    speed: f64,
     initial: &Rigid,
     path: &PlatformPath,
     command: &Command,
     motion: &mut Motion,
     mut cast: impl FnMut(V, V) -> Result<Option<Hit>>,
 ) -> Result<()> {
+    if let [pose] = path.poses.as_slice() {
+        if pose.orientation == initial.body.orientation && motion.normal[2] >= 1. - 1e-7 {
+            let travel = sub(initial.body.position, pose.position);
+            if let Some(push) = catch_lift(probe, speed, travel, -travel[2], command, motion) {
+                return displace(path.id, push, motion, command, &mut cast);
+            }
+        }
+    }
     let mut rider = probe.clone();
     let mut platform = initial.clone();
     let skin = command.skin;
@@ -108,6 +149,7 @@ pub(super) fn carry(
 // Resolve each authored pose in sequence, including turns whose endpoints coincide.
 pub(super) fn push(
     probe: &Rigid,
+    speed: f64,
     initial: &Rigid,
     path: &PlatformPath,
     command: &Command,
@@ -129,7 +171,7 @@ pub(super) fn push(
         }
         let (angle, spin) = short_arc_spin(start.orientation, pose.orientation, 1.);
         if angle < 1e-12 {
-            if let Some(push) = translation(
+            if let Some(mut push) = translation(
                 probe,
                 &Rigid {
                     body: start,
@@ -139,6 +181,17 @@ pub(super) fn push(
                 travel,
                 command.skin,
             )? {
+                if push.vertical
+                    && push.correction[2] > 0.
+                    && path.poses.len() == 1
+                    && !motion.grounded
+                {
+                    if let Some(ride) =
+                        catch_lift(probe, speed, travel, push.correction[2], command, motion)
+                    {
+                        push = ride;
+                    }
+                }
                 displace(path.id, push, motion, command, &mut cast)?;
             }
             continue;
