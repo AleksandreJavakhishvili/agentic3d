@@ -24,17 +24,7 @@ pub(super) fn sheet(
         .zip(images.chunks(columns))
     {
         for (column, (bytes, _)) in shots.iter().enumerate() {
-            let mut reader = png::Decoder::new(bytes.as_slice())
-                .read_info()
-                .map_err(|e| e.to_string())?;
-            let info = reader.info();
-            if (info.width, info.height) != (width, height)
-                || info.color_type != png::ColorType::Rgba
-                || info.bit_depth != png::BitDepth::Eight
-            {
-                return Err(format!("expected a {width}x{height} RGBA8 shot"));
-            }
-            reader.next_frame(&mut shot).map_err(|e| e.to_string())?;
+            decode(bytes, width, height, &mut shot)?;
             let start = column * shot_stride;
             for (row, source) in band
                 .chunks_exact_mut(stride)
@@ -52,14 +42,31 @@ pub(super) fn sheet(
         }
     }
 
+    encode(&pixels, width * columns as u32, height * rows as u32)
+}
+
+pub(super) fn decode(bytes: &[u8], width: u32, height: u32, shot: &mut [u8]) -> Result<(), String> {
+    let mut reader = png::Decoder::new(bytes)
+        .read_info()
+        .map_err(|e| e.to_string())?;
+    let info = reader.info();
+    if (info.width, info.height) != (width, height)
+        || info.color_type != png::ColorType::Rgba
+        || info.bit_depth != png::BitDepth::Eight
+    {
+        return Err(format!("expected a {width}x{height} RGBA8 shot"));
+    }
+    reader.next_frame(shot).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+pub(super) fn encode(pixels: &[u8], width: u32, height: u32) -> Result<Vec<u8>, String> {
     let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, width * columns as u32, height * rows as u32);
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-    writer
-        .write_image_data(&pixels)
-        .map_err(|e| e.to_string())?;
+    writer.write_image_data(pixels).map_err(|e| e.to_string())?;
     writer.finish().map_err(|e| e.to_string())?;
     Ok(bytes)
 }

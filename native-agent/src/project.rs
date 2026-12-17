@@ -653,17 +653,30 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             .map(|v| v.as_bool().ok_or("Expected boolean includeScene"))
             .transpose()?
             .unwrap_or(false);
-        let committed: Option<String> = if db.table_exists(None, "revision_deliveries")? {
-            db.query_row(
-                "SELECT render_id FROM revision_deliveries WHERE revision=?",
-                [id],
-                |row| row.get(0),
-            )
-            .optional()?
-        } else {
-            None
+        let committed = |id: i64| -> Result<Option<String>> {
+            Ok(if db.table_exists(None, "revision_deliveries")? {
+                db.query_row(
+                    "SELECT render_id FROM revision_deliveries WHERE revision=?",
+                    [id],
+                    |row| row.get(0),
+                )
+                .optional()?
+            } else {
+                None
+            })
         };
-        return scene::render::list(id, include, committed.as_deref());
+        if let Some(prior) = number(args, "compareTo")? {
+            if include || prior >= id {
+                return Err("Specify an earlier compareTo revision and omit includeScene".into());
+            }
+            let delivery = |rev| {
+                committed(rev)?.ok_or_else(|| {
+                    Box::<dyn std::error::Error>::from(format!("No saved still at revision {rev}"))
+                })
+            };
+            return scene::render::compare((prior, delivery(prior)?), (id, delivery(id)?));
+        }
+        return scene::render::list(id, include, committed(id)?.as_deref());
     }
     if matches!(
         name,

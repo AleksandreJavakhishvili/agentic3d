@@ -189,8 +189,8 @@ fn tools() -> Vec<Value> {
     add("render","CPU still with optional temporary changes. Set bundle for editable scene, PNG, static GLB and manifest. MCP inline image defaults off for bundles, on otherwise.",render,&[]);
     add(
         "renders",
-        "List saved PNGs and metrics for a revision, optionally including exact scene snapshots.",
-        json!({"revision":rev,"includeScene":{"type":"boolean","default":false}}),
+        "List saved PNGs and metrics for a revision, optionally including exact scene snapshots. compareTo takes a prior saved still revision and returns a magnified before/after crop of the strongest pixel changes.",
+        json!({"revision":rev,"compareTo":rev,"inline":{"type":"boolean"},"includeScene":{"type":"boolean","default":false}}),
         &[],
     );
     for (name, description, field, schema) in [
@@ -300,7 +300,9 @@ fn rpc(line: &[u8], catalog: &Catalog) -> Option<Value> {
         {
             Ok(v) => {
                 let mut content = vec![json!({"type":"text","text":v.to_string()})];
-                if (params["name"] == "render" || params["name"] == "export_game")
+                if (params["name"] == "render"
+                    || params["name"] == "renders"
+                    || params["name"] == "export_game")
                     && params["arguments"]["inline"] != false
                 {
                     if let Some(path) = v["png"].as_str() {

@@ -1,4 +1,6 @@
 //! Pack evaluated world-space triangles for the shared CPU ray tracer.
+mod compare;
+pub use compare::compare;
 mod lighting;
 #[cfg(all(feature = "metal", target_os = "macos"))]
 mod metal;

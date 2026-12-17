@@ -4367,3 +4367,68 @@ fn verified_copy_receipts_exclude_unrelated_writes() {
     assert!(mixed.get("verifiedCopies").is_none());
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn compare_deliveries_checks_pixels_and_matches_the_saved_crop() {
+    let home = workspace();
+    let save = |base, color: &str, samples| {
+        let args = json!({"base":base,"label":"Finish","changes":{"materials":{"shell":{"color":color}}},"deliver":{"width":111,"height":83,"samples":samples}});
+        serde_json::from_str::<Value>(&run(&home, &["edit", "-"], &args.to_string())).unwrap()
+    };
+    let compare = |args: Value| {
+        let line = json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"renders","arguments":args}});
+        let response: Value = serde_json::from_str(&run(&home, &[], &line.to_string())).unwrap();
+        response["result"].clone()
+    };
+    let a = save(1, "#3399aa", 2);
+    let b = save(2, "#ffaabb", 2);
+    let result = compare(json!({"compareTo":2}));
+    assert_eq!(result["content"][1]["type"], "image");
+    let receipt: Value =
+        serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+    let decode = |p: &Path| {
+        let bytes = fs::read(p).unwrap();
+        let mut reader = png::Decoder::new(bytes.as_slice()).read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size()];
+        reader.next_frame(&mut pixels).unwrap();
+        pixels
+    };
+    let input = |v: &Value| Path::new(v["manifest"].as_str().unwrap()).with_file_name("render.png");
+    let sources = [decode(&input(&a)), decode(&input(&b))];
+    let n = sources[0]
+        .chunks_exact(4)
+        .zip(sources[1].chunks_exact(4))
+        .filter(|(x, y)| x != y)
+        .count();
+    assert!(n > 0);
+    assert_eq!(receipt["changedPixels"], n);
+    let crop = decode(Path::new(receipt["png"].as_str().unwrap()));
+    let x = receipt["crop"]["x"].as_u64().unwrap() as usize;
+    let y = receipt["crop"]["y"].as_u64().unwrap() as usize;
+    for (i, pixel) in crop.chunks_exact(4).enumerate() {
+        let src = 4 * ((y + i / 512 / 4) * 111 + x + i % 256 / 4);
+        assert_eq!(pixel, &sources[(i % 512) / 256][src..src + 4]);
+    }
+    save(3, "#ffaabb", 2);
+    let same = compare(json!({"compareTo":3}));
+    assert_eq!(same["content"].as_array().unwrap().len(), 1);
+    let meta: Value = serde_json::from_str(same["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(meta["changedPixels"], 0);
+    assert!(meta.get("png").is_none());
+    save(4, "#ffaabb", 3);
+    for args in [
+        json!({"compareTo":4}),
+        json!({"compareTo":5}),
+        json!({"compareTo":1}),
+        json!({"compareTo":2,"includeScene":true}),
+    ] {
+        assert_eq!(compare(args)["isError"], true);
+    }
+    fs::write(input(&a), b"bad").unwrap();
+    let failed = compare(json!({"compareTo":2,"revision":3}));
+    assert!(failed["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("checksum mismatch"));
+    fs::remove_dir_all(home).unwrap();
+}
