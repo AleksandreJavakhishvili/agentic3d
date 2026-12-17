@@ -98,7 +98,7 @@ Use `inspect` with `compareTo` for an earlier revision. This reads the saved sou
 "$agent" renders '{"revision":4,"compareTo":3,"layout":"both","detailSamples":16}'
 ```
 
-Both calls return `sceneDiff`. When `complete` is true, `fields` maps JSON pointers to pairs of old and new scalar values. For newly linked materials and procedural shapes, `newDefinitions` records the part, reference field, old and new IDs and relative field differences from the old definition. This compares the two snapshots and cannot establish which commands produced them. An empty complete report means the saved scene values match. Structural differences outside these cases or changes exceeding the report limits give `{"complete":false}` without partial results. The limits are eight new links, eight scalar changes per definition and eight remaining scalar changes including the links. Scalar size limits match `verifiedChanges`.
+Both calls return `sceneDiff`. When `complete` is true, `fields` maps JSON pointers to pairs of old and new scalar values. For newly linked materials and procedural shapes, `newDefinitions` records the part, reference field, old and new IDs and relative field differences from the old definition. This compares the two snapshots and cannot establish which commands produced them. An empty complete report means the saved scene values match. `added` and `removed` list JSON pointers to whole object entries, without serializing their contents. Inspect a pointer on the appropriate revision with `select` to see its value or digest. Changes in array length, incompatible value structures or changes exceeding the report limits give `{"complete":false}` without partial results. The limits are eight new links, eight scalar changes per definition and eight remaining changes including scalar values, links, additions and removals. Scalar size limits match `verifiedChanges`.
 
 ### Repair a draft without undoing approved edits
 
@@ -118,7 +118,7 @@ Alternatively, start from revision 2 and keep just the approved fields from revi
 "$agent" restore '{"base":3,"revision":2,"label":"Keep approvals","keep":["/parts/payload/material","/materials/enamel","/animation/tracks/0/keys/1/value/0"],"select":[],"deliver":{"width":320,"height":240,"samples":4}}'
 ```
 
-Use 1–32 unique JSON pointers. A pointer cannot contain another selected path as an ancestor. The source value and destination parent must exist. An object key can be added, while an array index must already exist. Include any new dependencies explicitly, such as the material definition above. Version and generator are read-only. The engine validates the combined scene before saving. If an entire part is missing, restore the whole part or keep the approved fields over the intact revision. Use `inspect` with `compareTo` after repair to verify the result.
+Use 1–32 unique JSON pointers. A pointer cannot contain another selected path as an ancestor. The source value and destination parent must exist. An object key can be added, while an array index must already exist. Include any new dependencies explicitly, such as the material definition above. Version and generator are read-only. The engine validates the combined scene before saving. If an entire part is missing, you can pass the relevant paths from `sceneDiff.removed` directly to `only`. Check that their parents still exist first. Use `inspect` with `compareTo` after repair to verify the result.
 
 ### Compare saved stills
 

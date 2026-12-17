@@ -4572,3 +4572,29 @@ fn restore_paths_preserve_approved_fields_history_and_atomicity() {
     assert_eq!(call("inspect", json!({"revision":1}))["scene"], original);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn restored_deleted_component_reappears_in_saved_diff() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}))["scene"].clone();
+    call(
+        "edit",
+        json!({"base":1,"label":"Draft","changes":{"parts":{"stem":null},"camera":{"span":78}}}),
+    );
+    let diff = call("inspect", json!({"compareTo":1}));
+    assert_eq!(diff["sceneDiff"]["removed"], json!(["/parts/stem"]));
+    let saved = call(
+        "restore",
+        json!({"base":2,"revision":1,"label":"Fix","only":diff["sceneDiff"]["removed"]}),
+    );
+    assert_eq!(saved["scene"]["parts"], original["parts"]);
+    assert_eq!(saved["scene"]["camera"]["span"], 78);
+    assert_eq!(
+        call("inspect", json!({"compareTo":2}))["sceneDiff"]["added"],
+        json!(["/parts/stem"])
+    );
+    fs::remove_dir_all(home).unwrap();
+}

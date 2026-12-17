@@ -113,59 +113,87 @@ fn copy_references(scene: &mut Value, changes: &Value, field: &str, group: &str)
     Ok(())
 }
 
-// Only publish complete diffs. A missing key, changed structure or oversized
-// value suppresses the entire report so agents never infer a partial result.
-fn scalar_diff(before: &Value, after: &Value) -> Option<Value> {
-    fn visit(
-        a: &Value,
-        b: &Value,
-        path: &str,
-        out: &mut serde_json::Map<String, Value>,
-    ) -> Option<()> {
+fn child_pointer(path: &str, key: &str) -> String {
+    let token = key.replace('~', "~0").replace('/', "~1");
+    format!("{path}/{token}")
+}
+
+// Never emit a partial report. Named entries are identified by path so
+// adding a dense mesh cannot inflate a comparison by its serialized size.
+#[derive(Default)]
+struct Differences {
+    fields: serde_json::Map<String, Value>,
+    added: Vec<String>,
+    removed: Vec<String>,
+}
+
+impl Differences {
+    fn check(&self, path: &str) -> Option<()> {
+        (path.len() <= 240 && self.fields.len() + self.added.len() + self.removed.len() < 8)
+            .then_some(())
+    }
+    fn visit(&mut self, a: &Value, b: &Value, path: &str, definitions: &[String]) -> Option<()> {
         if a == b {
             return Some(());
         }
-        if path.len() > 240 || out.len() >= 8 {
+        if path.len() > 240 {
             return None;
         }
         match (a, b) {
-            (Value::Object(x), Value::Object(y)) if x.len() == y.len() => {
+            (Value::Object(x), Value::Object(y)) => {
                 for (key, old) in x {
-                    let new = y.get(key)?;
-                    if old != new {
-                        let token = key.replace('~', "~0").replace('/', "~1");
-                        visit(old, new, &format!("{path}/{token}"), out)?;
+                    match y.get(key) {
+                        Some(new) if old == new => (),
+                        Some(new) => {
+                            self.visit(old, new, &child_pointer(path, key), definitions)?
+                        }
+                        None => {
+                            let pointer = child_pointer(path, key);
+                            self.check(&pointer)?;
+                            self.removed.push(pointer);
+                        }
+                    }
+                }
+                for key in y.keys().filter(|k| !x.contains_key(*k)) {
+                    let pointer = child_pointer(path, key);
+                    if !definitions.contains(&pointer) {
+                        self.check(&pointer)?;
+                        self.added.push(pointer);
                     }
                 }
             }
             (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
                 for (i, (old, new)) in x.iter().zip(y).enumerate() {
                     if old != new {
-                        visit(old, new, &format!("{path}/{i}"), out)?
+                        self.visit(old, new, &format!("{path}/{i}"), definitions)?;
                     }
                 }
             }
             _ => {
+                self.check(path)?;
                 if [a, b].iter().any(|v| {
                     v.is_array() || v.is_object() || v.as_str().is_some_and(|s| s.len() > 80)
                 }) {
                     return None;
                 }
-                out.insert(path.into(), json!([a, b]));
+                self.fields.insert(path.into(), json!([a, b]));
             }
         }
         Some(())
     }
-    let mut out = serde_json::Map::new();
-    visit(before, after, "", &mut out)?;
-    Some(Value::Object(out))
+}
+
+fn scalar_diff(before: &Value, after: &Value) -> Option<Value> {
+    let mut diff = Differences::default();
+    diff.visit(before, after, "", &[])?;
+    (diff.added.is_empty() && diff.removed.is_empty()).then_some(Value::Object(diff.fields))
 }
 
 // Compare saved snapshots without needing the command that created them.
 // Account for newly linked definitions separately, relative to the old link.
 // Remaining differences must fit in a complete bounded scalar report.
-fn source_diff(mut before: Value, after: &Value) -> Value {
-    fn summarize(before: &mut Value, after: &Value) -> Option<Value> {
+fn source_diff(before: &Value, after: &Value) -> Value {
+    fn summarize(before: &Value, after: &Value) -> Option<Value> {
         let mut definitions = Vec::new();
         let mut additions = Vec::new();
         if let Some(parts) = after["parts"].as_object() {
@@ -190,19 +218,22 @@ fn source_diff(mut before: Value, after: &Value) -> Value {
                     let fields = scalar_diff(old, new)?;
                     definitions
                         .push(json!({"part":id,"field":field,"from":from,"to":to,"fields":fields}));
-                    additions.push((group, to, new));
+                    additions.push(child_pointer(&format!("/{group}"), to));
                 }
             }
         }
-        for (group, name, value) in additions {
-            if before[group].get(name).is_none() {
-                before[group][name] = value.clone();
-            }
+        let mut diff = Differences::default();
+        diff.visit(before, after, "", &additions)?;
+        let mut report = json!({"complete":true,"fields":diff.fields,"newDefinitions":definitions});
+        if !diff.added.is_empty() {
+            report["added"] = json!(diff.added)
         }
-        let fields = scalar_diff(before, after)?;
-        Some(json!({"complete":true,"fields":fields,"newDefinitions":definitions}))
+        if !diff.removed.is_empty() {
+            report["removed"] = json!(diff.removed)
+        }
+        Some(report)
     }
-    summarize(&mut before, after).unwrap_or_else(|| json!({"complete":false}))
+    summarize(before, after).unwrap_or_else(|| json!({"complete":false}))
 }
 
 // Independently reconstruct the allowed differences from the saved base.
@@ -690,7 +721,7 @@ fn inspect(args: &Value, rev: Option<i64>, select: Option<Vec<String>>) -> Resul
             }
             let previous = serde_json::from_str(&read(&db, Some(prior))?.1)?;
             meta["compareTo"] = json!(prior);
-            meta["sceneDiff"] = source_diff(previous, &scene);
+            meta["sceneDiff"] = source_diff(&previous, &scene);
             if query.is_none() {
                 return Ok(response(meta, scene, Some(select.unwrap_or_default())));
             }
@@ -777,7 +808,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             }
             let before: Value = serde_json::from_str(&read(&db, Some(prior))?.1)?;
             let after: Value = serde_json::from_str(&source)?;
-            let diff = source_diff(before.clone(), &after);
+            let diff = source_diff(&before, &after);
             let mut result = scene::render::compare(
                 (prior, delivery(prior)?),
                 (id, delivery(id)?),
@@ -1116,6 +1147,35 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
 #[cfg(test)]
 mod receipt_tests {
     use super::*;
+    #[test]
+    fn named_additions_and_removals_are_bounded_and_distinct_from_scalar_receipts() {
+        let base = json!({"parts":{"a/b~":{"material":"x"},"other":{"material":"x"}},"materials":{"x":{"color":"red"}}});
+        let next = json!({"parts":{"other":{"material":"y"},"added":{"material":"x"}},"materials":{"x":{"color":"red"},"y":{"color":"blue"}}});
+        assert_eq!(
+            source_diff(&base, &next),
+            json!({
+                "complete":true,"fields":{"/parts/other/material":["x","y"]},
+                "newDefinitions":[{"part":"other","field":"material","from":"x","to":"y","fields":{"/color":["red","blue"]}}],
+                "added":["/parts/added"],"removed":["/parts/a~1b~0"]
+            })
+        );
+        assert!(scalar_diff(&base, &next).is_none());
+        let mut many = json!({});
+        for n in 0..8 {
+            many[n.to_string()] = json!(n)
+        }
+        assert_eq!(
+            source_diff(&json!({}), &many)["added"]
+                .as_array()
+                .unwrap()
+                .len(),
+            8
+        );
+        many["extra"] = json!(1);
+        assert_eq!(source_diff(&json!({}), &many), json!({"complete":false}));
+        assert_eq!(source_diff(&many, &json!({})), json!({"complete":false}));
+    }
+
     #[test]
     fn complete_scalar_changes_only() {
         let source = json!({"a~/":[1,true]});
