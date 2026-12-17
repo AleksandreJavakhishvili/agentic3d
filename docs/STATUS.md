@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Camera distance regression](../benchmarks/detail/README.md#camera-distance-regression) caught radial shading errors on the speaker cone. Reconstructing hits from triangle coordinates reduced near/far RGB error from 7.308 to 0.051 on CPU and 1.273 to 0.018 on Metal. Pixel hashes can change across this renderer update.
+
 [Native previews](../benchmarks/detail/README.md) saved 14 argument tokens per equivalent render and 22 including focused CLI help. On the paper cone the preset reduced image error but retained about 88% of the measured reference pigment signal.
 
 [Paired sampling](../benchmarks/paired/README.md) lowered unfiltered RGB error 2.5–6% at 16 samples per pixel. Character CLI timing was similar. The mode is opt-in on CPU and Metal.

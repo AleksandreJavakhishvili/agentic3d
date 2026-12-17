@@ -154,6 +154,10 @@ kernel void trace(
                 if(!floorHit){
                     uint i=hit.primitive_id*3;
                     float2 uv=hit.triangle_barycentric_coord;
+                    // Match CPU surface reconstruction on distant triangles.
+                    float3 a=vertices[i].xyz;
+                    float3 ab=vertices[i+1].xyz-a, ac=vertices[i+2].xyz-a;
+                    p=a+ab*uv.x+ac*uv.y;
                     n=normalize(normals[i].xyz*(1-uv.x-uv.y)+normals[i+1].xyz*uv.x+normals[i+2].xyz*uv.y);
                     entering=dot(n,r.direction)<0;
                     if(!entering)n=-n;
@@ -161,8 +165,7 @@ kernel void trace(
                     material=materials[m];
                     properties=materials[m+1];
                     if(material.w<1.5f){
-                        float3 a=vertices[i].xyz;
-                        geometric=normalize(cross(vertices[i+1].xyz-a,vertices[i+2].xyz-a));
+                        geometric=normalize(cross(ab,ac));
                         if(dot(geometric,r.direction)>0) geometric=-geometric;
                         if(dot(n,geometric)<0) n=geometric;
                     } else geometric=n;

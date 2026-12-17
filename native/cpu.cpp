@@ -315,7 +315,8 @@ struct Scene {
                 if (m.kind) id=-id;
                 recordPrimary(guide,sample,n,hit.t,id);
             }
-            V p=r.o+r.d*hit.t;
+            // Recover the surface locally to avoid cancellation on distant hits.
+            V p=surface ? hit.tri->a+hit.tri->e*hit.u+hit.tri->f*hit.v : r.o+r.d*hit.t;
             float eps=std::max(.0001f,1e-6f*std::max(peak(p),peak(-p)));
             if (m.grain.v.x>0) {
                 auto detail=surfaceGrain(p,n,g,-r.d,m.color,m.roughness,m.grain.v,m.grain.w);

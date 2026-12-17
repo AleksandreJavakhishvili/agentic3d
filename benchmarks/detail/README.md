@@ -26,20 +26,36 @@ To isolate the texture, we rendered each case twice with the same seed, removing
 
 | Mode | Image RMSE | Texture gain | Texture difference RMSE |
 |---|---:|---:|---:|
-| Random | 7.27 | 0.945 | 2.18 |
-| [Paired](paired.png) | 6.57 | 0.955 | 2.73 |
-| [Paired with diffuse](diffuse.png) | 2.89 | 0.883 | 1.19 |
-| Paired with smooth | 2.89 | 0.883 | 1.21 |
+| Random | 7.13 | 0.949 | 2.13 |
+| [Paired](paired.png) | 6.40 | 0.955 | 2.74 |
+| [Paired with diffuse](diffuse.png) | 1.78 | 0.885 | 1.12 |
+| Paired with smooth | 1.78 | 0.885 | 1.13 |
 
 [Means over four seeds](results.json) show cleaner previews and weaker pigment variation. Raw paired sampling retains more contrast but increases texture difference error. Use `{"preview":true,"denoise":false}` to inspect fine texture and increase samples for a final check. This is a fixed sample comparison on one material. Timing fields are diagnostic and include concurrent work.
 
 ## Reproduce
 
-From studio, use a release build of aff98c4 as the first argument and the current build with matching features as the second.
+From studio, use a release build of aff98c4 as the first argument and 12a70b0 with matching features as the second for the historical request comparison. Use the latest binary for stereo.mjs.
 
 ```sh
 uv run benchmarks/detail/request.py /path/to/previous native-agent/target/release/agentic3d
 node benchmarks/detail/stereo.mjs
 ```
 
-The reference contains radial streaks. A control without pigment still showed streaks, and changing the diaphragm from 96 to 48 segments changed their placement. The matched subtraction helps isolate pigment, but this reference cannot establish correct surface shading.
+## Camera distance regression
+
+| Backend | Previous distant view | Corrected distant view | Near vs far RMSE before → after | Channels changing by more than 8 before → after |
+|---|---|---|---:|---:|
+| CPU | ![Before](cpu-before.png) | ![After](cpu-after.png) | 7.308 → 0.051 | 4,912 → 0 |
+| Metal | ![Before](metal-before.png) | ![After](metal-after.png) | 1.273 → 0.018 | 17 → 0 |
+
+A high-sample reference revealed radial streaks that remained without pigment. Changing the number of mesh segments changed the streaks. Using the interpolated triangle position for secondary rays avoids subtracting large camera distances to recover a small surface offset. Existing renders can change at the pixel level across this fix.
+
+The regression compares orthographic views at Y = −70 and −800 with identical framing, no pigment, 32 split samples and seed 7431. Moving the camera along its viewing direction should preserve shading. The test measures 41,784 RGB channels in the same paper annulus and requires RMSE below 0.5. It does not cover silhouette pixels or perspective views.
+
+```sh
+node benchmarks/detail/distance.mjs cpu
+node benchmarks/detail/distance.mjs metal
+```
+
+Pass a path to a matching build of 12a70b0 after the backend to regenerate the before and after images. Metal requires a supported macOS build.

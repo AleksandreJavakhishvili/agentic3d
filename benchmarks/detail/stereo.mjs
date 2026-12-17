@@ -5,12 +5,12 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { run } from '../native-cli.mjs'
 
-const scene = JSON.parse(readFileSync(new URL('../../examples/stereo.json', import.meta.url)))
-scene.camera = { eye: [-39, -210, 46], target: [-39, -29, 46], span: 54 }
+import { speaker, settings, channels } from './cone.mjs'
+const scene = speaker(-210)
 const plain = structuredClone(scene)
 delete plain.materials.cone.grain
 const home = mkdtempSync(join(tmpdir(), 'detail-'))
-const settings = { width: 320, height: 240 }
+
 function pair(options) {
   return [2, 3].map((revision) => {
     const start = performance.now()
@@ -29,21 +29,15 @@ function score([image, flat], [reference, background]) {
     error = 0,
     deviation = 0,
     count = 0
-  for (let y = 0; y < settings.height; y++)
-    for (let x = 0; x < settings.width; x++) {
-      const radius = (Math.hypot(x + 0.5 - 160, y + 0.5 - 120) * 54) / 240
-      if (radius < 10 || radius > 18) continue
-      for (let c = 0; c < 3; c++) {
-        const i = (y * 320 + x) * 4 + c
-        const expected = reference.data[i] - background.data[i]
-        const actual = image.data[i] - flat.data[i]
-        power += expected ** 2
-        dot += expected * actual
-        error += (actual - expected) ** 2
-        deviation += (image.data[i] - reference.data[i]) ** 2
-        count++
-      }
-    }
+  for (const i of channels) {
+    const expected = reference.data[i] - background.data[i]
+    const actual = image.data[i] - flat.data[i]
+    power += expected ** 2
+    dot += expected * actual
+    error += (actual - expected) ** 2
+    deviation += (image.data[i] - reference.data[i]) ** 2
+    count++
+  }
   if (!power) throw Error('No pigment signal')
   return {
     gain: dot / power,
