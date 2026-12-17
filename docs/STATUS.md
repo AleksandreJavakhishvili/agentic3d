@@ -6,6 +6,8 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 ## Native preview quality · 2026-12-17
 
+[Glass and metal filtering](../benchmarks/denoise/README.md#glass-and-metal-previews) uses path variance in the native CPU host. Against the preceding guided mode, whole-frame and edge error fell on six scenes at both tested sample counts. At four samples the ring error fell 47%. Its brightest 1% regressed from 18.12 to 18.63 RGB MSE at sixteen samples. Dispersion noise is lower but fine facets can soften. The guide now takes 24 bytes per pixel.
+
 [Guided denoising](../benchmarks/denoise/README.md#guided-native-previews) reduced display-space and edge error on five scenes at four and sixteen samples per pixel. The largest improvements were on matte game scenery. Diamond facets and metal reflections still need more samples. This optional CPU mode leaves the defaults unchanged.
 
 ## Native authoring · 2026-12-17

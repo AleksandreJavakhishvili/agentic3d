@@ -20,6 +20,8 @@ Run `node --import tsx benchmarks/denoise/review.ts` on a Metal-capable Mac. The
 
 ## Guided native previews
 
+The original implementation at [af04bce](https://github.com/AleksandreJavakhishvili/agentic3d/commit/af04bce) produced the results in this section. See [glass and metal previews](#glass-and-metal-previews) for the revised filter.
+
 The Rust CPU host accepts `"denoise":"guided"`. The shared tracer records the first primary hit and invalidates the guide when later samples disagree on the matte material or normal. Rust rejects neighbors across material, normal and depth boundaries for guided centers. The two passes widen their color tolerance at low sample counts. Other centers retain color-based weights. The guide buffer costs 20 bytes per pixel, about 40 MiB at 1920×1080.
 
 | Existing filter, 4 samples | Guided, 4 samples | Reference, 384 samples |
@@ -44,4 +46,37 @@ Build from the studio root with dependencies installed. The [benchmark](guided.m
 cargo build --release --locked --features gpu --manifest-path native-agent/Cargo.toml
 node --import tsx benchmarks/denoise/guided.mjs /tmp/guided-4 4
 node --import tsx benchmarks/denoise/guided.mjs /tmp/guided-16 16
+```
+
+## Glass and metal previews
+
+The native CPU host now uses variation between paths to guide filtering on reflective and transparent surfaces. The tracer shares its running variance estimate with adaptive sampling. The Rust filter uses the estimated RGB variance of the mean as a noise indicator. It limits mixing across material, depth and normal discontinuities. A bright, steady pixel gets protection against noisy darker neighbors. The extra guide value brings storage to 24 bytes per pixel, about 47.5 MiB at 1920×1080. The change applies only to `"denoise":"guided"`.
+
+| Original guided | Revised guided | 384-sample reference |
+|---|---|---|
+| ![Original Allegra at four samples](allegra-old-4-1.png) | ![Revised Allegra at four samples](allegra-new-4-1.png) | ![Allegra reference](allegra-reference.png) |
+| ![Original blue stones at sixteen samples](dispersion-old-16-1.png) | ![Revised blue stones at sixteen samples](dispersion-new-16-1.png) | ![Blue stone reference](dispersion-reference.png) |
+
+The [paired report](specular.json) uses three progressive seeds at each sample count, alternating the run order. Original means the guided filter in af04bce. Each comparison uses one independent unfiltered random reference from that build. The two wedges use a glass and copper material combination reserved until the last filter version. Table entries are 8-bit display RGB MSE, original → revised. Edge scores use the same mask as above.
+
+| Scene | 4 samples | Edges at 4 | 16 samples | Edges at 16 |
+|---|---:|---:|---:|---:|
+| Allegra | 307.1 → 162.4 | 1954.3 → 1103.2 | 53.1 → 50.8 | 362.4 → 349.8 |
+| Lamp | 89.5 → 44.5 | 486.9 → 421.7 | 18.9 → 15.8 | 145.5 → 134.2 |
+| Glass spindle | 131.5 → 91.5 | 820.6 → 491.8 | 30.3 → 27.4 | 186.2 → 158.9 |
+| Blue stones with dispersion | 1726.5 → 522.6 | 5812.4 → 1996.2 | 383.7 → 245.4 | 1390.1 → 953.8 |
+| Clear carriage | 98.1 → 83.3 | 417.2 → 333.7 | 30.5 → 29.3 | 117.0 → 106.3 |
+| Glass and copper wedges | 172.0 → 70.9 | 1077.7 → 533.6 | 39.2 → 25.7 | 302.7 → 205.9 |
+
+**Highlight regression.** On the brightest 1% of Allegra reference pixels including ties, error at 16 samples rose from 18.12 to 18.63. At four samples it fell from 161.9 to 88.1. The mask measures bright image regions, which can include the background. The first candidate raised the 16-sample result to 21.83. Narrowing the tolerance on all high-count pixels reduced it to 17.3 but increased whole-image error from 53.1 to 56.1. The selected version narrows the tolerance more on bright surfaces. Fine facets can still soften. Progressive paths and spectral channel cycling are correlated, so the variance estimate is a filtering heuristic. These comparisons establish image agreement with our own reference, and provide no blind preference or speed ranking.
+
+Reproduce from the repository root with the studio dependencies installed. Run the builds in separate checkouts to preserve the baseline. The script exits with an error on higher full-frame or edge MSE and reports highlight regressions separately.
+
+```sh
+trial="$(mktemp -d)"
+git worktree add --detach "$trial/control" af04bce
+cargo build --locked --release --features gpu --manifest-path "$trial/control/native-agent/Cargo.toml"
+cargo build --locked --release --features gpu --manifest-path native-agent/Cargo.toml
+node --import tsx benchmarks/denoise/specular.mjs "$trial/control/native-agent/target/release/agentic3d" "$trial/images" > "$trial/report.json"
+git worktree remove "$trial/control"
 ```

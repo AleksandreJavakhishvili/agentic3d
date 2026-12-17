@@ -235,6 +235,10 @@ V dielectric(Random& rng,V d,V n,float eta) {
     return unit(d*eta+n*(eta*c-ct));
 }
 
+// Rust display::Guide layout: primary normal, depth in pixels, signed
+// material ID (negative for specular), RGB variance of the sample mean.
+constexpr size_t guideWidth=6;
+
 struct Scene {
     BVH bvh;
     std::vector<Material> materials;
@@ -283,14 +287,14 @@ struct Scene {
             bool entering=dot(r.d,g)<0;
             if (!entering) { g=-g; n=-n; }
             if (dot(n,r.d)>=0) n=g;
-            // Only guide pixels whose primary rays agree on one untextured
-            // matte material. Mixed coverage retains the color-only filter.
+            // Mixed materials and procedural grain use the color-only filter.
             if (guide && depth==0) {
-                float id=(m.kind || m.grain.v.x>0) ? 0 : (hit.tri ? float(hit.tri->material+2) : 1);
+                float id=m.grain.v.x>0 ? 0 : (hit.tri ? float(hit.tri->material+2) : 1);
+                if (m.kind) id=-id;
                 if (!sample) {
                     guide[0]=n.x; guide[1]=n.y; guide[2]=n.z;
                     guide[3]=hit.t; guide[4]=id;
-                } else if (guide[4]!=id || dot(n,{guide[0],guide[1],guide[2]})<.95f) {
+                } else if (guide[4]!=id || (id>0 && dot(n,{guide[0],guide[1],guide[2]})<.95f)) {
                     guide[4]=0;
                 }
             }
@@ -453,7 +457,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
             size_t start=next.fetch_add(batch,std::memory_order_relaxed);
             if (start>=pixels.size()) return;
             for (size_t i=start;i<std::min(start+batch,pixels.size());++i) {
-                float* guide=guides ? guides+i*5 : nullptr;
+                float* guide=guides ? guides+i*guideWidth : nullptr;
                 U key=U(i)^scramble;
                 Random rng{key^0x9e3779b9u,key};
                 float x=float(i%width)-.5f*width, y=.5f*height-float(i/width);
@@ -478,13 +482,13 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
                     V value=scene.trace({o,direction},rng,s,samples,spectral,guide);
                     count=s+1;
                     sum=sum+value;
-                    if (!adaptive) continue;
+                    if (!adaptive && !(guide && guide[4]<0)) continue;
                     // Welford M2 from the updated mean. Require two confident
                     // RGB checks on complete wavelength cycles and GPU batches.
                     V mean=sum*(1.f/count), delta=value-mean;
                     if (s) m2=m2+delta*delta*(float(count)/s);
                     // Unequal spectral weights require the full requested sequence.
-                    if (count%24 || (spectral && samples%3)) continue;
+                    if (!adaptive || count%24 || (spectral && samples%3)) continue;
                     V tol=white*.002f+mean*.03f;
                     bool confident=true;
                     for (int c=0;c<3;++c)
@@ -492,7 +496,11 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
                     if (stable && confident) break;
                     stable=confident;
                 }
-                if (guide) guide[3]/=scale; // depth in pixel widths
+                if (guide) {
+                    guide[3]/=scale;
+                    if (guide[4]<0 && count>1)
+                        guide[5]=(m2.x+m2.y+m2.z)/(count*(count-1));
+                }
                 pixels[i]={sum*(float(samples)/count),float(count)};
             }
         }

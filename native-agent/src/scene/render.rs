@@ -4,6 +4,7 @@ use super::{
     projection::{basis, fill_normals},
     Scene, Vector,
 };
+use crate::display::Guide;
 use serde_json::{json, Value};
 use std::{
     collections::BTreeMap,
@@ -18,6 +19,7 @@ unsafe extern "C" {
         out: *mut f32,
         count: usize,
         guides: *mut f32,
+        stride: usize,
         error: *mut u8,
         capacity: usize,
     ) -> u32;
@@ -208,11 +210,10 @@ pub fn run(
     let scene = parse(&source.to_string())?;
     let packet = encode(&scene, &source, &options)?;
     let mut pixels = vec![[0f32; 4]; (options.width * options.height) as usize];
-    let mut guides = (receipt["denoise"] == "guided").then(|| vec![[0f32; 5]; pixels.len()]);
+    let mut guides = (receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
     let mut error = [0u8; 256];
     // SAFETY: the bridge checks the frame word count and output pixel count,
-    // writes four floats per pixel plus five per optional guide (normal XYZ,
-    // depth and material ID), and joins every worker before returning.
+    // writes four floats per pixel plus the checked optional guide stride, and joins every worker before returning.
     let threads = unsafe {
         trace_cpu(
             packet.as_ptr(),
@@ -222,6 +223,7 @@ pub fn run(
             guides
                 .as_mut()
                 .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
+            std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
             error.as_mut_ptr(),
             error.len(),
         )

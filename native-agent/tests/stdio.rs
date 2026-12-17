@@ -301,6 +301,15 @@ fn jewelry_without_node() {
     assert_eq!(cli("inspect", json!({"select":[]}))["objects"], 230);
     let shot = cli("render", json!({"width":80,"height":64,"samples":1}));
     assert!(Path::new(shot["png"].as_str().unwrap()).is_file());
+    // Measuring sample variance for denoising must leave adaptive termination
+    // and the spectral sample cycle untouched.
+    let mut args = json!({"width":64,"height":64,"samples":72,"adaptive":true,
+        "sampler":"progressive","changes":{"materials":{"stone":{"dispersion":0.044}}}});
+    let raw = cli("render", args.clone());
+    args["denoise"] = json!("guided");
+    let guided = cli("render", args);
+    assert_eq!(raw["sampling"], guided["sampling"]);
+    assert_eq!(guided["sampling"]["total"].as_u64().unwrap() % 24, 0);
     let export: Value =
         serde_json::from_str(&run(&home, &["compile_glb"], &change["scene"].to_string())).unwrap();
     assert_eq!(export["instances"], 230);

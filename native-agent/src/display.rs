@@ -1,5 +1,8 @@
 use serde_json::{json, Value};
 
+// Shared with the CPU bridge. Negative material IDs denote glass and metal.
+pub type Guide = [f32; 6];
+
 pub fn develop(
     mut pixels: Vec<[f32; 4]>,
     width: u32,
@@ -7,7 +10,7 @@ pub fn develop(
     samples: u32,
     exposure: f64,
     options: &Value,
-    guides: Option<&[[f32; 5]]>,
+    guides: Option<&[Guide]>,
 ) -> Result<(Vec<u8>, Value), String> {
     if pixels.is_empty() || pixels.len() as u64 != u64::from(width) * u64::from(height) {
         return Err("Incomplete render".into());
@@ -136,7 +139,7 @@ fn filter(
     step: usize,
     bandwidth: f64,
     floor: f64,
-    guides: Option<&[[f32; 5]]>,
+    guides: Option<&[Guide]>,
 ) {
     let height = src.len() / width;
     // Only the first pass sees independent samples.
@@ -163,25 +166,52 @@ fn filter(
                     }
                     let [nr, ng, nb, samples] = src[ny * width + nx].map(f64::from);
                     let (dr, dg, db) = (nr - r, ng - g, nb - b);
-                    // A matched primary surface can tolerate much larger color
-                    // fluctuations from indirect lighting at low sample counts.
-                    let mut range = bandwidth;
+                    let scale = energy + nr * nr + ng * ng + nb * nb + floor;
+                    let mut tolerance = bandwidth * scale;
                     if let Some(guide) = guides {
-                        let [a, b, c, z, id] = guide[i];
+                        let [a, b, c, z, id, variance] = guide[i];
                         if id != 0.0 {
-                            let [u, v, w, d, other] = guide[ny * width + nx];
-                            if id != other
-                                || a * u + b * v + c * w < 0.95
-                                || (z - d).abs() > 4.0 * step as f32
-                            {
+                            let [u, v, w, d, other, neighbor] = guide[ny * width + nx];
+                            if id != other || (z - d).abs() > 4.0 * step as f32 {
                                 continue;
                             }
-                            let noise = if step == 1 { 4.0 } else { 0.8 };
-                            range = range.max(noise / count.min(samples).max(1.0));
+                            let alignment = a * u + b * v + c * w;
+                            if id < 0.0 {
+                                // Trust stable highlights. Only increase mixing if the
+                                // measured error could account for the color difference.
+                                if alignment < 0.80 {
+                                    continue;
+                                }
+                                // Dark samples can miss a rare reflection entirely. Let
+                                // their neighbors supply evidence, but protect a steady
+                                // bright center from a darker noisy neighbor.
+                                let neighbor_energy = nr * nr + ng * ng + nb * nb;
+                                let noise = f64::from(
+                                    variance
+                                        + if energy > neighbor_energy {
+                                            neighbor.min(variance)
+                                        } else {
+                                            neighbor
+                                        },
+                                );
+                                // Keep dark reflections eligible for reconstruction.
+                                // At higher counts reduce mixing in high-radiance
+                                // regions where a few paths can dominate variance.
+                                let extra = (count.min(samples) - 4.0).max(0.0);
+                                let allowance = 1.0 / (1.0 + extra * energy.sqrt() / 32.0);
+                                tolerance = tolerance
+                                    .max(noise * allowance * if step == 1 { 2.0 } else { 0.25 });
+                            } else {
+                                if alignment < 0.95 {
+                                    continue;
+                                }
+                                let noise = if step == 1 { 4.0 } else { 0.8 };
+                                tolerance =
+                                    tolerance.max(scale * noise / count.min(samples).max(1.0));
+                            }
                         }
                     }
-                    let distance = (dr * dr + dg * dg + db * db)
-                        / (range * (energy + nr * nr + ng * ng + nb * nb + floor));
+                    let distance = (dr * dr + dg * dg + db * db) / tolerance;
                     let squared = distance * distance;
                     let spatial = if nx != x && ny != y { 1.0 } else { 2.0 };
                     let weight = spatial * confidence(samples) / (1.0 + squared * squared);
@@ -208,8 +238,8 @@ mod tests {
     #[test]
     fn guides_smooth_noise_only_on_compatible_surfaces() {
         let src = [[0.04, 0.04, 0.04, 4.0], [0.14, 0.14, 0.14, 4.0]];
-        let surface = [0., 0., 1., 10., 2.];
-        let pass = |guides: Option<&[[f32; 5]]>| {
+        let surface = [0., 0., 1., 10., 2., 0.];
+        let pass = |guides: Option<&[Guide]>| {
             let mut dst = [[0.; 4]; 2];
             filter(&src, &mut dst, 2, 1, 0.13, 0.065, guides);
             dst
@@ -218,14 +248,41 @@ mod tests {
         assert!(guided[0][0] > pass(None)[0][0]);
         assert_eq!(guided[0][3], 4.);
         for other in [
-            [0., 0., 1., 10., 3.], // different material
-            [0., 0., 1., 30., 2.], // depth discontinuity
-            [1., 0., 0., 10., 2.], // normal discontinuity
+            [0., 0., 1., 10., 3., 0.], // different material
+            [0., 0., 1., 30., 2., 0.], // depth discontinuity
+            [1., 0., 0., 10., 2., 0.], // normal discontinuity
         ] {
             assert_eq!(pass(Some(&[surface, other])), src);
         }
-        assert_eq!(pass(Some(&[[0.; 5]; 2])), pass(None));
+        assert_eq!(pass(Some(&[Guide::default(); 2])), pass(None));
         assert!(develop(src.to_vec(), 2, 1, 4, 0., &json!({}), Some(&[surface])).is_err());
+    }
+
+    #[test]
+    fn specular_noise_can_blend_without_erasing_a_stable_highlight() {
+        let dark = [0.1, 0.1, 0.1, 4.];
+        let bright = [1., 1., 1., 4.];
+        let src = [dark, bright, dark];
+        let surface = [0., 0., 1., 10., -2., 0.];
+        let pass = |center, side| {
+            let mut out = [[0.; 4]; 3];
+            let guides = [side, center, side];
+            filter(&src, &mut out, 3, 1, 0.13, 0.065, Some(&guides));
+            out[1]
+        };
+        assert!(pass(surface, surface)[0] > 0.999);
+        let mut noisy = surface;
+        noisy[5] = 2.0;
+        assert!(pass(surface, noisy)[0] > 0.999);
+        let filtered = pass(noisy, surface);
+        assert!(filtered[0] > dark[0] && filtered[0] < 0.75);
+        assert_eq!(filtered[3], bright[3]);
+        noisy[4] = -3.;
+        assert_eq!(pass(noisy, surface), bright);
+        noisy[4] = -2.;
+        noisy[2] = 0.;
+        noisy[0] = 1.;
+        assert_eq!(pass(noisy, surface), bright);
     }
 
     fn decode(bytes: &[u8], width: u32, height: u32) -> Vec<u8> {

@@ -21,8 +21,9 @@ struct Packet {
 }
 
 extern "C" unsigned trace_cpu(const U* data, size_t words, float* out, size_t count,
-                              float* guides, char* error, size_t capacity) noexcept {
+                              float* guides, size_t stride, char* error, size_t capacity) noexcept {
     try {
+        if (guides && stride!=guideWidth) throw std::runtime_error("invalid guide stride");
         Packet packet{data, words};
         Scene scene;
         auto frame = load(packet, scene);
