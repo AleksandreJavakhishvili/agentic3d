@@ -1,3 +1,4 @@
+import { meshCatch } from '../verification/mesh-catch.mjs'
 import { tiltingPlatform, landingHeight } from '../verification/tilting-platform.mjs'
 import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
@@ -342,6 +343,36 @@ try {
       { time: 0.02, motion: { gate: pose(0), pip: pose(38) } },
     ],
   })
+  // A solid proxy would block the opening and give the wrong normal on the ramp.
+  const drop = (scene, ticks = 1) => run('replay_game', {
+    scene, inputs: [{ ticks, x: 0, y: 0 }],
+    trace: { stride: 1, watch: ['pip'], impactLog: { limit: 4 } },
+  })
+  for (const shape of ['sphere', 'box', 'cylinder']) {
+    const falling = meshCatch(-50, shape)
+    falling.game.rules = []
+    falling.physics.gravity[2] = -450
+    falling.physics.bodies.pip.velocity[2] = 0
+    for (const body of Object.values(falling.physics.bodies)) body.restitution = 0
+    const rest = drop(falling, 120)
+    compare([rest.impactLog.events[0].seconds], [Math.sqrt(36 / 450)], 'fall time')
+    for (const frame of rest.samples.slice(15))
+      compare(frame.objects.pip.matrix.slice(12, 15), [-50, 0, 2], shape + ' resting')
+    const miss = drop(meshCatch(1, shape))
+    assert.equal(miss.impactLog.total, 0)
+    compare(miss.samples.at(-1).objects.pip.matrix.slice(12, 15), [1, 0, -20], shape)
+    for (const rise of [0, 10]) {
+      const hit = drop(meshCatch(-50, shape, rise))
+      assert.equal(hit.impactLog.total, 1)
+      const { seconds, normalImpulseKgMmS } = hit.impactLog.events[0]
+      const closing = 2000 + rise / 0.02
+      compare([seconds, normalImpulseKgMmS], [18 / closing, 2 * closing], shape)
+      compare(hit.samples.at(-1).objects.pip.matrix.slice(12, 15), [-50, 0, 24 + 2 * rise], shape)
+    }
+  }
+  const slope = drop(meshCatch(-32)).impactLog.events[0]
+  compare(slope.normal, [-1 / Math.sqrt(10), 0, 3 / Math.sqrt(10)], 'bridge normal')
+  compare(slope.impulseKgMmS, [-1200, 0, 3600], 'bridge reflection')
   const fast = structuredClone(tray)
   fast.physics.gravity = [0, 0, 0]
   fast.physics.substeps = 1

@@ -63,7 +63,7 @@ jq '{revision:2,steps:90,stride:10,changes:{physics:(.physics | .contactTiming="
   "$agent" simulate - | jq '{contactSpans,diagnostics}'
 ```
 
-- Set `ccd:false` on every moving body for discrete stepping. A pair still uses CCD if either body enables it. Discrete steps can miss fast collisions. Rotational sweeps use bounded numerical searches. Very short departures from an initial contact can fall between probes, and a failed search returns an error. Use the full host for dynamic mesh collisions, joints, compounds, cloth and Rapier.
+- Set `ccd:false` on every moving body for discrete stepping. A pair still uses CCD if either body enables it. Discrete steps can miss fast collisions. Rotational sweeps use bounded numerical searches. Very short departures from an initial contact can fall between probes, and a failed search returns an error. For indexed surfaces see [triangle contacts](#collide-with-a-triangle-surface). Use the full host for joints, compounds, cloth and Rapier.
 - `diagnostics.substeps` counts actual integration intervals including adaptive subdivisions. `sphereSplits`, `cylinderSplits` and `boxSplits` count extra sweep cuts. Pairs containing a sphere count as sphere cuts, followed by cylinder pairs and then box pairs. The exporter records every accepted endpoint. Simulations requiring over 512 intervals per authored substep fail explicitly. Reduce `dt` or increase `substeps` in that case.
 - Default gravity is [0, 0, -9810] mm/s². Set `dt` in seconds (default 1/120, range 0.001 to 1/30) and `substeps` from 1 to 8 (default 1). Dynamic mass defaults to 1 kg. Initial linear and angular velocities use mm/s and rad/s.
 - Supply `steps` from 1 to 10,000. Optional `stride` defaults to the step count. Frames include the initial and final poses. Inclusive `contactSpans` cover every tick even between frames. Orientations use XYZW quaternions.
@@ -358,9 +358,27 @@ jq '
 
 **Compatibility** — Rust-generated boxes now use the SDK's face order (+X, −X, +Y, −Y, +Z, −Z) and diagonals. Review existing native triangle filters on box primitives. The top face now uses IDs 8 and 9, previously 10 and 11. Indexed meshes retain their original triangle IDs.
 
+### Collide with a triangle surface
+
+Set `contactSurface` to `"mesh"` on a fixed or animated kinematic body. Its collision settings use `shape: "box"` and the root part supplies the geometry. Dynamic spheres, boxes and cylinders collide with the triangles. A free rigid body cannot itself use a mesh collider.
+
+The [bridge probe](../verification/mesh-catch.mjs) reuses Skywell's indexed deck. From the repository root, drop a sphere onto its ramp and inspect the first impact.
+
+```sh
+node --input-type=module -e '
+  import { meshCatch } from "./verification/mesh-catch.mjs"
+  console.log(JSON.stringify({scene:meshCatch(-32), inputs:[{ticks:1,x:0,y:0}],
+    trace:{watch:["pip"],stride:1,impactLog:{limit:1}}}))
+' | native-agent/target/release/agentic3d replay_game - | jq '.impactLog'
+```
+
+The 1 kg sphere approaches at 2000 mm/s. The ramp rises 1 mm per 3 mm, giving a reflected impulse of approximately `[-1200, 0, 3600]` kg·mm/s. Try `meshCatch(1)` to drop through the opening or `meshCatch(-50, "box", 10)` to raise the deck 10 mm during the tick.
+
+The standalone solver uses two-sided triangles and one contact normal per body and mesh pair. It merges coplanar supports into up to four points. Use separate bodies for walls and floors that must support a load simultaneously. Cylinders use a 64-sided prism. Continuous sweeps test relative translation and acceleration. Rotation uses a bounded numerical search that can exhaust its budget near grazing contact. A pair already in contact can miss a second feature on that mesh during the same interval. Sensors still use the proxy.
+
 ### Stop on a landing
 
-In a walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. This mode supports walkers, fixed bodies and animated platforms. Use the SDK when dynamic rigid bodies also need mesh contacts.
+In a walking scene, give a fixed root part the body settings `{"type":"fixed","shape":"box","contactSurface":"mesh"}`. Its triangles define the walkable surface. Holes stay open and either winding works. Walking casts use a bounding volume hierarchy and return the original zero-based face index in `characters[id].groundTriangle`. Indexed assets keep double precision for collision queries. Boxes use separating axes, cylinders use an inscribed 64-sided prism, and a sphere tests triangle faces, edges and vertices. Rigid sensors still query the box proxy. Walkers and dynamic primitives can share the same triangle surface.
 
 A support watch identifies a walking `entity` and a `phase` of `begin` or `end`. Omit `ground` to detect changes between grounded and airborne states. Give a ground ID to monitor one solid, or add `triangles` to group 1–256 faces of a mesh into a region. Moving between faces in one region keeps the same support. A departure reports the previous face. A landing reports the new face. The first matching substep is recorded and the tick finishes before sampling.
 

@@ -1,7 +1,7 @@
 //! Local mesh contact queries. Each geometry owns a resident packet shared
 //! by nearest-sphere, primitive sweep and rotation candidate searches.
 mod index;
-mod patch;
+pub(crate) mod patch;
 use super::{poly, sphere, Path};
 use crate::{
     dot,
@@ -83,6 +83,9 @@ impl Face {
     }
 }
 
+pub(crate) fn sphere_sweep(points: [V; 3], path: Path, r: f64, first: &mut f64) {
+    Face(points).sphere_time(path, r, first);
+}
 pub(crate) fn sphere_gap(points: [V; 3], radius: f64) -> (f64, V) {
     let closest = Face(points).closest([0.; 3]);
     (length(closest) - radius, scale(normalized(closest), -1.))

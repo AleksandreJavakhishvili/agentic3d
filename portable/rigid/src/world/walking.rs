@@ -200,7 +200,7 @@ impl World {
         surface::Target {
             id,
             initial: &self.bodies[id],
-            mesh: self.walk_surfaces.get(&id),
+            mesh: self.surfaces.get(&id),
             budget,
             after_drift,
         }

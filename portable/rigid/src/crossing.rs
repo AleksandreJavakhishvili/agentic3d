@@ -19,7 +19,7 @@ pub(super) struct Path {
 impl Path {
     // Project relative motion onto the starting contact normal. A return
     // to the support plane is possible only after a resolvable excursion.
-    fn departure_peak(self, normal: &[f64], depth: f64) -> Option<f64> {
+    pub(crate) fn departure_peak(self, normal: &[f64], depth: f64) -> Option<f64> {
         let speed = dot(&self.v, normal);
         let curvature = dot(&self.a, normal);
         if speed <= 0.

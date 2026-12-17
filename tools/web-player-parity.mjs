@@ -1,3 +1,4 @@
+import { meshCatch } from '../verification/mesh-catch.mjs'
 import { tiltingPlatform, landingHeight } from '../verification/tilting-platform.mjs'
 import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
@@ -229,6 +230,10 @@ try {
     if (status === 'won') assert.equal(first.score, 1)
     return first
   }
+  const through = await playFixture(meshCatch(1, 'box'), 1, 'playing')
+  assert.ok(Math.abs(through.centersMm.pip[2] + 20) < 1e-7)
+  const rebound = await playFixture(meshCatch(-50, 'sphere', 10))
+  assert.ok(Math.abs(rebound.centersMm.pip[2] - 44) < 1e-7)
   const motor = read('examples/porter.json')
   const { tug, crate, deck: floor } = motor.physics.bodies
   tug.walk.motor = { massKg: 2, maxForceN: 2 }

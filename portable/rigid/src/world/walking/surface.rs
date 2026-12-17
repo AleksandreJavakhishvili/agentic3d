@@ -1,86 +1,14 @@
 //! Local, two-sided triangle surfaces for shape casts. Keep source IDs
 //! through BVH reordering so replay traces can identify the landing region.
-use super::super::{arc, Body, Rigid, Shape, World};
+use super::super::{arc, mesh::Surface, Rigid, Shape};
 use crate::{
     crossing::{mesh, poly::Solid},
-    geometry::{add, dot, length, local, rotate, scale, sub, V},
-    triangle_tree::{self, Bounds, Face, Node},
+    geometry::{dot, length, local, rotate, scale, V},
     walk::Hit,
 };
 use std::cell::Cell;
 type Result<T> = std::result::Result<T, &'static str>;
 
-pub(in crate::world) struct Surface {
-    bound: f64,
-    xyz: Vec<f64>,
-    faces: Vec<Face>,
-    nodes: Vec<Node>,
-}
-impl World {
-    pub fn walk_triangle_count(&self, id: usize) -> Option<usize> {
-        self.walk_surfaces.get(&id).map(|s| s.faces.len())
-    }
-    /// Vertices use the render mesh's normalized local coordinates.
-    pub fn set_walk_surface<T: Copy + Into<f64>>(
-        &mut self,
-        id: usize,
-        vertices: &[[T; 3]],
-        indices: &[u32],
-    ) -> Result<()> {
-        let body = self
-            .body(id)
-            .filter(|b| b.mass.is_none() && b.shape == Shape::Box && !self.spawns.contains_key(&id))
-            .ok_or("Expected a solid mesh proxy")?;
-        if self.fixed != self.bodies.len() {
-            return Err("Dynamic mesh contacts require the SDK");
-        }
-        if indices.is_empty()
-            || indices.len() % 3 != 0
-            || indices.iter().any(|&i| i as usize >= vertices.len())
-            || vertices.len() > 100000
-            || indices.len() > 600000
-        {
-            return Err("Invalid walking mesh indices");
-        }
-        let total = self
-            .walk_surfaces
-            .iter()
-            .filter(|(i, _)| **i != id)
-            .map(|(_, s)| s.xyz.len() + 3 * s.faces.len())
-            .sum::<usize>();
-        if total + 3 * vertices.len() + indices.len() > 3_000_000 {
-            return Err("Walking mesh budget exceeded");
-        }
-        let mut bound = 0_f64;
-        let mut xyz = Vec::with_capacity(3 * vertices.len());
-        for point in vertices {
-            let p = std::array::from_fn(|i| point[i].into() * 2. * body.half[i]);
-            let radius = length(p);
-            if !radius.is_finite() {
-                return Err("Invalid walking surface");
-            }
-            bound = bound.max(radius);
-            xyz.extend(p);
-        }
-        let ids = indices.iter().copied().map(f64::from).collect::<Vec<_>>();
-        let (mut faces, collapsed) = triangle_tree::surface(&xyz, &ids, false);
-        if collapsed != 0 {
-            return Err("Degenerate walking surface");
-        }
-        let mut nodes = vec![];
-        triangle_tree::build(&mut nodes, &mut faces, 0);
-        self.walk_surfaces.insert(
-            id,
-            Surface {
-                bound,
-                xyz,
-                faces,
-                nodes,
-            },
-        );
-        Ok(())
-    }
-}
 /// Keep one candidate budget across the walk, support path and all obstacle sweeps.
 #[derive(Clone, Copy)]
 pub(super) struct Target<'a> {
@@ -197,55 +125,6 @@ impl Target<'_> {
         Ok(deepest)
     }
 }
-impl Surface {
-    // Keep the tree in object coordinates and transform only candidate
-    // triangles into the walker's frame, even for animated platforms.
-    fn visit(
-        &self,
-        probe: &Rigid,
-        target: &Body,
-        d: V,
-        budget: &Cell<usize>,
-        mut test: impl FnMut(usize, [V; 3]) -> Result<()>,
-    ) -> Result<()> {
-        let body = &probe.body;
-        let bound = probe.bound;
-        let start = local(target.orientation, sub(body.position, target.position));
-        let end = add(start, local(target.orientation, d), 1.);
-        let query = Bounds {
-            lo: std::array::from_fn(|k| start[k].min(end[k]) - bound),
-            hi: std::array::from_fn(|k| start[k].max(end[k]) + bound),
-        };
-        let mut stack = vec![self.nodes.len() - 1];
-        while let Some(index) = stack.pop() {
-            let node = &self.nodes[index];
-            if !node.bounds.overlaps(query) {
-                continue;
-            }
-            if let Some(children) = node.children {
-                stack.extend(children);
-                continue;
-            }
-            for face in &self.faces[node.start..node.end] {
-                if !face.bounds.overlaps(query) {
-                    continue;
-                }
-                budget.set(
-                    budget
-                        .get()
-                        .checked_sub(1)
-                        .ok_or("Walking triangle budget exceeded")?,
-                );
-                let points = face
-                    .points(&self.xyz)
-                    .map(|v| local(body.orientation, rotate(target.orientation, sub(v, start))));
-                test(face.id, points)?;
-            }
-        }
-        Ok(())
-    }
-}
-
 // Clip the moving center to the intersection of all projected contact
 // intervals. The last entering plane supplies the opposing normal.
 fn poly_cast(solid: &Solid, points: [V; 3], d: V) -> Result<Option<(f64, V)>> {

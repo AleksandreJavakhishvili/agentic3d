@@ -87,8 +87,13 @@ impl World {
             if bounds.speed > 0. {
                 flags |= sweep::ARC
             }
+            let mut bound = b.bound;
+            if let Some(mesh) = self.surfaces.get(&i) {
+                flags |= sweep::MESH;
+                bound = mesh.bound;
+            }
             row[19] = flags as f64;
-            row[20] = b.bound + length(travel) + length(fall);
+            row[20] = bound + length(travel) + length(fall);
         }
         let output = 7 + n * sweep::STRIDE;
         let mut best = (1., usize::MAX);
@@ -106,14 +111,19 @@ impl World {
             for &raw in &p[output..output + count as usize] {
                 let key = raw as usize;
                 let (i, j) = (key / n, key % n);
-                if let Some(t) = arc::entry(
-                    &self.bodies[i],
-                    &self.bodies[j],
-                    self.bounds[i],
-                    self.bounds[j],
-                    h,
-                    self.entry,
-                )? {
+                let hit = if let Some(mesh) = self.surfaces.get(&j) {
+                    mesh.entry(&self.bodies[i], &self.bodies[j], h, self.bounds[i].speed)?
+                } else {
+                    arc::entry(
+                        &self.bodies[i],
+                        &self.bodies[j],
+                        self.bounds[i],
+                        self.bounds[j],
+                        h,
+                        self.entry,
+                    )?
+                };
+                if let Some(t) = hit {
                     if (t, key) < best {
                         best = (t, key)
                     }

@@ -131,7 +131,7 @@ pub(super) fn triangle(path: Path, p: &[f64], cylinder: bool) -> Option<f64> {
     let points = [vec3(&p[3..]), vec3(&p[6..]), vec3(&p[9..])];
     triangle_points(path, half, points, cylinder, false)
 }
-pub(super) fn triangle_points(
+pub(crate) fn triangle_points(
     path: Path,
     half: V,
     points: [V; 3],

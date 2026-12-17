@@ -1344,9 +1344,17 @@ fn moving_mesh_preserves_offset_and_floor_under_overhang() {
 
 #[test]
 fn driven_contacts_match_linear_and_angular_impact_equations() {
+    for mesh in [false, true] {
+        check_paddle(mesh);
+    }
+}
+fn check_paddle(mesh: bool) {
     let home = workspace();
     let mut scene: Value =
         serde_json::from_str(include_str!("../../verification/paddle.json")).unwrap();
+    if mesh {
+        scene["physics"]["bodies"]["gate"]["contactSurface"] = json!("mesh");
+    }
     let trace = |scene: &Value| {
         let args = json!({"scene":scene,"inputs":[{"x":0,"y":0,"ticks":1}],
             "trace":{"watch":["pip","gate"],"stride":1,"impactLog":{"limit":5}}});

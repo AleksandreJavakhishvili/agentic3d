@@ -7,7 +7,7 @@ use crate::{
 };
 
 #[derive(Default)]
-pub(super) struct Patch {
+pub(crate) struct Patch {
     polygon: Vec<V>,
     scratch: Vec<V>,
     points: Vec<V>,
@@ -70,9 +70,12 @@ impl Patch {
             }
         }
     }
+    pub(crate) fn select(&self, selected: &mut [V; 4]) -> usize {
+        spread(&self.points, EPS, selected)
+    }
     pub fn write(&self, h: &mut [f64]) -> usize {
         let mut selected = [[0.; 3]; 4];
-        let count = spread(&self.points, EPS, &mut selected);
+        let count = self.select(&mut selected);
         if count == 0 {
             return 0;
         }

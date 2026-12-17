@@ -14,7 +14,7 @@ pub(super) const STRIDE: usize = 23;
 // eligibility for the velocity response batch. Keep the sweep bound last in STRIDE.
 pub(super) const MATERIAL: usize = 8 + 3 * 16;
 pub(super) const RECORD: usize = MATERIAL + 3;
-const MESH: f64 = 3.;
+pub(crate) const MESH: f64 = 3.;
 
 // Collider rows start with position, rotation and half-size, followed by
 // kind, owner, layers, inverse mass, travel, speed threshold, restitution,
@@ -232,7 +232,7 @@ pub(crate) fn mix_friction(a: f64, b: f64) -> f64 {
     }
 }
 
-fn project(
+pub(crate) fn project(
     rows: &mut [f64],
     materials: &[f64],
     h: &[f64],

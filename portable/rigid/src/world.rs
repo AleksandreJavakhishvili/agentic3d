@@ -2,6 +2,7 @@
 //! pages, frame preparation, island recovery and rolling use the same kernels
 //! as the addon. Body indices stay stable for the lifetime of a world.
 mod arc;
+mod mesh;
 mod sensors;
 mod walking;
 pub use sensors::Sensors;
@@ -300,7 +301,7 @@ pub struct World {
     // Interval-only addon worlds never allocate spawn storage.
     spawns: BTreeMap<usize, Body>,
     pending_walk: Vec<(usize, V)>,
-    walk_surfaces: BTreeMap<usize, walking::surface::Surface>,
+    surfaces: BTreeMap<usize, mesh::Surface>,
     pub stats: Diagnostics,
 }
 
@@ -468,7 +469,7 @@ impl World {
             resting: vec![],
             spawns,
             pending_walk: Vec::new(),
-            walk_surfaces: BTreeMap::new(),
+            surfaces: BTreeMap::new(),
             stats: Diagnostics::default(),
         })
     }
@@ -562,6 +563,7 @@ impl World {
             && b.contact_velocity() == [0.; 3]
             && b.body.spin == [0.; 3]
             && b.body.shape == Shape::Box
+            && !self.surfaces.contains_key(&j)
             && !self.bodies[i].constrained
         {
             policy[20] = match self.bodies[i].body.shape {
@@ -723,6 +725,11 @@ impl World {
                 },
             );
         }
+        for (&id, surface) in &self.surfaces {
+            let row = &mut self.collision[contacts::HEADER + id * STRIDE..];
+            row[10] = contacts::MESH;
+            row[22] = surface.bound;
+        }
         for _ in 0..if self.angular { 24 } else { 6 } {
             let mut penetration = false;
             let output = base + self.seen.len();
@@ -747,8 +754,22 @@ impl World {
                 }
                 for k in 0..count as usize {
                     let at = output + k * RECORD;
-                    let event: [f64; RECORD] = self.collision[at..at + RECORD].try_into().unwrap();
+                    let mut event: [f64; RECORD] =
+                        self.collision[at..at + RECORD].try_into().unwrap();
                     let (i, j) = (event[0] as usize, event[1] as usize);
+                    if event[2] == -1. {
+                        let surface = self.surfaces.get(&j).ok_or("Missing triangle surface")?;
+                        let points =
+                            surface.manifold(&self.bodies[i], &self.bodies[j], &mut event)?;
+                        if points == 0 {
+                            continue;
+                        }
+                        let first = !self.seen.contains(&((i * n + j) as f64));
+                        event[2] = if first { points as f64 } else { 0. };
+                        let (header, rows) = self.collision.split_at_mut(contacts::HEADER);
+                        contacts::project(&mut rows[..n * STRIDE], &[], header, &mut event, first)
+                            .map_err(|_| "Invalid mesh correction")?;
+                    }
                     penetration |= event[7] > contacts::GAP;
                     if event[2] > 0. {
                         self.seen.push((i * n + j) as f64);

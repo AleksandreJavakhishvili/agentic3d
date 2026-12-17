@@ -49,11 +49,6 @@ impl<'a> Timeline<'a> {
             }
             return Ok(None);
         };
-        if config.bodies.values().any(|b| b.kind == "dynamic")
-            && config.bodies.values().any(|b| b.contact_surface.is_some())
-        {
-            return Err("Animated dynamic worlds require primitive solids".into());
-        }
         let mut bindings = BTreeMap::new();
         let mut keys = vec![0.];
         for track in &clip.tracks {

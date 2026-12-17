@@ -329,7 +329,7 @@ impl Config {
                         || spec.shape != Shape::Box)
                 {
                     return Err(format!(
-                        "Mesh walking requires a fixed or animated solid box proxy for {name}"
+                        "Triangle contacts require a fixed or animated solid box proxy for {name}"
                     ));
                 }
                 if part.parent.is_some()
@@ -413,19 +413,19 @@ impl Config {
                     let (points, indices) = scene
                         .assets
                         .get(asset)
-                        .ok_or("Missing walking mesh")?
+                        .ok_or("Missing contact mesh")?
                         .surface()?;
-                    world.set_walk_surface(i, &points, indices)?;
+                    world.set_contact_surface(i, &points, indices)?;
                 } else {
                     let geometry = match part.shape {
                         Shape::Procedural => scene
                             .shapes
                             .get(asset)
-                            .ok_or("Missing walking shape")?
+                            .ok_or("Missing contact shape")?
                             .geometry()?,
                         _ => super::Geometry::new(part.shape),
                     };
-                    world.set_walk_surface(i, &geometry.positions, &geometry.indices)?;
+                    world.set_contact_surface(i, &geometry.positions, &geometry.indices)?;
                 }
             }
             if let Some(axis) = self.bodies[name].rotation_axis {

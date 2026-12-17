@@ -9,7 +9,7 @@ use crate::{
 
 pub(crate) const STRIDE: usize = 21;
 pub(crate) const CCD: u32 = 1;
-const MESH: u32 = 2;
+pub(crate) const MESH: u32 = 2;
 pub(crate) const ARC: u32 = 4;
 pub(crate) const CYLINDER: u32 = 8;
 const SLOP: f64 = 1e-8;
