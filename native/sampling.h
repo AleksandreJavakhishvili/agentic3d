@@ -45,3 +45,13 @@ inline float progressiveSample(U pixel, U index, U dimension) {
     U digits = scrambleDigits(x, sampleHash(key + 1u + (dimension & 1u)));
     return float(reverseSampleBits(digits) >> 8) * 0x1p-24f;
 }
+
+// At the first dispersive interface, keep subpixel and lens sampling independent
+// but follow related scattering choices for R/G/B. Each band traverses its own
+// contiguous progressive prefix. A new scramble separates scattering from the
+// camera sequence even when both start at dimension zero.
+struct BandSequence { U state, pixel, index, dimension; };
+inline BandSequence bandSequence(U pixel, U sample) {
+    U key=sampleHash(pixel^0xda3e39cbu), index=sample/3u;
+    return BandSequence{sampleHash(key+index*0x9e3779b9u),key,index,0u};
+}

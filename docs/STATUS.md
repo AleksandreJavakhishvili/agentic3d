@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Progressive dispersion](../benchmarks/dispersion/README.md) reduced mean chroma error by about 18% on a ring close-up and 41% on a pendant on CPU and Metal. Every 48-sample trial improved RGB, luma and chroma error against a fixed 510-sample reference. The full 96-sample ring still shows noise in its shadow.
+
 [Glass absorption](../benchmarks/absorption/README.md) passed backlit slab, oblique ray and total internal reflection checks on the Rust host, standalone CPU and Apple Metal. Both GLB writers preserve the reference distance. The prior ring and pendant renders reproduced byte for byte when the field was omitted. The shared tracer tracks one absorbing medium. Colored noise remains visible on the ring.
 
 [Save and deliver](../native-agent/README.md#save-and-deliver-in-one-call) commits a revision with its gallery link after generating editable JSON, PNG, GLB and checksums. A concurrent writer test confirms losing files are cleaned up. [Three scripted edits](../benchmarks/cost/README.md#edit-and-deliver-together) saved 13.5% of serialized tokens before listing costs. In [two fresh hood revision pairs](../benchmarks/catalog/README.md#save-and-deliver) the final receipt eliminated duplicate exports. Total tokens fell 23.4% and elapsed time fell 16.0%. The original receipt caused a regression and remains documented.

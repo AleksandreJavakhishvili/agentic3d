@@ -549,6 +549,8 @@ Set `attenuationDistance` on closed glass parts to interpret the material color 
 "$agent" render '{"revision":2,"changes":{"materials":{"stone":{"color":"#80baf0","attenuationDistance":3,"dispersion":0.035}}},"width":640,"height":480,"samples":96,"sampler":"progressive","sampleSeed":42,"denoise":"guided","toneMapping":"filmic"}'
 ```
 
+For glass with dispersion, use `sampler:"progressive"` and a sample count divisible by three. [Measured results](../benchmarks/dispersion/README.md) compare colored noise at equal sample counts.
+
 See [matched examples and physical checks](../benchmarks/absorption/README.md). Use separate, non-intersecting glass solids. CPU and Metal still renders trace path lengths. Raster previews can differ.
 
 ## Deliver an editable project

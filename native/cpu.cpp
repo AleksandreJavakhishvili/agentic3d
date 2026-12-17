@@ -320,6 +320,10 @@ struct Scene {
                 if (m.dispersion>0 && samples>=3) {
                     // Keep a single wavelength group through all subsequent interfaces.
                     if (channel<0) {
+                        if (!depth && rng.dimension<16) {
+                            auto seq=bandSequence(rng.pixel,sample);
+                            rng={seq.state,seq.pixel,seq.index,seq.dimension};
+                        }
                         spectral=true;
                         channel=sample%3;
                         float scale=float(samples)/(samples/3+(U(channel)<samples%3));
@@ -477,6 +481,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
                 bool stable=false, spectral=false;
                 for (U s=0;s<samples;++s) {
                     if (progressive) {
+                        rng.pixel=key;
                         rng.index=s;
                         rng.dimension=0;
                         rng.state=sampleHash(key+s*0x9e3779b9u);

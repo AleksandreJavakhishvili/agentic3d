@@ -202,6 +202,10 @@ kernel void trace(
                     uint channel=s%3;
                     ior+=properties.z*(float(channel)-1)*.5f;
                     if(!spectral){
+                        if(depth==0 && progressive){
+                            auto seq=bandSequence(pixelKey,s);
+                            seed=Random{seq.state,seq.pixel,seq.index,seq.dimension};
+                        }
                         float weight=float(samples)/float((samples+2-channel)/3);
                         float value=throughput[channel]*weight;
                         throughput=0;throughput[channel]=value;spectral=true;

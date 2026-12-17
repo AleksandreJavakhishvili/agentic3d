@@ -208,3 +208,51 @@ for (const backend of ['cpu', 'metal'] as const) {
     },
   )
 }
+
+for (const backend of ['cpu', 'metal'] as const) {
+  test(
+    backend + ' progressive spectral triplets preserve neutral highlights across sample batches',
+    { skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin') },
+    async () => {
+      // Effectively equal IOR across bands, with enough reflection to expose
+      // independent random branching as colored noise against the white panel.
+      const frame = evaluate({
+        version: 1,
+        name: 'Neutral window',
+        generator: 'assembly',
+        parameters: {},
+        materials: {
+          window: { kind: 'glass', color: '#ffffff', roughness: 0, ior: 2.4, dispersion: 0.000001 },
+        },
+        parts: {
+          block: { shape: 'box', material: 'window', position: [0, 0, 0], dimensions: [16, 2, 16] },
+        },
+        camera: { eye: [0, -20, 0], target: [0, 0, 0], span: 10 },
+        environment: { strength: 0 },
+        lights: { panel: { position: [0, 20, 0], size: 22, power: 600, color: '#ffffff' } },
+        exposure: 0,
+      })
+      const settings = {
+        width: 64,
+        height: 64,
+        backend,
+        samples: 51,
+        sampler: 'progressive' as const,
+        sampleSeed: 91,
+      }
+      const shot = await traceImage(frame, settings)
+      assert.deepEqual((await traceImage(frame, settings)).png, shot.png)
+      const { data } = PNG.sync.read(shot.png)
+      let chroma = 0,
+        brightness = 0
+      for (let i = 0; i < data.length; i += 4) {
+        chroma += Math.abs(data[i] - data[i + 1]) + Math.abs(data[i + 2] - data[i + 1])
+        brightness += data[i + 1]
+      }
+      assert.ok(brightness / 4096 > 60 && brightness / 4096 < 245)
+      assert.ok(chroma / 4096 < 0.1, 'channel difference ' + chroma / 4096)
+      const uneven = await traceImage(frame, { ...settings, samples: 53, adaptive: true })
+      assert.equal(uneven.sampling.minimum, 53)
+    },
+  )
+}
