@@ -114,8 +114,8 @@ fn tools() -> Vec<Value> {
     );
     add(
         "inspect",
-        "Read a revision. Combine find (part/material/instance name, prefab, asset, shape kind or color) with select. Up to 12 hits plus finishes, part counts and up to 32 shape controls for changes.set.",
-        json!({"revision":rev,"select":select,"find":{"type":"string","minLength":1,"maxLength":80},"offset":{"type":"integer","minimum":0}}),
+        "Read a revision. compareTo summarizes changes from an earlier revision without returning the full scene. Combine find (part/material/instance name, prefab, asset, shape kind or color) with select. Up to 12 hits plus finishes, part counts and up to 32 shape controls for changes.set.",
+        json!({"revision":rev,"compareTo":rev,"select":select,"find":{"type":"string","minLength":1,"maxLength":80},"offset":{"type":"integer","minimum":0}}),
         &[],
     );
     add(

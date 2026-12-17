@@ -4352,6 +4352,12 @@ fn verified_copy_receipts_exclude_unrelated_writes() {
         saved["verifiedCopies"],
         json!([{"part":"star0Seat","field":"asset","from":"seat","to":"soloSeat","overrides":{"bevel":0.18}}])
     );
+    let diff = call("inspect", json!({"compareTo":2}));
+    assert!(diff.get("scene").is_none());
+    assert_eq!(
+        diff["sceneDiff"],
+        json!({"complete":true,"fields":{"/parts/star0Seat/asset":["seat","soloSeat"]},"newDefinitions":[{"part":"star0Seat","field":"asset","from":"seat","to":"soloSeat","fields":{"/bevel":[0.43,0.18]}}]})
+    );
     let local = json!({"asset":{"copyAs":"spot","cut":"oval"},"material":{"copyAs":"pink","color":"#ffc7df"}});
     let saved = call(
         "edit",
@@ -4365,6 +4371,32 @@ fn verified_copy_receipts_exclude_unrelated_writes() {
     }},"select":[]}),
     );
     assert!(mixed.get("verifiedCopies").is_none());
+    let mixed_diff = call(
+        "inspect",
+        json!({"compareTo":2,"find":"star1Seat","select":["/shapes/soloSeat/bevel"]}),
+    );
+    assert_eq!(mixed_diff["sceneDiff"]["complete"], true);
+    assert_eq!(
+        mixed_diff["sceneDiff"]["newDefinitions"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    assert!(mixed_diff["sceneDiff"]["fields"]["/parts/star1Seat/position/0"].is_array());
+    assert_eq!(
+        mixed_diff["fields"]["/shapes/soloSeat/bevel"]["value"],
+        0.18
+    );
+    let original: Value = serde_json::from_str(SCENE).unwrap();
+    call(
+        "replace",
+        json!({"base":5,"label":"Lamp","scene":original,"select":[]}),
+    );
+    assert_eq!(
+        call("inspect", json!({"compareTo":5}))["sceneDiff"],
+        json!({"complete":false})
+    );
     fs::remove_dir_all(home).unwrap();
 }
 
@@ -4402,6 +4434,10 @@ fn compare_deliveries_checks_pixels_and_matches_the_saved_crop() {
         .count();
     assert!(n > 0);
     assert_eq!(receipt["changedPixels"], n);
+    assert_eq!(
+        receipt["sceneDiff"]["fields"],
+        json!({"/materials/shell/color":["#3399aa","#ffaabb"]})
+    );
     let crop = decode(Path::new(receipt["png"].as_str().unwrap()));
     let x = receipt["crop"]["x"].as_u64().unwrap() as usize;
     let y = receipt["crop"]["y"].as_u64().unwrap() as usize;

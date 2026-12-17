@@ -161,6 +161,50 @@ fn scalar_diff(before: &Value, after: &Value) -> Option<Value> {
     Some(Value::Object(out))
 }
 
+// Compare saved snapshots without needing the command that created them.
+// Account for newly linked definitions separately, relative to the old link.
+// Remaining differences must fit in a complete bounded scalar report.
+fn source_diff(mut before: Value, after: &Value) -> Value {
+    fn summarize(before: &mut Value, after: &Value) -> Option<Value> {
+        let mut definitions = Vec::new();
+        let mut additions = Vec::new();
+        if let Some(parts) = after["parts"].as_object() {
+            for (id, part) in parts {
+                for (field, group) in [("asset", "shapes"), ("material", "materials")] {
+                    let Some(to) = part[field].as_str() else {
+                        continue;
+                    };
+                    let Some(from) = before["parts"][id][field].as_str() else {
+                        continue;
+                    };
+                    if from == to || before[group].get(to).is_some() {
+                        continue;
+                    }
+                    if definitions.len() >= 8
+                        || [id.as_str(), from, to].iter().any(|v| v.len() > 80)
+                    {
+                        return None;
+                    }
+                    let old = before[group].get(from)?;
+                    let new = after[group].get(to)?;
+                    let fields = scalar_diff(old, new)?;
+                    definitions
+                        .push(json!({"part":id,"field":field,"from":from,"to":to,"fields":fields}));
+                    additions.push((group, to, new));
+                }
+            }
+        }
+        for (group, name, value) in additions {
+            if before[group].get(name).is_none() {
+                before[group][name] = value.clone();
+            }
+        }
+        let fields = scalar_diff(before, after)?;
+        Some(json!({"complete":true,"fields":fields,"newDefinitions":definitions}))
+    }
+    summarize(&mut before, after).unwrap_or_else(|| json!({"complete":false}))
+}
+
 // Independently reconstruct the allowed differences from the saved base.
 // Issue a receipt only when the full normalized candidate matches that result.
 fn copy_report(
@@ -577,6 +621,10 @@ fn inspect(args: &Value, rev: Option<i64>, select: Option<Vec<String>>) -> Resul
     if args.get("library").is_some() && args.get("revision").is_some() {
         return Err("Choose library or revision".into());
     }
+    let prior = number(args, "compareTo")?;
+    if prior.is_some() && args.get("library").is_some() {
+        return Err("compareTo requires saved revisions".into());
+    }
     if args["library"] == true {
         if select.is_some() || args.get("find").is_some() {
             return Err("List projects with library:true and optional offset only".into());
@@ -593,12 +641,22 @@ fn inspect(args: &Value, rev: Option<i64>, select: Option<Vec<String>>) -> Resul
         let counts = scene::counts(&value.to_string())?;
         (json!({"library":key,"sha256":sha}), value, Some(Ok(counts)))
     } else {
-        let (id, source) = read(&open()?, rev)?;
-        (
-            json!({"revision":id}),
-            serde_json::from_str(&source)?,
-            query.is_none().then(|| scene::counts(&source)),
-        )
+        let db = open()?;
+        let (id, source) = read(&db, rev)?;
+        let scene = serde_json::from_str(&source)?;
+        let mut meta = json!({"revision":id});
+        if let Some(prior) = prior {
+            if prior >= id {
+                return Err("compareTo must be an earlier revision".into());
+            }
+            let previous = serde_json::from_str(&read(&db, Some(prior))?.1)?;
+            meta["compareTo"] = json!(prior);
+            meta["sceneDiff"] = source_diff(previous, &scene);
+            if query.is_none() {
+                return Ok(response(meta, scene, Some(select.unwrap_or_default())));
+            }
+        }
+        (meta, scene, query.is_none().then(|| scene::counts(&source)))
     };
     if let Some(query) = query {
         let mut result = find_source(meta, &scene, query, offset)?;
@@ -678,7 +736,10 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             if samples.is_some_and(|s| s > 128) {
                 return Err("Expected 1 to 128 detail samples".into());
             }
-            return scene::render::compare(
+            let before: Value = serde_json::from_str(&read(&db, Some(prior))?.1)?;
+            let after: Value = serde_json::from_str(&source)?;
+            let diff = source_diff(before.clone(), &after);
+            let mut result = scene::render::compare(
                 (prior, delivery(prior)?),
                 (id, delivery(id)?),
                 samples,
@@ -687,16 +748,15 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                     .as_str()
                     .ok_or("Invalid comparison layout")?,
                 |request| {
-                    let mut scenes = [
-                        serde_json::from_str(&read(&db, Some(prior))?.1)?,
-                        serde_json::from_str(&source)?,
-                    ];
+                    let mut scenes = [before, after];
                     for scene in &mut scenes {
                         pose("render", scene, request)?;
                     }
                     Ok(scenes)
                 },
-            );
+            )?;
+            result["sceneDiff"] = diff;
+            return Ok(result);
         }
         if args.get("detailSamples").is_some() || args.get("layout").is_some() {
             return Err("detailSamples and layout require compareTo".into());
