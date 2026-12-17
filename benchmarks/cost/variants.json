@@ -1,0 +1,31 @@
+{
+  "encoding": "o200k_base",
+  "separate": {
+    "total": 1301,
+    "requests": [
+      70,
+      77,
+      78,
+      77,
+      78,
+      77
+    ],
+    "responses": [
+      138,
+      138,
+      138,
+      138,
+      146,
+      146
+    ]
+  },
+  "batch": {
+    "total": 466,
+    "requests": [
+      136
+    ],
+    "responses": [
+      330
+    ]
+  }
+}

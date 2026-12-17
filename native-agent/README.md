@@ -625,6 +625,22 @@ The renderer traces once, searches exposure on up to 8,192 selected pixels down 
 
 With `bundle:true`, the manifest records the metering report and pins `request.exposure` after animation or replay sampling. Reopening preserves the editable exposure tracks in `scene.json` and reproduces the chosen still without another search.
 
+## Compare materials and lights
+
+Run this [six-color study](../examples/band-variants.json) from the repository root in a fresh workspace. The PNG shows white, champagne, pink, lavender, blue and mint in reading order.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+agent=native-agent/target/release/agentic3d
+jq '{base:1,scene:.,label:"Ring",select:[]}' examples/allegra.json | "$agent" replace -
+"$agent" render - < examples/band-variants.json
+"$agent" render '{"variants":[{},{"lights":{"rim":{"power":0}}},{"lights":{"key":{"size":10}}}]}'
+```
+
+The Rust host applies common `changes` first. Each entry in `variants` independently patches existing materials or lights. Use `{}` for a control. Geometry, camera, exposure and sample seed stay fixed. The CPU builds one acceleration structure and traces each look separately. The top-level `png` points to the comparison sheet. Each ordered entry in `shots` includes a PNG, metrics and a gallery ID. Use `inline:false` to skip the MCP image. To keep a look, merge that patch into the common changes and submit an edit. The comparison leaves revision history unchanged.
+
+Choose 2–8 shots with up to 4,194,304 pixels combined. Omit bundle, product, meters, autoExposure, freeze, time and replay. Use a separate render for delivery.
+
 ## Compare exposures
 
 Use `render.meters` in the Rust CLI or MCP for the full host's `exposure_study` workflow. Try four looks in a single request.

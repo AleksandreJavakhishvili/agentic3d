@@ -1,5 +1,7 @@
 //! Pack evaluated world-space triangles for the shared CPU ray tracer.
 mod meter;
+mod sheet;
+mod variants;
 use super::{
     color, evaluate, parse,
     projection::{basis, fill_normals},
@@ -20,6 +22,7 @@ unsafe extern "C" {
         words: usize,
         out: *mut f32,
         count: usize,
+        variants: usize,
         guides: *mut f32,
         stride: usize,
         error: *mut u8,
@@ -39,10 +42,11 @@ fn encode(
     mut frame: super::Frame<'_>,
     vertices: usize,
     options: &Settings,
+    variants: &[Value],
 ) -> Result<Vec<u32>, String> {
     let camera = &scene.camera.0;
     let lens = camera.aperture > 0.;
-    let textured = scene.materials.values().any(|m| m.grain.is_some());
+    let textured = !variants.is_empty() || scene.materials.values().any(|m| m.grain.is_some());
     let flags = options.samples
         | (options.seed << 12)
         | ((lens as u32) << 28)
@@ -97,7 +101,30 @@ fn encode(
         }
     }
     data[9] = word(bottom);
-    for m in scene.materials.values() {
+    if variants.is_empty() {
+        encode_surfaces(&mut data, &scene.materials, &scene.lights, source, textured)?;
+    } else {
+        for (index, pass) in variants.iter().enumerate() {
+            let materials = serde_json::from_value(pass["materials"].clone())
+                .map_err(|e| format!("variants[{index}]: {e}"))?;
+            let lights = serde_json::from_value(pass["lights"].clone())
+                .map_err(|e| format!("variants[{index}]: {e}"))?;
+            super::validate_surfaces(&materials, &lights)
+                .map_err(|e| format!("variants[{index}]: {e}"))?;
+            encode_surfaces(&mut data, &materials, &lights, pass, textured)?;
+        }
+    }
+    Ok(data)
+}
+
+fn encode_surfaces(
+    data: &mut Vec<u32>,
+    materials: &super::Names<super::Material>,
+    lights: &super::Names<super::Light>,
+    source: &Value,
+    textured: bool,
+) -> Result<(), String> {
+    for m in materials.values() {
         let [r, g, b, _] = color(&m.color)?;
         data.extend(vec4(
             [r, g, b],
@@ -120,7 +147,7 @@ fn encode(
     }
     // Keep panel order stable because sampling consumes a sequence of random numbers.
     for key in source["lights"].as_object().unwrap().keys() {
-        let l = &scene.lights[key];
+        let l = &lights[key];
         let [right, up, _] = basis(l.position, l.target, l.roll)?;
         let h = l.height.unwrap_or(l.size);
         let scale = l.power / (std::f64::consts::PI * h * l.size);
@@ -130,7 +157,7 @@ fn encode(
         data.extend(vec4(up, 0.));
         data.extend(vec4([r * scale, g * scale, b * scale], 0.));
     }
-    Ok(data)
+    Ok(())
 }
 
 pub fn schema(revision: &Value, changes: &Value) -> Value {
@@ -139,6 +166,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     json!({
     "revision":revision,"changes":changes,"time":{"type":"number","minimum":0},"freeze":{"type":"boolean"},
     "label":{"type":"string","minLength":1,"maxLength":64,"default":"Studio render"},
+    "variants":{"type":"array","minItems":2,"maxItems":8,"items":{"type":"object","properties":{"materials":{"type":"object"},"lights":{"type":"object"}},"additionalProperties":false},"description":"Compare existing finishes or lights at fixed exposure. {} is control. Max 4194304 total pixels."},
     "width":dimension(800),"height":dimension(600),
     "samples":{"type":"integer","minimum":1,"maximum":512,"default":16},
     "sampleSeed":{"type":"integer","minimum":0,"maximum":65535,"default":0},
@@ -256,6 +284,7 @@ pub fn run(
     if let Some(ev) = args.get("exposure") {
         source["exposure"] = ev.clone();
     }
+    let mut variants = variants::prepare(&source, args, &options)?;
     let frame_json = source.to_string();
     if project.is_some() && frame_json.len() > crate::MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
@@ -336,8 +365,10 @@ pub fn run(
     if let Some(info) = replay {
         receipt["replay"] = info;
     }
-    let packet = encode(&scene, &source, frame, vertices, &options)?;
-    let mut pixels = vec![[0f32; 4]; (options.width * options.height) as usize];
+    let packet = encode(&scene, &source, frame, vertices, &options, &variants)?;
+    let passes = variants.len().max(1);
+    let area = (options.width * options.height) as usize;
+    let mut pixels = vec![[0f32; 4]; area * passes];
     let mut guides = (receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
     let mut error = [0u8; 256];
     // SAFETY: the bridge checks the frame word count and output pixel count,
@@ -348,6 +379,7 @@ pub fn run(
             packet.len(),
             pixels.as_mut_ptr().cast(),
             pixels.len(),
+            passes,
             guides
                 .as_mut()
                 .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
@@ -362,16 +394,33 @@ pub fn run(
             .to_owned());
     }
     drop(packet);
-    let images = crate::display::develop(
-        pixels,
-        options.width,
-        options.height,
-        options.samples,
-        scene.exposure,
-        &receipt,
-        guides.as_deref(),
-        &meters,
-    )?;
+    let develop = |raw, guide| {
+        crate::display::develop(
+            raw,
+            options.width,
+            options.height,
+            options.samples,
+            scene.exposure,
+            &receipt,
+            guide,
+            &meters,
+        )
+    };
+    let images = if passes == 1 {
+        develop(pixels, guides.as_deref())?
+    } else {
+        let mut images = Vec::with_capacity(passes);
+        for (i, chunk) in pixels.chunks_exact(area).enumerate() {
+            images.extend(develop(
+                chunk.to_vec(),
+                guides.as_ref().map(|g| &g[i * area..(i + 1) * area]),
+            )?);
+        }
+        images
+    };
+    let comparison = (!variants.is_empty())
+        .then(|| sheet::sheet(&images, options.width, options.height))
+        .transpose()?;
     drop(guides);
     drop(meters);
     let study = args.get("meters").is_some();
@@ -379,7 +428,11 @@ pub fn run(
     let mut published = Vec::new();
     for (index, (bytes, report)) in images.into_iter().enumerate() {
         let mut receipt = receipt.clone();
-        if study {
+        if let Some(pass) = variants.get_mut(index) {
+            source["materials"] = pass["materials"].take();
+            source["lights"] = pass["lights"].take();
+            receipt["label"] = json!(format!("Variant {}", index + 1));
+        } else if study {
             receipt["label"] = json!(format!("Exposure {}", index + 1));
         }
         receipt
@@ -402,7 +455,11 @@ pub fn run(
         receipt["elapsedMs"] = json!(start.elapsed().as_secs_f64() * 1000.);
         receipt["revision"] = json!(revision);
 
-        let snapshot = if study { source.clone() } else { source.take() };
+        let snapshot = if study || comparison.is_some() {
+            source.clone()
+        } else {
+            source.take()
+        };
         let result = publish(
             revision,
             snapshot,
@@ -421,12 +478,30 @@ pub fn run(
                 return Err(e);
             }
         };
-        if !study {
+        if !study && comparison.is_none() {
             return Ok(shot);
         }
         published.push(dir);
+        if comparison.is_some() {
+            shots.push(
+                json!({"renderId":shot["renderId"],"png":shot["png"],"metrics":shot["metrics"]}),
+            );
+            continue;
+        }
         shots.push(json!({"renderId":shot["renderId"],"png":shot["png"],
         "changes":{"exposure":source["exposure"]},"metering":shot["metering"]}));
+    }
+    if let Some(bytes) = comparison {
+        let png = published[0].join("comparison.png");
+        if let Err(e) = fs::write(&png, bytes) {
+            for path in published {
+                let _ = fs::remove_dir_all(path);
+            }
+            return Err(e.to_string());
+        }
+        return Ok(
+            json!({"revision":revision,"png":png,"shots":shots,"nativeTraces":passes,"bvhBuilds":1,"elapsedMs":start.elapsed().as_secs_f64()*1000.}),
+        );
     }
     Ok(
         json!({"revision":revision,"nativeTraces":1,"shots":shots,"elapsedMs":start.elapsed().as_secs_f64()*1000.}),

@@ -260,6 +260,45 @@ fn coordinates(v: Vector) -> bool {
     v.iter().all(|x| x.abs() <= 10000.)
 }
 
+fn validate_surfaces(materials: &Names<Material>, lights: &Names<Light>) -> Result<(), String> {
+    for (name, l) in lights {
+        color(&l.color)?;
+        if !coordinates(l.position)
+            || !coordinates(l.target)
+            || l.position == l.target
+            || l.roll.abs() > 10000.
+            || !(0.0..=1e6).contains(&l.power)
+            || ![l.size, l.height.unwrap_or(l.size)]
+                .iter()
+                .all(|x| (0.01..=1000.).contains(x))
+        {
+            return Err(format!("invalid light: {name}"));
+        }
+    }
+    for (name, m) in materials {
+        if let Some(Object(g)) = &m.grain {
+            if !(0.001..=10000.).contains(&g.scale)
+                || [g.pigment, g.roughness, g.bump]
+                    .iter()
+                    .any(|x| !(0.0..=1.0).contains(x))
+            {
+                return Err(format!("Invalid grain: {name}"));
+            }
+        }
+        color(&m.color)?;
+        if !matches!(m.kind.as_str(), "metal" | "matte" | "glass")
+            || !(0.0..=0.2).contains(&m.dispersion)
+            || !(0.0..=1.).contains(&m.roughness)
+            || !(1.0..=5.).contains(&m.ior.unwrap_or(1.5))
+            || m.attenuation_distance
+                .is_some_and(|mm| !(0.001..=1_000_000.).contains(&mm))
+            || ((m.ior.is_some() || m.attenuation_distance.is_some()) && m.kind != "glass")
+        {
+            return Err(format!("invalid material: {name}"));
+        }
+    }
+    Ok(())
+}
 impl Scene {
     fn validate(&self) -> Result<(), String> {
         if let Some(Object(clip)) = &self.animation {
@@ -297,42 +336,7 @@ impl Scene {
         {
             return Err("invalid camera or exposure".into());
         }
-        for (name, l) in &self.lights {
-            color(&l.color)?;
-            if !coordinates(l.position)
-                || !coordinates(l.target)
-                || l.position == l.target
-                || l.roll.abs() > 10000.
-                || !(0.0..=1e6).contains(&l.power)
-                || ![l.size, l.height.unwrap_or(l.size)]
-                    .iter()
-                    .all(|x| (0.01..=1000.).contains(x))
-            {
-                return Err(format!("invalid light: {name}"));
-            }
-        }
-        for (name, m) in &self.materials {
-            if let Some(Object(g)) = &m.grain {
-                if !(0.001..=10000.).contains(&g.scale)
-                    || [g.pigment, g.roughness, g.bump]
-                        .iter()
-                        .any(|x| !(0.0..=1.0).contains(x))
-                {
-                    return Err(format!("Invalid grain: {name}"));
-                }
-            }
-            color(&m.color)?;
-            if !matches!(m.kind.as_str(), "metal" | "matte" | "glass")
-                || !(0.0..=0.2).contains(&m.dispersion)
-                || !(0.0..=1.).contains(&m.roughness)
-                || !(1.0..=5.).contains(&m.ior.unwrap_or(1.5))
-                || m.attenuation_distance
-                    .is_some_and(|mm| !(0.001..=1_000_000.).contains(&mm))
-                || ((m.ior.is_some() || m.attenuation_distance.is_some()) && m.kind != "glass")
-            {
-                return Err(format!("invalid material: {name}"));
-            }
-        }
+        validate_surfaces(&self.materials, &self.lights)?;
         for (name, p) in &self.parts {
             if p.shape == Shape::Mesh {
                 if !p

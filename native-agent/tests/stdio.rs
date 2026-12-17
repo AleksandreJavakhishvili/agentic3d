@@ -2093,6 +2093,146 @@ fn study_shares_radiance_and_matches_independent_gallery_shots() {
 }
 
 #[test]
+fn render_variants_share_one_bvh_and_match_standalone_shots() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}));
+    let variants = [
+        json!({"materials":{"shell":{"color":"#127c83"}}}),
+        json!({"materials":{"shell":{"grain":{"scale":3,"pigment":0.8,"bump":0.4}}}}),
+        json!({"lights":{"key":{"power":400}}}),
+        json!({}),
+    ];
+    let base = json!({"width":96,"height":80,"samples":4,"sampleSeed":9,
+        "changes":{"exposure":-1,"materials":{"shell":{"roughness":0.6}}}});
+    let mut args = base.clone();
+    args["variants"] = json!(variants);
+    args["inline"] = json!(false);
+    let replies = mcp_results(&home, &[], vec![mcp_call("render", args)]);
+    let result = mcp_payload(&replies[0]);
+    assert_eq!(result["revision"], original["revision"]);
+    assert_eq!(result["nativeTraces"], variants.len());
+    assert_eq!(result["bvhBuilds"], 1);
+    let shots = result["shots"].as_array().unwrap();
+    assert_eq!(shots.len(), variants.len());
+    let sheet = fs::read(result["png"].as_str().unwrap()).unwrap();
+    let mut reader = png::Decoder::new(sheet.as_slice()).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut pixels).unwrap();
+    assert!(frame.width * frame.height > 96 * 80);
+
+    let gallery = call("renders", json!({"includeScene":true}));
+    assert_eq!(gallery.as_array().unwrap().len(), variants.len());
+    for (shot, variant) in shots.iter().zip(variants) {
+        let saved = gallery
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["id"] == shot["renderId"])
+            .unwrap();
+        assert_eq!(saved["png"], shot["png"]);
+        assert_eq!(saved["metrics"], shot["metrics"]);
+        let mut args = base.clone();
+        let mut expected = original["scene"].clone();
+        expected["exposure"] = json!(-1);
+        expected["materials"]["shell"]["roughness"] = json!(0.6);
+        for (group, entries) in variant.as_object().unwrap() {
+            for (name, fields) in entries.as_object().unwrap() {
+                for (field, value) in fields.as_object().unwrap() {
+                    args["changes"][group][name][field] = value.clone();
+                    expected[group][name][field] = value.clone();
+                }
+            }
+        }
+        assert_eq!(saved["scene"], expected, "{variant}");
+        let single = call("render", args);
+        assert_eq!(shot["metrics"], single["metrics"], "{variant}");
+        assert_eq!(
+            fs::read(shot["png"].as_str().unwrap()).unwrap(),
+            fs::read(single["png"].as_str().unwrap()).unwrap(),
+            "{variant}"
+        );
+    }
+    assert_eq!(call("inspect", json!({})), original);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn render_variants_accept_both_size_limits_and_combined_changes() {
+    let home = workspace();
+    for count in [2, 8] {
+        let mut variants = vec![json!({}); count];
+        variants[0] =
+            json!({"materials":{"shell":{"color":"#127c83"}},"lights":{"key":{"power":400}}});
+        let args = json!({"variants":variants,"inline":false,"width":64,"height":64,"samples":1});
+        let replies = mcp_results(&home, &[], vec![mcp_call("render", args)]);
+        let result = mcp_payload(&replies[0]);
+        assert_eq!(result["shots"].as_array().unwrap().len(), count);
+        assert_eq!(result["nativeTraces"], count);
+        assert_eq!(result["bvhBuilds"], 1);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn invalid_render_variants_publish_nothing() {
+    let home = workspace();
+    let inspect = || mcp_payload(&mcp_results(&home, &[], vec![mcp_call("inspect", json!({}))])[0]);
+    let original = inspect();
+    let reject = |mut args: Value| {
+        if args.get("width").is_none() {
+            args["width"] = json!(64);
+            args["height"] = json!(64);
+        }
+        args["samples"] = json!(1);
+        args["inline"] = json!(false);
+        let replies = mcp_results(&home, &[], vec![mcp_call("render", args.clone())]);
+        assert_eq!(replies[0]["isError"], true, "{args}");
+        assert!(!home.join("renders").exists(), "{args}");
+    };
+    reject(json!({"variants":[{},{}],"width":2048,"height":1025}));
+    for variants in [json!({}), json!([]), json!([{}]), json!(vec![json!({}); 9])] {
+        reject(json!({"variants":variants}));
+    }
+    for late in [
+        json!(false),
+        json!({"exposure":1}),
+        json!({"parts":{"stem":{"material":"base"}}}),
+        json!({"materials":{"shell":{"roughness":-1}}}),
+        json!({"materials":{"new":original["scene"]["materials"]["shell"]}}),
+        json!({"lights":{"new":original["scene"]["lights"]["key"]}}),
+    ] {
+        reject(json!({"variants":[{},{"materials":{"shell":{"color":"#127c83"}}},late]}));
+    }
+    for mut args in [
+        json!({"bundle":true}),
+        json!({"meters":[{},{}]}),
+        json!({"autoExposure":true}),
+        json!({"time":0}),
+    ] {
+        args["variants"] = json!([{}, {}]);
+        reject(args);
+    }
+    assert_eq!(inspect(), original);
+
+    let game: Value =
+        serde_json::from_str(include_str!("../../examples/lantern-run.json")).unwrap();
+    let replay: Value =
+        serde_json::from_str(include_str!("../../examples/replays/lantern-run.json")).unwrap();
+    let replace = mcp_call(
+        "replace",
+        json!({"base":1,"label":"Lanterns","scene":game,"select":[]}),
+    );
+    let saved = mcp_payload(&mcp_results(&home, &[], vec![replace])[0]);
+    assert_eq!(saved["revision"], 2);
+    reject(json!({"variants":[{},{}],"replay":replay}));
+    assert_eq!(inspect()["revision"], 2);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn grounded_delivery_keeps_floor_in_still_and_replays_selected_glb() {
     let home = workspace();
     let call = |name: &str, args: Value| {

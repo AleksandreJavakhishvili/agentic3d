@@ -61,7 +61,7 @@
     ]
   },
   "allegraFindWithListing": {
-    "total": 6843,
+    "total": 6910,
     "requests": [
       6,
       11,
@@ -70,7 +70,7 @@
       28
     ],
     "responses": [
-      6581,
+      6648,
       57,
       36,
       38,
@@ -95,7 +95,7 @@
     ]
   },
   "allegraCompactWithListing": {
-    "total": 2506,
+    "total": 2519,
     "requests": [
       6,
       15,
@@ -105,7 +105,7 @@
       28
     ],
     "responses": [
-      2049,
+      2062,
       180,
       57,
       36,
@@ -133,7 +133,7 @@
     ]
   },
   "allegraIndexWithListing": {
-    "total": 985,
+    "total": 987,
     "requests": [
       6,
       15,
@@ -143,7 +143,7 @@
       35
     ],
     "responses": [
-      500,
+      502,
       180,
       57,
       36,
@@ -241,7 +241,7 @@
     ]
   },
   "beacon-stepsFindWithListing": {
-    "total": 7250,
+    "total": 7317,
     "requests": [
       6,
       11,
@@ -251,7 +251,7 @@
       28
     ],
     "responses": [
-      6581,
+      6648,
       70,
       35,
       37,
@@ -279,7 +279,7 @@
     ]
   },
   "beacon-stepsCompactWithListing": {
-    "total": 3047,
+    "total": 3060,
     "requests": [
       6,
       15,
@@ -291,7 +291,7 @@
       28
     ],
     "responses": [
-      2049,
+      2062,
       180,
       117,
       70,
@@ -325,7 +325,7 @@
     ]
   },
   "beacon-stepsIndexWithListing": {
-    "total": 1533,
+    "total": 1535,
     "requests": [
       6,
       15,
@@ -337,7 +337,7 @@
       35
     ],
     "responses": [
-      500,
+      502,
       180,
       117,
       70,
@@ -441,7 +441,7 @@
     ]
   },
   "porterFindWithListing": {
-    "total": 7171,
+    "total": 7238,
     "requests": [
       6,
       11,
@@ -451,7 +451,7 @@
       28
     ],
     "responses": [
-      6581,
+      6648,
       64,
       34,
       37,
@@ -479,7 +479,7 @@
     ]
   },
   "porterCompactWithListing": {
-    "total": 2968,
+    "total": 2981,
     "requests": [
       6,
       15,
@@ -491,7 +491,7 @@
       28
     ],
     "responses": [
-      2049,
+      2062,
       180,
       117,
       64,
@@ -525,7 +525,7 @@
     ]
   },
   "porterIndexWithListing": {
-    "total": 1454,
+    "total": 1456,
     "requests": [
       6,
       15,
@@ -537,7 +537,7 @@
       35
     ],
     "responses": [
-      500,
+      502,
       180,
       117,
       64,

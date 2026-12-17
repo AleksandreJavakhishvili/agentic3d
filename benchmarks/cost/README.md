@@ -1,5 +1,20 @@
 # Pip cost study
 
+## Six finishes in one render request
+
+[Run the comparison](../../native-agent/README.md#compare-materials-and-lights) to inspect the six colors below at 384 × 256 and 96 samples per tile. Noise remains around the stone edges and the front shadow.
+
+![White, champagne, pink, lavender, blue and mint under fixed lights](band.png)
+
+The [preview benchmark](variants.mjs) uses 192 × 128 and eight samples per tile. Run `uv run --script benchmarks/cost/discovery.py variants` after building the release CLI. Four alternating pairs in one MCP server on Apple Silicon produced identical PNG bytes and metrics for each tile. Each batch also writes a comparison PNG.
+
+| Preview | Calls | [Serialized tokens](variants.json) | Median ms | Trials in ms |
+|---|---:|---:|---:|---|
+| Separate | 6 | 1,301 | 733 | 729, 737, 737, 716 |
+| Batch | 1 | 466 | 519 | 530, 509, 542, 504 |
+
+This saves 64.2% of serialized o200k_base tokens and 29.1% of median elapsed time in this preview. The timer covers calls through receipt of paths. Counts normalize paths, IDs and elapsed times. Both modes exclude setup, listing, inline images, model inference and review. The full listing grew by 67 tokens. Six traces still run, so savings from sharing geometry and BVH construction may shrink at higher sample counts.
+
 ## Native revision baseline
 
 On [dfe822e](https://github.com/AleksandreJavakhishvili/agentic3d/commit/dfe822e), the [revision script](revision.mjs) measured the same edits through two response modes of the existing Rust MCP server. Each run opens an isolated history, imports the fixture, inspects the current color, edits it, exports GLB, replays any game and restores the original revision. The selected mode asks for just the material color on inspect, edit and restore. Both modes produced byte-identical validated exports per project. The loader checks the revised color on the exported meshes. Both game recordings must win.
@@ -39,14 +54,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 6,843 | 2,506 | 985 | 2,037 | 1,187 | 755 |
-| Beacon Steps | 7,250 | 3,047 | 1,533 | 3,462 | 1,863 | 1,323 |
-| Harbor Porter | 7,171 | 2,968 | 1,454 | 3,383 | 1,784 | 1,244 |
-| Total | 21,264 | 8,521 | 3,972 | 8,882 | 4,834 | 3,322 |
+| Allegra | 6,910 | 2,519 | 987 | 2,037 | 1,187 | 755 |
+| Beacon Steps | 7,317 | 3,060 | 1,535 | 3,462 | 1,863 | 1,323 |
+| Harbor Porter | 7,238 | 2,981 | 1,456 | 3,383 | 1,784 | 1,244 |
+| Total | 21,465 | 8,560 | 3,978 | 8,882 | 4,834 | 3,322 |
 
-[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.4%. Listing responses fell from 2,049 to 500 tokens. Each wrapped operation added seven tokens in this sample, so around 221 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.5%. Listing responses fell from 2,062 to 502 tokens. Each wrapped operation added seven tokens in this sample, so around 223 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 59.9% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,581 to 2,049 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,648 to 2,062 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

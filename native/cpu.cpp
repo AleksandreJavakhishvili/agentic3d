@@ -239,10 +239,14 @@ V dielectric(Random& rng,V d,V n,float eta) {
 // material ID (negative for specular), RGB variance of the sample mean.
 constexpr size_t guideWidth=6;
 
-struct Scene {
-    BVH bvh;
+struct Shading {
     std::vector<Material> materials;
     std::vector<Panel> lights;
+};
+
+struct Scene {
+    BVH bvh;
+    Shading shading;
     F4 eye,right,up,forward,lens{};
     float floorHit(Ray r) const {
         if (!r.d.z) return inf;
@@ -251,7 +255,7 @@ struct Scene {
     }
     bool blocked(Ray r,float end,const Panel& target) const {
         if (floorHit(r)<end) return true;
-        for (auto& light:lights)
+        for (auto& light:shading.lights)
             if (&light!=&target && light.intersect(r)<end) return true;
         Hit h{end};
         return bvh.intersect(r,h,true);
@@ -264,7 +268,7 @@ struct Scene {
         for (int depth=0;depth<16;++depth) {
             Hit hit{floorHit(r)};
             const Panel* emitter=nullptr;
-            if (depth>0) for (auto& light:lights) {
+            if (depth>0) for (auto& light:shading.lights) {
                 float t=light.intersect(r);
                 if (t<hit.t) { hit.t=t; emitter=&light; }
             }
@@ -274,7 +278,7 @@ struct Scene {
             if (medium.reference>0 && hit.t<inf) weight=weight*transmitted(medium,hit.t);
             if (surface) {
                 const auto& t=*hit.tri;
-                m=materials[t.material];
+                m=shading.materials[t.material];
                 g=unit(cross(t.e,t.f));
                 n=unit(t.na*(1-hit.u-hit.v)+t.nb*hit.u+t.nc*hit.v);
                 if (dot(n,g)<0) g=-g;
@@ -356,7 +360,7 @@ struct Scene {
                 auto evaluate=[&](V l) {
                     return reflection(m.color,m.kind==1,n,-r.d,l,sq(sq(m.roughness)),dielectricF0(m.ior),prob);
                 };
-                for (auto& light:lights) {
+                for (auto& light:shading.lights) {
                     float x=2*rng.next()-1, y=2*rng.next()-1;
                     V delta=light.pos-origin+light.right*(x*light.w)+light.up*(y*light.h);
                     float distance=std::sqrt(dot(delta,delta));
@@ -411,13 +415,15 @@ struct Input {
 };
 struct Frame { U width,height,samples; bool adaptive, progressive; U scramble; };
 
+struct ShadingLayout { U nm,nl; bool textured; };
+
 template<class Reader>
-Frame load(Reader& in,Scene& scene) {
+Frame loadGeometry(Reader& in,Scene& scene,ShadingLayout& layout) {
     U header[6];
     in.words(header,6);
     auto [nt,nm,nl,w,h,s]=header;
     bool adaptive=s>>31;
-    bool textured=(s & 0x20000000u)!=0;
+    layout={nm,nl,(s & 0x20000000u)!=0};
     bool progressive=(s & 0x40000000u)!=0;
     U scramble=sampleHash((s>>12)&0xffffu);
     s &= 0xfffu;
@@ -438,19 +444,26 @@ Frame load(Reader& in,Scene& scene) {
     for (auto& t:b.tris) {
         t.na=in.vec().v; t.nb=in.vec().v; t.nc=in.vec().v;
     }
+    return {w,h,s,adaptive,progressive,scramble};
+}
+
+template<class Reader>
+Shading loadShading(Reader& in,ShadingLayout layout) {
+    auto [nm,nl,textured]=layout;
+    Shading shading;
     for (U i=0;i<nm;++i) {
         F4 a=in.vec(), b=in.vec();
         if (a.w!=0 && a.w!=1 && a.w!=2) throw std::runtime_error("unknown material kind");
-        scene.materials.push_back({a.v,int(a.w),std::clamp(b.v.x,0.f,1.f),
+        shading.materials.push_back({a.v,int(a.w),std::clamp(b.v.x,0.f,1.f),
                                    std::max(1.f,b.v.y),b.v.z,b.w,textured ? in.vec() : F4{}});
     }
     for (U i=0;i<nl;++i) {
         F4 p=in.vec(), r=in.vec(), u=in.vec(), color=in.vec();
         V n=unit(cross(r.v,u.v));
         if (p.w>0 && r.w>0 && dot(n,n)>0)
-            scene.lights.push_back({p.v,unit(r.v),unit(u.v),n,color.v,p.w,r.w});
+            shading.lights.push_back({p.v,unit(r.v),unit(u.v),n,color.v,p.w,r.w});
     }
-    return {w,h,s,adaptive,progressive,scramble};
+    return shading;
 }
 
 void buildScene(Scene& scene) {
@@ -541,7 +554,9 @@ try {
     auto start=Clock::now();
     Scene scene;
     Input in(argv[1]);
-    Frame frame=load(in,scene);
+    ShadingLayout layout;
+    Frame frame=loadGeometry(in,scene,layout);
+    scene.shading=loadShading(in,layout);
     auto buildStart=Clock::now();
     buildScene(scene);
     auto built=Clock::now();

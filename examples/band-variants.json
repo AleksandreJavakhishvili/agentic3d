@@ -1,0 +1,13 @@
+{
+  "width": 384, "height": 256, "samples": 96,
+  "sampleSeed": 7, "sampler": "progressive", "denoise": "guided", "toneMapping": "filmic",
+  "changes": {"materials":{"stone":{"dispersion":0.035,"attenuationDistance":3}}},
+  "variants": [
+    {},
+    {"materials":{"stone":{"color":"#ffdf87"}}},
+    {"materials":{"stone":{"color":"#ff9fbd"}}},
+    {"materials":{"stone":{"color":"#be9eff"}}},
+    {"materials":{"stone":{"color":"#77c9ff"}}},
+    {"materials":{"stone":{"color":"#74ffbf"}}}
+  ]
+}

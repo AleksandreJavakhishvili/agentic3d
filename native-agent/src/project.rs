@@ -95,7 +95,7 @@ fn copy_finishes(scene: &mut Value, changes: &Value) -> Result<()> {
     Ok(())
 }
 
-fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
+pub(crate) fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     copy_finishes(&mut scene, changes)?;
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
