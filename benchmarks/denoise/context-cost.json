@@ -1,0 +1,170 @@
+[
+  {
+    "layout": "full",
+    "sceneDiff": false,
+    "order": [
+      "star7Seat",
+      "stem",
+      "control",
+      "star3"
+    ],
+    "effort": "medium",
+    "views": 5,
+    "hashes": [
+      "deba2e24db247dff7cea16a1d28b910497e8cdd31f5c5c4e67810ab19e939d0b",
+      "0235b557ace0272d535ea0c103630e8fbb1a5ccd1c8a21d42cf787c101ab5ee4",
+      "7e1defe0801e6ec48dc699e38a35ab366d6c58251a90124c7639003530198c88",
+      "b0a53b9ba1ea2cce58d15987b1e12a17cdceaafa6700873d12ca8fc997f3922f"
+    ],
+    "elapsedMs": 12323,
+    "reasoning": 22,
+    "model": "gpt-6.3-astra",
+    "calls": 2,
+    "records": 3,
+    "input": 32749,
+    "cached": 29974,
+    "uncached": 2775,
+    "output": 232,
+    "total": 32981
+  },
+  {
+    "layout": "both",
+    "sceneDiff": false,
+    "order": [
+      "star7Seat",
+      "stem",
+      "control",
+      "star3"
+    ],
+    "effort": "medium",
+    "views": 4,
+    "hashes": [
+      "8f1aa5dcc97e5893fc396261f93447083e8dae21dab9ff666a90e29453c1e599",
+      "0a436dc0879499fb5745f65c82de3afb903df6d468be1b41a72ced6d267898a1",
+      "58c71673a35f20c54548f0980e2e667a312e94a5628445b5ca0bffbd526f5ffb",
+      "717bfa2cc5ffc5223d5301bac2c32e3a1a357a1505fa612f58c8f3fce8b2e61c"
+    ],
+    "elapsedMs": 10446,
+    "reasoning": 11,
+    "model": "gpt-6.3-astra",
+    "calls": 1,
+    "records": 2,
+    "input": 22158,
+    "cached": 18983,
+    "uncached": 3175,
+    "output": 158,
+    "total": 22316
+  },
+  {
+    "layout": "both",
+    "sceneDiff": false,
+    "order": [
+      "star3",
+      "control",
+      "stem",
+      "star7Seat"
+    ],
+    "effort": "medium",
+    "views": 4,
+    "hashes": [
+      "717bfa2cc5ffc5223d5301bac2c32e3a1a357a1505fa612f58c8f3fce8b2e61c",
+      "58c71673a35f20c54548f0980e2e667a312e94a5628445b5ca0bffbd526f5ffb",
+      "0a436dc0879499fb5745f65c82de3afb903df6d468be1b41a72ced6d267898a1",
+      "8f1aa5dcc97e5893fc396261f93447083e8dae21dab9ff666a90e29453c1e599"
+    ],
+    "elapsedMs": 10303,
+    "reasoning": 12,
+    "model": "gpt-6.3-astra",
+    "calls": 1,
+    "records": 2,
+    "input": 22149,
+    "cached": 18981,
+    "uncached": 3168,
+    "output": 166,
+    "total": 22315
+  },
+  {
+    "layout": "full",
+    "sceneDiff": false,
+    "order": [
+      "star3",
+      "control",
+      "stem",
+      "star7Seat"
+    ],
+    "effort": "medium",
+    "views": 4,
+    "hashes": [
+      "b0a53b9ba1ea2cce58d15987b1e12a17cdceaafa6700873d12ca8fc997f3922f",
+      "7e1defe0801e6ec48dc699e38a35ab366d6c58251a90124c7639003530198c88",
+      "0235b557ace0272d535ea0c103630e8fbb1a5ccd1c8a21d42cf787c101ab5ee4",
+      "deba2e24db247dff7cea16a1d28b910497e8cdd31f5c5c4e67810ab19e939d0b"
+    ],
+    "elapsedMs": 9570,
+    "reasoning": 16,
+    "model": "gpt-6.3-astra",
+    "calls": 1,
+    "records": 2,
+    "input": 21555,
+    "cached": 18985,
+    "uncached": 2570,
+    "output": 177,
+    "total": 21732
+  },
+  {
+    "layout": "full",
+    "sceneDiff": true,
+    "order": [
+      "star7Seat",
+      "stem",
+      "control",
+      "star3"
+    ],
+    "effort": "medium",
+    "views": 4,
+    "hashes": [
+      "deba2e24db247dff7cea16a1d28b910497e8cdd31f5c5c4e67810ab19e939d0b",
+      "0235b557ace0272d535ea0c103630e8fbb1a5ccd1c8a21d42cf787c101ab5ee4",
+      "7e1defe0801e6ec48dc699e38a35ab366d6c58251a90124c7639003530198c88",
+      "b0a53b9ba1ea2cce58d15987b1e12a17cdceaafa6700873d12ca8fc997f3922f"
+    ],
+    "elapsedMs": 7630,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 1,
+    "records": 2,
+    "input": 21942,
+    "cached": 19167,
+    "uncached": 2775,
+    "output": 156,
+    "total": 22098
+  },
+  {
+    "layout": "full",
+    "sceneDiff": true,
+    "order": [
+      "star3",
+      "control",
+      "stem",
+      "star7Seat"
+    ],
+    "effort": "medium",
+    "views": 4,
+    "hashes": [
+      "b0a53b9ba1ea2cce58d15987b1e12a17cdceaafa6700873d12ca8fc997f3922f",
+      "7e1defe0801e6ec48dc699e38a35ab366d6c58251a90124c7639003530198c88",
+      "0235b557ace0272d535ea0c103630e8fbb1a5ccd1c8a21d42cf787c101ab5ee4",
+      "deba2e24db247dff7cea16a1d28b910497e8cdd31f5c5c4e67810ab19e939d0b"
+    ],
+    "elapsedMs": 7338,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 1,
+    "records": 2,
+    "input": 21940,
+    "cached": 19167,
+    "uncached": 2773,
+    "output": 155,
+    "total": 22095
+  }
+]

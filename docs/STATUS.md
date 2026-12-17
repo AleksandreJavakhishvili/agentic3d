@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Matched visual review](../benchmarks/denoise/README.md#matched-full-views-and-details) found 6/8 correct component judgments with full images, 7/8 with local detail and 8/8 with full images and source differences. Two agents per condition reviewed the same four cases. Rust [inspect and renders](../native-agent/README.md#compare-saved-scenes) can now compare two saved scenes, including private shapes and finishes. Large or structural differences can return an explicit incomplete report.
+
 [Local visual review](../benchmarks/denoise/README.md#reviewing-local-changes) covered three edits and an unchanged control. Split sampling with guided filtering reduced eight-sample local RGB error on the pendant by 45% against raw at a 21% increase in median pair time. All three blind reviewers located the change but described the stone as changing. [Rust still comparisons](../native-agent/README.md#compare-saved-stills) now find a concentrated difference between saved images and optionally retrace that region at four times the linear resolution. A separate reviewer identified the metal change but remained uncertain about the bevel.
 
 [Eight two-turn pendant sessions](../benchmarks/catalog/README.md#two-deliveries-with-visual-review) passed both deliveries and image access checks. In the second round, native scalar diffs and help changes reduced median total tokens by 12.3% and active time by 14.6% against 6035e2f. Each arm had two sessions. The eight-sample images were noisy. A separate quality render shows the trade-off.

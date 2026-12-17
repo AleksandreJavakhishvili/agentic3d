@@ -233,3 +233,38 @@ node --import tsx benchmarks/denoise/detail.mjs .local/local-review
 ```
 
 The published detail images use the release binary. Two additional release retraces of the earlier saved project produced the same SHA-256 as the fresh release reproduction. The reviewer saw a debug retrace that differed in 19 of 524,288 decoded RGBA channels by one level each. This comparison does not establish bitwise equivalence across builds.
+
+### Matched full views and details
+
+Two fresh agents per condition reviewed the same four pairs. Within each condition one saw the order below and one saw its reverse. The full views were byte-identical after decoding across conditions. Each image had the earlier view on the left. The combined layout added a 16-sample detail underneath. The final condition instead supplied complete Rust `sceneDiff` records alongside the full views. The first four reviewers were blind to the edits. The final two received source evidence and were evaluated on interpreting it.
+
+![Setting change shown in context and detail](context.png)
+
+| Expected component and color direction | Full | Full and detail | Full and scene data |
+|---|---:|---:|---:|
+| Lower-left setting, gold to blue | 0/2 | 1/2 | 2/2 |
+| Lamp stem, copper to muted brass | 2/2 | 2/2 | 2/2 |
+| Unchanged pendant | 2/2 | 2/2 | 2/2 |
+| Top gem, white to pink | 2/2 | 2/2 | 2/2 |
+| **Correct judgments** | **6/8** | **7/8** | **8/8** |
+
+I scored the component and approximate direction manually. All errors identified the lower-left gem instead of its setting. All reviewers recognized the control. The descriptive IDs in the source records help identify the parts. This does not establish similar performance with anonymous assets.
+
+| Input | Total tokens per session | Uncached input | Agent seconds |
+|---|---|---|---|
+| Full | 32,981 / 21,732 | 2,775 / 2,570 | 12.32 / 9.57 |
+| Full and detail | 22,316 / 22,315 | 3,175 / 3,168 | 10.45 / 10.30 |
+| Full and scene data | 22,098 / 22,095 | 2,775 / 2,773 | 7.63 / 7.34 |
+
+[Session measurements](context-cost.json) include cached tokens and one repeated image view in the first full session. The four visual sessions ran concurrently. The two source sessions ran later. [Separate CLI timings](context-time.json) for the visual inputs ranged from 9 to 13 ms for full views and 321 to 1,064 ms with retracing. Agent seconds exclude image preparation. These are small internal trials. The extra view, session scheduling and caching make a general speed or billing claim unreliable.
+
+For a saved edit, check `sceneDiff.complete` and read the part and field changes first. Use full views to assess composition. Request detail to inspect how the material or edge looks. An incomplete source report needs additional inspection.
+
+Reproduce with the native release binary built with web export, from the studio root.
+
+```sh
+node --import tsx benchmarks/denoise/context.mjs .local/context
+node benchmarks/denoise/context-cost.mjs .local/context FULL1 BOTH1 BOTH2 FULL2 SOURCE1 SOURCE2
+```
+
+For each session, give a fresh medium-effort agent the [review prompt](context.txt), replacing HOME with a private folder holding only 0.png through 3.png. Copy the appropriate views in the table order for suffix 1 and reversed order for suffix 2. For SOURCE, use full views, replace the opening sentence with “Review using images and the following saved scene comparisons.” and append “Comparison records in image order” followed by the four generated JSON records, one per line. Pass the six complete session logs to the second command. It checks image hashes, source record presence and effort, then extracts usage counters. The visual-only runs used 7605f80. Regenerating with 7b88a10 reproduced all eight PNGs exactly.

@@ -1,0 +1,54 @@
+[
+  {
+    "key": "star7Seat",
+    "layout": "full",
+    "changedPixels": 234,
+    "elapsedMs": 10.827916999999957
+  },
+  {
+    "key": "star7Seat",
+    "layout": "both",
+    "detailSamples": 16,
+    "changedPixels": 234,
+    "elapsedMs": 785.0941670000001
+  },
+  {
+    "key": "star3",
+    "layout": "full",
+    "changedPixels": 42,
+    "elapsedMs": 12.466207999999824
+  },
+  {
+    "key": "star3",
+    "layout": "both",
+    "detailSamples": 16,
+    "changedPixels": 42,
+    "elapsedMs": 823.6120420000002
+  },
+  {
+    "key": "stem",
+    "layout": "full",
+    "changedPixels": 2057,
+    "elapsedMs": 8.902333999999883
+  },
+  {
+    "key": "stem",
+    "layout": "both",
+    "detailSamples": 16,
+    "changedPixels": 2057,
+    "elapsedMs": 320.83899999999994
+  },
+  {
+    "key": "control",
+    "layout": "full",
+    "changedPixels": 0,
+    "elapsedMs": 11.32870899999989
+  },
+  {
+    "key": "control",
+    "layout": "both",
+    "detailSamples": 16,
+    "changedPixels": 0,
+    "elapsedMs": 1064.0970419999999
+  }
+]
