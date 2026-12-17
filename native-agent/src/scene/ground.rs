@@ -1,4 +1,5 @@
 //! Ground selected root parts together, preserving every local child transform.
+mod footprint;
 use super::{
     evaluate, extents, json, present, valid_name, Deserialize, Object, Scene, Shape, Value,
 };
@@ -16,8 +17,11 @@ pub(crate) fn schema() -> Value {
             "floor":id,
             "planeZ":{"type":"number","description":"Horizontal plane in world mm"},
             "tolerance":{"type":"number","minimum":0,"default":DEFAULT_TOLERANCE},
+            "instances":{"type":"array","items":id,"minItems":1,"maxItems":2048,"description":"Movable prefab placements"},
+            "loadXY":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2,"description":"World load point in mm for support margin"},
+            "minMargin":{"type":"number","minimum":0,"description":"Require this load margin in mm"},
             "parts":{"type":"array","items":id,"minItems":1,"maxItems":2048,
-                "description":"Movable root parts, including all descendants. Defaults to all roots except the floor."},
+                "description":"Movable root parts, including all descendants. Omit both selections for all roots and instances except the floor."},
             "requireContacts":{"type":"array","items":id,"minItems":1,"maxItems":64,
                 "description":"Selected objects that must each touch the plane after translation"}
         }
@@ -33,6 +37,12 @@ struct Options {
     plane_z: Option<f64>,
     #[serde(default, deserialize_with = "present")]
     parts: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "present")]
+    instances: Option<Vec<String>>,
+    #[serde(default, rename = "loadXY", deserialize_with = "present")]
+    load_xy: Option<[f64; 2]>,
+    #[serde(default, deserialize_with = "present")]
+    min_margin: Option<f64>,
     #[serde(default, deserialize_with = "present")]
     require_contacts: Option<Vec<String>>,
     #[serde(default, deserialize_with = "present")]
@@ -54,6 +64,7 @@ struct Measurement {
     clearance: f64,
     summary: Value,
     contacts: BTreeMap<String, bool>,
+    footprint: Option<Value>,
 }
 
 pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String> {
@@ -69,7 +80,14 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
     if tolerance < 0.0 {
         return Err("Expected nonnegative grounding tolerance".into());
     }
+    if options
+        .min_margin
+        .is_some_and(|m| m < 0. || options.load_xy.is_none())
+    {
+        return Err("minMargin requires loadXY and a nonnegative distance".into());
+    }
     for (key, names, limit) in [
+        ("instances", &options.instances, 2048),
         ("parts", &options.parts, 2048),
         ("requireContacts", &options.require_contacts, 64),
     ] {
@@ -80,10 +98,7 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
         }
     }
     let Object(mut scene) = Object::<Scene>::deserialize(&*source).map_err(|e| e.to_string())?;
-    if !scene.prefabs.is_empty() || !scene.instances.is_empty() {
-        return Err("Grounding does not support prefabs or instances".into());
-    }
-    scene.validate()?;
+
     let floor = options.floor.as_deref();
     let height = match (floor, options.plane_z) {
         (None, Some(z)) => z,
@@ -97,7 +112,19 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
         }
         _ => return Err("Choose exactly one floor or planeZ".into()),
     };
+    let all = options.parts.is_none() && options.instances.is_none();
+    let copies: BTreeSet<_> = match options.instances {
+        Some(names) => names.into_iter().collect(),
+        None if all => scene.instances.keys().cloned().collect(),
+        None => BTreeSet::new(),
+    };
+    for id in &copies {
+        if !scene.instances.contains_key(id) {
+            return Err(format!("Unknown instance {id}"));
+        }
+    }
     let roots: BTreeSet<String> = match options.parts {
+        None if !all => BTreeSet::new(),
         Some(names) => names.into_iter().collect(),
         None => scene
             .parts
@@ -113,6 +140,20 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
             return Err(format!("Expected a movable root part: {name}"));
         }
     }
+    // Record placement ownership during expansion. Splitting IDs at underscores
+    // cannot distinguish a placement prefix from a local part name.
+    let mut selected = roots.clone();
+    let expand = |scene: &mut Scene, selected: &mut BTreeSet<String>| -> Result<(), String> {
+        if !scene.instances.is_empty() || !scene.prefabs.is_empty() {
+            super::prefab::expand(scene, None, |id, root| {
+                if copies.contains(id) {
+                    selected.insert(root.to_owned());
+                }
+            })?;
+        }
+        scene.validate()
+    };
+    expand(&mut scene, &mut selected)?;
     let measure = |scene: &Scene| -> Result<Measurement, String> {
         // Evaluation checks missing parents and cycles before walking the hierarchy.
         let frame = evaluate(scene, Some(source))?;
@@ -125,7 +166,7 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
             while let Some(parent) = scene.parts[root].parent.as_deref() {
                 root = parent;
             }
-            if !roots.contains(root) {
+            if !selected.contains(root) {
                 continue;
             }
             let (min, max, bottom) = extents(&frame, part);
@@ -168,7 +209,16 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
                 }
             }
         }
+        let footprint = if state(clearance, tolerance) == "contact" {
+            options
+                .load_xy
+                .map(|load| footprint::measure(&frame, &contacts, height, tolerance, load))
+                .transpose()?
+        } else {
+            None
+        };
         Ok(Measurement {
+            footprint,
             clearance,
             contacts,
             summary: json!({
@@ -188,10 +238,25 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
     let verified = if delta == 0. {
         &original
     } else {
-        for name in &roots {
-            scene.parts.get_mut(name).unwrap().position[2] += delta;
+        // Re-expand the actual edited placements so verification uses the same
+        // transform composition and coordinate limits as reopening the project.
+        if !copies.is_empty() {
+            let Object(mut candidate) =
+                Object::<Scene>::deserialize(&*source).map_err(|e| e.to_string())?;
+            for name in &copies {
+                candidate.instances.get_mut(name).unwrap().position[2] += delta;
+            }
+            for name in &roots {
+                candidate.parts.get_mut(name).unwrap().position[2] += delta;
+            }
+            expand(&mut candidate, &mut BTreeSet::new())?;
+            scene = candidate;
+        } else {
+            for name in &roots {
+                scene.parts.get_mut(name).unwrap().position[2] += delta;
+            }
+            scene.validate()?;
         }
-        scene.validate()?;
         moved = measure(&scene)?;
         &moved
     };
@@ -214,7 +279,22 @@ pub(crate) fn apply(source: &mut Value, options: &Value) -> Result<Value, String
         }
         report["verifiedContacts"] = json!(required);
     }
+    if let Some(footprint) = &verified.footprint {
+        if let Some(min) = options.min_margin {
+            let margin = footprint["marginMm"]
+                .as_f64()
+                .ok_or("Required load margin needs a nondegenerate support polygon")?;
+            if margin + EPSILON < min {
+                return Err(format!("Load margin {margin} mm below required {min} mm"));
+            }
+        }
+        report["footprint"] = footprint.clone();
+    }
     if delta != 0. {
+        for id in copies {
+            let z = &mut source["instances"][id]["position"][2];
+            *z = json!(z.as_f64().unwrap() + delta);
+        }
         for name in roots {
             source["parts"][&name]["position"][2] = json!(scene.parts[&name].position[2]);
         }
@@ -321,7 +401,10 @@ mod tests {
             json!({"planeZ":null}),
             json!({"planeZ":0,"tolerance":-1}),
             json!({"planeZ":0,"instances":["a"]}),
-            json!({"planeZ":0,"loadXY":[0,0]}),
+            json!({"planeZ":0,"loadXY":[0]}),
+            json!({"planeZ":0,"minMargin":1}),
+            json!({"planeZ":0,"loadXY":[0,0],"minMargin":-1}),
+            json!({"planeZ":0,"loadXY":[500,500],"minMargin":0}),
             json!({"floor":"floor","requireContacts":["handle"]}),
             json!({"planeZ":0,"parts":["handle"],"requireContacts":["pad"]}),
             json!({"planeZ":0,"requireContacts":vec!["pad";65]}),

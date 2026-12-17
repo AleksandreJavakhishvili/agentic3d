@@ -1,0 +1,15 @@
+{
+  "ground": {
+    "floor": "floor",
+    "requireContacts": ["front_L_pad", "front_R_pad", "rear_L_pad", "rear_R_pad"],
+    "loadXY": [0, -2],
+    "minMargin": 18
+  },
+  "bundle": true,
+  "width": 720,
+  "height": 480,
+  "samples": 96,
+  "sampler": "progressive",
+  "toneMapping": "filmic",
+  "denoise": "guided"
+}

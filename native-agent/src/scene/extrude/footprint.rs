@@ -84,7 +84,7 @@ fn intersects(a: Point, b: Point, c: Point, d: Point) -> bool {
         && cross(cd, sub(a, c)) * cross(cd, sub(b, c)) <= 0.0
 }
 
-fn outline(mut p: Vec<Point>) -> Result<Vec<Point>, String> {
+pub(in crate::scene) fn outline(mut p: Vec<Point>) -> Result<Vec<Point>, String> {
     let signed_area = area(&p);
     if signed_area.abs() <= 1e-10 {
         return Err("Expected a nonzero outline".into());

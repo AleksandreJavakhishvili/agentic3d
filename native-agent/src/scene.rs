@@ -587,7 +587,7 @@ impl Part {
 fn parse(source: &str) -> Result<Scene, String> {
     let Object(mut scene): Object<Scene> =
         serde_json::from_str(source).map_err(|e| e.to_string())?;
-    prefab::expand(&mut scene, source)?;
+    prefab::expand(&mut scene, Some(source), |_, _| {})?;
     scene.validate()?;
     Ok(scene)
 }

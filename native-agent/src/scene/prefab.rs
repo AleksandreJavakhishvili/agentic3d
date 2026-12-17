@@ -27,7 +27,7 @@ struct Body(#[serde(deserialize_with = "unique")] Names<Value>);
 #[serde(deny_unknown_fields)]
 pub(super) struct Placement {
     prefab: String,
-    position: Vector,
+    pub(super) position: Vector,
     #[serde(default)]
     rotation: Vector,
     #[serde(default, deserialize_with = "unique")]
@@ -75,7 +75,11 @@ pub(super) fn angles([x, y, z]: [Vector; 3]) -> Vector {
     [rx, z[0].atan2(cy), rz].map(f64::to_degrees)
 }
 
-pub(super) fn expand(scene: &mut Scene, source: &str) -> Result<(), String> {
+pub(super) fn expand(
+    scene: &mut Scene,
+    source: Option<&str>,
+    mut placed_root: impl FnMut(&str, &str),
+) -> Result<(), String> {
     if scene.prefabs.is_empty() && scene.instances.is_empty() {
         return Ok(());
     }
@@ -143,6 +147,7 @@ pub(super) fn expand(scene: &mut Scene, source: &str) -> Result<(), String> {
             if let Some(parent) = &template.parent {
                 part.parent = Some(object_id(&prefix, parent)?);
             } else {
+                placed_root(&prefix, &name);
                 let placed = pose.compose(Pose::local(template));
                 part.position = placed.origin;
                 if placement.rotation != [0.; 3] {
@@ -169,7 +174,9 @@ pub(super) fn expand(scene: &mut Scene, source: &str) -> Result<(), String> {
         struct Source {
             physics: Value,
         }
-        let Source { mut physics } = serde_json::from_str(source).map_err(|e| e.to_string())?;
+        let Source { mut physics } =
+            serde_json::from_str(source.ok_or("Missing prefab physics source")?)
+                .map_err(|e| e.to_string())?;
         let map = physics["bodies"]
             .as_object_mut()
             .ok_or("Expected physics bodies")?;

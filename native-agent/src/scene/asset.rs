@@ -1,4 +1,5 @@
 //! Source-space indexed geometry. Validate at the same precision as GLB.
+pub(super) mod lathe;
 pub(super) mod obj;
 const MAX_VERTICES: usize = 100_000;
 const MAX_TRIANGLES: usize = 200_000;

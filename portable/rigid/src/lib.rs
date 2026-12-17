@@ -165,7 +165,6 @@ mod wasm {
 
 // Synchronous single-buffer calls borrow the typed array for the call only.
 // The alias lets napi-derive use FromNapiValue for the slice.
-#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 type Packet<'a> = &'a mut [f64];
 
 mod normal;
@@ -956,8 +955,10 @@ pub fn playback_v2(packet: Packet<'_>) -> i32 {
 pub fn support_friction_v1(packet: Packet<'_>) -> i32 {
     support::friction::run(packet)
 }
-#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
-#[napi_derive::napi(js_name = "support_v1")]
+#[cfg_attr(
+    all(feature = "node", not(target_arch = "wasm32"), not(test)),
+    napi_derive::napi(js_name = "support_v1")
+)]
 pub fn support_v1(packet: Packet<'_>) -> i32 {
     support::run(packet)
 }

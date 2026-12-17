@@ -2,6 +2,7 @@
 //! check cap winding again on the actual GLB vertex representation.
 mod footprint;
 use super::{asset::cross, present, Geometry, Vector};
+pub(super) use footprint::outline;
 use serde::Deserialize;
 use serde_json::{json, Value};
 type Point = [f64; 2];

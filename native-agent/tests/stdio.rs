@@ -2372,6 +2372,196 @@ fn grounded_delivery_keeps_floor_in_still_and_replays_selected_glb() {
     fs::remove_dir_all(home).unwrap();
 }
 
+fn prefab_ground_scene(home: &Path) -> Value {
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["parts"] = json!({
+        "floor":{"shape":"box","material":"base","position":[0,0,0],"dimensions":[20,12,2]},
+        "post":{"shape":"box","material":"shell","position":[0.,0.,7.],"dimensions":[1,1,4]},
+        "pad":{"parent":"post","shape":"box","material":"base","position":[0,0,-3],"dimensions":[2,4,2]}
+    });
+    scene["prefabs"] = json!({"stand":{"parts":{
+        "bar":{"shape":"box","material":"shell","position":[0,0,0],"dimensions":[4,1,1]},
+        "foot":{"parent":"bar","shape":"box","material":"base","position":[3,0,0],"dimensions":[2,4,6]}
+    }}});
+    // The quarter turn puts the left foot's local +X face down. All three feet
+    // start at Z=3, with X spans [-8,-2], [-1,1], [7,9] and Y span [-2,2].
+    scene["instances"] = json!({
+        "left_arm":{"prefab":"stand","position":[-5.,0.,7.],"rotation":[0,90,0],"materials":{"foot":"opal"}},
+        "right":{"prefab":"stand","position":[5.,0.,6.]}
+    });
+    preview_call(
+        home,
+        "replace",
+        json!({"base":1,"label":"Three supports","scene":scene}),
+    );
+    scene
+}
+
+fn prefab_ground_bundle(home: &Path, ground: Value) -> (Value, Value) {
+    let receipt = preview_call(
+        home,
+        "render",
+        json!({"bundle":true,"width":64,"height":64,"samples":1,"ground":ground}),
+    );
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let read = |file: &Path| serde_json::from_slice::<Value>(&fs::read(file).unwrap()).unwrap();
+    let manifest = read(path);
+    let scene = read(&path.with_file_name("scene.json"));
+    assert!(manifest["request"].get("ground").is_none());
+    let gallery = preview_call(home, "renders", json!({"includeScene":true}));
+    let shot = gallery
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|shot| shot["id"] == receipt["renderId"])
+        .unwrap();
+    assert_eq!(shot["scene"], scene);
+    assert_eq!(shot["ground"], manifest["ground"]);
+    (manifest, scene)
+}
+
+#[test]
+fn prefab_ground_all_on_floor_preserves_authored_scene_and_reloads() {
+    let home = workspace();
+    let source = prefab_ground_scene(&home);
+    let ground = json!({"floor":"floor","requireContacts":["right_foot","pad","left_arm_foot"]});
+    let (manifest, scene) = prefab_ground_bundle(&home, ground.clone());
+    let report = &manifest["ground"];
+    assert_eq!(report["objects"], 6);
+    assert_eq!(report["planeZ"], 1.);
+    assert_eq!(report["before"]["state"], "floating");
+    assert_eq!(report["deltaZ"], -2.);
+    assert_eq!(report["verified"]["state"], "contact");
+    assert_eq!(report["verified"]["lowestCount"], 3);
+    assert_eq!(report["verifiedContacts"], ground["requireContacts"]);
+    assert!(report.get("footprint").is_none());
+    assert_eq!(manifest["instances"], 6);
+    assert_eq!(manifest["request"]["product"]["exclude"], json!(["floor"]));
+    let mut expected = source.clone();
+    expected["parts"]["post"]["position"][2] = json!(5.);
+    expected["instances"]["left_arm"]["position"][2] = json!(5.);
+    expected["instances"]["right"]["position"][2] = json!(4.);
+    assert_eq!(scene, expected);
+    assert_eq!(preview_call(&home, "inspect", json!({}))["scene"], source);
+    preview_call(
+        &home,
+        "replace",
+        json!({"base":2,"label":"Reopen grounded scene","scene":scene}),
+    );
+    let (reloaded, unchanged) = prefab_ground_bundle(&home, ground.clone());
+    assert_eq!(unchanged, scene);
+    assert_eq!(reloaded["ground"]["deltaZ"], 0.);
+    assert_eq!(
+        reloaded["ground"]["verifiedContacts"],
+        ground["requireContacts"]
+    );
+    assert_eq!(reloaded["sha256"], manifest["sha256"]);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn prefab_ground_exclusive_and_mixed_selections_measure_only_selected_contacts() {
+    let home = workspace();
+    let source = prefab_ground_scene(&home);
+    for (selection, objects, area, margin) in [
+        (
+            json!({"parts":["post"],"requireContacts":["pad"]}),
+            2,
+            8.,
+            -4.,
+        ),
+        (
+            json!({"instances":["left_arm"],"requireContacts":["left_arm_foot"]}),
+            2,
+            24.,
+            2.,
+        ),
+        (
+            json!({"parts":["post"],"instances":["left_arm"],"requireContacts":["pad"]}),
+            4,
+            36.,
+            2.,
+        ),
+    ] {
+        let mut ground = selection;
+        ground["planeZ"] = json!(4);
+        ground["loadXY"] = json!([-5, 0]);
+        let (manifest, scene) = prefab_ground_bundle(&home, ground.clone());
+        let mut expected = source.clone();
+        if ground.get("parts").is_some() {
+            expected["parts"]["post"]["position"][2] = json!(8.);
+        }
+        if ground.get("instances").is_some() {
+            expected["instances"]["left_arm"]["position"][2] = json!(8.);
+        }
+        assert_eq!(scene, expected, "{ground}");
+        let report = &manifest["ground"];
+        assert_eq!(report["objects"], objects);
+        assert_eq!(report["before"]["state"], "embedded");
+        assert_eq!(report["deltaZ"], 1.);
+        assert_eq!(report["verifiedContacts"], ground["requireContacts"]);
+        let footprint = &report["footprint"];
+        assert_eq!(footprint["vertices"], 4);
+        assert_eq!(footprint["loadXY"][0], -5.);
+        assert_eq!(footprint["loadXY"][1], 0.);
+        assert!((footprint["areaMm2"].as_f64().unwrap() - area).abs() < 1e-8);
+        assert!((footprint["marginMm"].as_f64().unwrap() - margin).abs() < 1e-8);
+        let edge = footprint["limitingEdgeXY"].as_array().unwrap();
+        assert_eq!(edge.len(), 2);
+        if margin < 0. {
+            assert_eq!(edge[0][0], -1.);
+            assert_eq!(edge[1][0], -1.);
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn prefab_ground_invalid_requests_publish_nothing() {
+    let home = workspace();
+    let source = prefab_ground_scene(&home);
+    let invalid = [
+        json!({"floor":"floor","parts":["floor"]}),
+        json!({"floor":"left_arm_bar"}),
+        json!({"floor":"floor","planeZ":0}),
+        json!({"instances":["right"]}),
+        json!({"planeZ":0,"parts":["pad"]}),
+        json!({"planeZ":0,"parts":["left_arm_bar"]}),
+        json!({"planeZ":0,"parts":["left_arm"]}),
+        json!({"planeZ":0,"parts":[]}),
+        json!({"planeZ":0,"instances":[]}),
+        json!({"planeZ":0,"instances":null}),
+        json!({"planeZ":0,"instances":["stand"]}),
+        json!({"planeZ":0,"instances":["right_foot"]}),
+        json!({"planeZ":0,"instances":["right"],"requireContacts":["left_arm_foot"]}),
+        json!({"planeZ":0,"parts":["post"],"requireContacts":["right_foot"]}),
+        json!({"floor":"floor","requireContacts":["left_arm"]}),
+        json!({"floor":"floor","requireContacts":["foot"]}),
+        json!({"floor":"floor","requireContacts":["left_arm_foot","left_arm_bar"]}),
+        json!({"floor":"floor","loadXY":null}),
+        json!({"floor":"floor","loadXY":[1]}),
+        json!({"floor":"floor","loadXY":[1,2,3]}),
+        json!({"floor":"floor","loadXY":[1,"2"]}),
+    ];
+    let render =
+        |ground: &Value| json!({"bundle":true,"width":64,"height":64,"samples":1,"ground":ground});
+    let mut requests: Vec<_> = invalid.iter().map(render).collect();
+    // The rotated bar fits on this floor but its descendant overhangs the edge.
+    let mut narrow = render(&json!({"floor":"floor","instances":["left_arm"]}));
+    narrow["changes"] = json!({"parts":{"floor":{"dimensions":[12,12,2]}}});
+    requests.push(narrow);
+    let calls = requests
+        .iter()
+        .map(|args| mcp_call("render", args.clone()))
+        .collect();
+    for (args, reply) in requests.iter().zip(mcp_results(&home, &[], calls)) {
+        assert_eq!(reply["isError"], true, "{args}: {reply}");
+    }
+    assert!(!home.join("renders").exists());
+    assert_eq!(preview_call(&home, "inspect", json!({}))["scene"], source);
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn invalid_products_never_publish_partial_deliveries() {
     let home = workspace();

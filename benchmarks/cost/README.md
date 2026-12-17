@@ -102,14 +102,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 6,995 | 2,542 | 994 | 2,035 | 1,185 | 755 |
-| Beacon Steps | 7,402 | 3,083 | 1,542 | 3,460 | 1,861 | 1,323 |
-| Harbor Porter | 7,323 | 3,004 | 1,463 | 3,381 | 1,782 | 1,244 |
-| Total | 21,720 | 8,629 | 3,999 | 8,876 | 4,828 | 3,322 |
+| Allegra | 7,093 | 2,542 | 994 | 2,035 | 1,185 | 755 |
+| Beacon Steps | 7,500 | 3,083 | 1,542 | 3,460 | 1,861 | 1,323 |
+| Harbor Porter | 7,421 | 3,004 | 1,463 | 3,381 | 1,782 | 1,244 |
+| Total | 22,014 | 8,629 | 3,999 | 8,876 | 4,828 | 3,322 |
 
 [Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.7%. Listing responses fell from 2,085 to 509 tokens. Each wrapped operation added seven tokens in this sample, so around 225 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 60.3% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,733 to 2,085 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.8% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,831 to 2,085 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

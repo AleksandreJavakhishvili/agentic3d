@@ -605,7 +605,22 @@ jq '{ground,product,request}' "$manifest"
 "$agent" export_glb '{"product":{"include":["shade","globe"],"heightMm":60,"turntableSeconds":6}}'
 ```
 
-For `render`, set `ground.floor` to an unrotated root box or `ground.planeZ` to a horizontal plane in world millimeters. The default selection is every assembly root except the floor. Supply `ground.parts` to move specific roots and all their descendants together. The floor must cover the selection. Set `ground.requireContacts` to IDs that must each touch after placement. The default tolerance is 0.001 mm. The report includes measured gaps before and after. This checks geometry only. It does not establish balance or dynamic stability. Prefabs, instances, animated and simulated projects and load-point checks remain outside this grounding path.
+### Ground a prefab assembly
+
+For `render`, set `ground.floor` to an unrotated root box or `ground.planeZ` to a horizontal plane in world millimeters. The default selection is every assembly root except the floor. Supply `ground.parts` to move specific roots and all their descendants together. The floor must cover the selection. Set `ground.requireContacts` to IDs that must each touch after placement. The default tolerance is 0.001 mm. The report includes measured gaps before and after. For static assemblies, use `ground.instances` to select prefab placements. Once either selection is supplied, the omitted one is empty. Contact IDs refer to expanded objects such as `front_L_pad`. Animated and simulated projects are unsupported here.
+
+Pass `ground.loadXY` in world millimeters to measure the signed distance to the nearest edge of the convex hull spanning floor contacts. Set `ground.minMargin` to reject degenerate support or insufficient clearance. This measures a supplied load point. It cannot predict tipping under acceleration or pressure distribution.
+
+From the project root with a release CLI and a fresh project, try the [stereo](../examples/stereo.json).
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:"Stereo",scene:.,select:[]}' examples/stereo.json | "$agent" replace -
+"$agent" render - < examples/stereo-delivery.json
+```
+
+After `npm run rigid:build`, run `node --import tsx benchmarks/ground/check.mjs` to compare native, SDK and WebAssembly support measurements and verify the speaker meshes in the GLB.
 
 For `export_glb` or `render` with `bundle:true`, `product.include` or `product.exclude` filters evaluated object IDs. Explicit selection replaces automatic floor exclusion and must retain required contacts. Selection, `heightMm` and `turntableSeconds` affect only the GLB. The clip rotates once around the selected horizontal bounds center in 0.1–3600 seconds. Choose a single pose for product export. Authored or physics motion export uses the separate `motion` option.
 
@@ -793,6 +808,8 @@ Inline assets use flat `positions` and zero-based `indices` arrays with optional
 Use `audit_meshes` with optional `changes.assets` to preview replacements without committing. Results count boundary edges, edges shared by more than two faces, winding conflicts, and supplied normals facing away from a triangle. Split indices count as distinct edges. The default page has 16 assets, with `offset` and `limit` up to 64 per page. Repair plans and subdivision evaluation still require the full host.
 
 ## Round the edges of a box
+
+A `lathe` revolves a profile of 2–128 radius and height pairs around Z. Only endpoints may touch the axis. Open ends close to the axis automatically. For example, `{"kind":"lathe","profile":[[12,0],[10,4],[6,6]],"segments":96}` makes a tapered solid. Use 8–256 segments (default 96).
 
 Define a named shape such as `{"kind":"roundedBox","size":[118,78,6],"radius":2,"segments":3}` under `shapes`. Set the part's shape to `procedural`, its asset to the shape name and its dimensions to the desired final size. Matching dimensions preserve the authored radius. The default is a unit cube with radius 0.1 and five segments. Use 1–16 segments and a radius strictly below half the shortest side. The generator rejects collapsed vertices at mesh precision. In Moon Orchard the rounded base is visual geometry. A separate box supplies the physical deck.
 
