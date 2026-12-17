@@ -15,11 +15,11 @@ export async function brief(mode) {
     const fixture = JSON.parse(readFileSync(new URL('../lamp/agentic3d/scene.json', import.meta.url)))
     return { fixture, part: 'part5', shared: 'part10', color: '#496588' }
   }
-  const [file, part, shared, newId, color] = cases[mode] ?? cases.character
+  const [file, part, shared, newId, color] = cases[mode === 'review' ? 'shape' : mode] ?? cases.character
   const fixture = JSON.parse(readFileSync(new URL('../../examples/' + file + '.json', import.meta.url)))
   // Both Rust builds accept indexed meshes. Freeze only the four extrusions
   // in their original normalized coordinates, retaining native diamond cuts.
-  if (mode === 'shape') fixture.shapes.brilliant.pavilionAngle ??= 40.75
+  if (['shape', 'review'].includes(mode)) fixture.shapes.brilliant.pavilionAngle ??= 40.75
   if (mode === 'glass') {
     const { tsImport } = await import('tsx/esm/api')
     const { evaluate } = await tsImport('../../src/sdk.ts', import.meta.url)
@@ -40,7 +40,8 @@ export async function brief(mode) {
 }
 export function order(mode) {
   if (mode === 'library') return ['shell', 'library', 'library', 'shell']
-  if (mode === 'delivery' || mode === 'shape') return ['prior', 'delivery', 'delivery', 'prior']
+  if (mode === 'delivery' || ['shape', 'review'].includes(mode))
+    return ['prior', 'delivery', 'delivery', 'prior']
   if (mode === 'index') return ['compact', 'index', 'index', 'compact']
   if (mode === 'finish' || mode === 'glass') return ['baseline', 'copy', 'copy', 'baseline']
   if (!['scoped', 'compact'].includes(mode)) throw Error('Choose scoped or compact')

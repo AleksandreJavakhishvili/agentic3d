@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Eight two-turn pendant sessions](../benchmarks/catalog/README.md#two-deliveries-with-visual-review) passed both deliveries and image access checks. In the second round, native scalar diffs and help changes reduced median total tokens by 12.3% and active time by 14.6% against 6035e2f. Each arm had two sessions. The eight-sample images were noisy. A separate quality render shows the trade-off.
+
 [Shared shape edits](../benchmarks/catalog/README.md#isolating-a-shared-procedural-shape) now support private copies in Rust and the SDK. Rust checks the saved base against the candidate before reporting isolated copies. Copy alone raised median total tokens by 6%. With verification both agents finished in three commands, while one of two previous-build sessions failed. Seven successful deliveries matched byte for byte.
 
 [Numeric edits](../native-agent/README.md#edit-individual-numbers) use scene JSON pointers in the Rust host and SDK. [Revising the Solara glass](../benchmarks/cost/README.md#revise-a-glass-panel) took 58.3% fewer serialized tokens in a scripted comparison that included discovery. The revised game won in offline Chrome at tick 264. [Twelve fresh sessions](../benchmarks/recovery/README.md#finding-and-revising-a-glass-panel) delivered identical HTML and PNGs. In a direct comparison against 244ee09, numeric edits and shape search together cut median total tokens from 151,484 to 63,717 and elapsed time from 62.1 to 25.5 seconds. Each arm had two sessions and one prior session recovered from a rejected inspection.

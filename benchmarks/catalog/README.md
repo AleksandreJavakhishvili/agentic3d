@@ -155,3 +155,37 @@ for v in 2 3; do
   jq -n --argjson v "$v" '{revision:$v,width:640,height:480,samples:128,sampler:"split",denoise:"guided",inline:false,changes:{camera:{eye:[18.6,-4.9,6.5],target:[15.93,0,2.04],span:2.92}}}' | "$agent" render -
 done
 ```
+
+## Two deliveries with visual review
+
+Each fresh agent received the [initial brief](review.txt) to give the pendant a rose finish. After it returned the bundle and inspected the image, the same agent received an [unannounced revision](review-change.txt) requiring a private extrusion and platinum finish on one setting. Each turn allowed ten commands and three minutes. The checker compares the PNG bytes returned to the agent in each turn with the delivered image. This establishes image access. Interpreting the image still requires judgment.
+
+The checker also verifies both revision snapshots, manifests, GLB and PNG regeneration, all twelve seat meshes for the local edit, and undo from the final revision. Time sums active turns and excludes the gap between them. Tokens include cached input, tool calls and unsuccessful attempts. Each round ran four agents concurrently on one machine, previous build first and last. No manual repairs were made.
+
+For reproduction, build separate release binaries with web export as above. Run the following from the studio root.
+
+```sh
+AGENTIC3D_BASELINE=/absolute/path/to/prior node benchmarks/catalog/setup.mjs review
+# Send review.txt to a fresh agent per folder, substituting its path for HOME.
+# After each first response, record the boundary for that folder.
+wc -l < "$folder/calls" > "$folder/first-count"
+# Send review-change.txt to each original session and wait for completion.
+node benchmarks/catalog/check.mjs --review HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```
+
+For the first round, command boundaries were reconstructed from the second help call in each wrapper log. The second round recorded counts before sending each follow-up.
+
+| Round | Build | Passed | Total tokens | Active seconds | Rejected commands |
+|---|---|---:|---|---|---|
+| [Private copy](review.json) | c8a88e3 | 2/2 | 182,246 / 214,186 | 56.8 / 65.4 | 1 / 1 |
+| Private copy | 6035e2f | 2/2 | 182,100 / 211,012 | 54.3 / 60.0 | 0 / 2 |
+| [Scalar diff](review-diff.json) | 6035e2f | 2/2 | 215,824 / 196,158 | 61.0 / 55.5 | 1 / 1 |
+| Scalar diff | 65b0b10 | 2/2 | 196,130 / 165,095 | 52.9 / 46.6 | 0 / 0 |
+
+All sixteen deliveries passed. The first round saved just 0.8% of median tokens. In the second round the native diff receipt and revised help reduced median total tokens by 12.3% and active time by 14.6%. Both builds used the same copy feature in that round. Two agents per arm cannot establish a general advantage, distinguish help from receipt effects or predict billed cost. This is an internal comparison. The later SHA-256 read-back change was outside these runs.
+
+| Delivered review image | Separate quality render |
+|---|---|
+| ![Eight samples](review.png) | ![128 samples with guided denoising](review-final.png) |
+
+The platinum rim sits near four o'clock. The small bevel is hard to judge at this scale. The whole pendant fits, but colored noise obscures the stones at eight samples. The separate render uses revision 4 with `{"width":800,"height":600,"samples":128,"sampler":"split","denoise":"guided","inline":false}`. The higher sampling and denoising make the center facets easier to see. Edges still look angular around the bail.

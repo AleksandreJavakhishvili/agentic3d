@@ -1,0 +1,178 @@
+[
+  {
+    "catalog": "prior",
+    "elapsedMs": 56806,
+    "turnMs": [
+      31760,
+      25046
+    ],
+    "model": "gpt-6.3-astra",
+    "calls": 12,
+    "records": 14,
+    "input": 180767,
+    "cached": 173632,
+    "uncached": 7135,
+    "output": 1479,
+    "total": 182246,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 14,
+    "inspections": 8,
+    "errors": 1,
+    "reviewed": [
+      1,
+      1
+    ],
+    "writes": [
+      "edit",
+      "replace"
+    ],
+    "turnInvocations": [
+      7,
+      7
+    ],
+    "artifacts": [
+      {
+        "glb": "6f01685b3073bc8dc3ee0586cae3832eb996ef591d3d06e79086e12d0b2f06d2",
+        "png": "d7b18cfcfb6d4d416543feb353d38b3d11192ff437a5dfd10a6733e5118bbcf1"
+      },
+      {
+        "glb": "31754f4b4e9ea631d95297999e5ca24162ec6480d325a504685541b54f3f374d",
+        "png": "62fa93b651003c826358a4ffbd32511da2229ff2c5b6f52e3767f0709e6564a1"
+      }
+    ],
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 54303,
+    "turnMs": [
+      34203,
+      20100
+    ],
+    "model": "gpt-6.3-astra",
+    "calls": 12,
+    "records": 14,
+    "input": 180905,
+    "cached": 174045,
+    "uncached": 6860,
+    "output": 1195,
+    "total": 182100,
+    "effort": "medium",
+    "reasoning": 9,
+    "invocations": 11,
+    "inspections": 4,
+    "errors": 0,
+    "reviewed": [
+      1,
+      1
+    ],
+    "writes": [
+      "edit",
+      "edit"
+    ],
+    "turnInvocations": [
+      8,
+      3
+    ],
+    "artifacts": [
+      {
+        "glb": "6f01685b3073bc8dc3ee0586cae3832eb996ef591d3d06e79086e12d0b2f06d2",
+        "png": "d7b18cfcfb6d4d416543feb353d38b3d11192ff437a5dfd10a6733e5118bbcf1"
+      },
+      {
+        "glb": "31754f4b4e9ea631d95297999e5ca24162ec6480d325a504685541b54f3f374d",
+        "png": "62fa93b651003c826358a4ffbd32511da2229ff2c5b6f52e3767f0709e6564a1"
+      }
+    ],
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 59956,
+    "turnMs": [
+      36681,
+      23275
+    ],
+    "model": "gpt-6.3-astra",
+    "calls": 14,
+    "records": 16,
+    "input": 209549,
+    "cached": 202344,
+    "uncached": 7205,
+    "output": 1463,
+    "total": 211012,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 15,
+    "inspections": 7,
+    "errors": 2,
+    "reviewed": [
+      1,
+      1
+    ],
+    "writes": [
+      "edit",
+      "edit"
+    ],
+    "turnInvocations": [
+      10,
+      5
+    ],
+    "artifacts": [
+      {
+        "glb": "6f01685b3073bc8dc3ee0586cae3832eb996ef591d3d06e79086e12d0b2f06d2",
+        "png": "d7b18cfcfb6d4d416543feb353d38b3d11192ff437a5dfd10a6733e5118bbcf1"
+      },
+      {
+        "glb": "31754f4b4e9ea631d95297999e5ca24162ec6480d325a504685541b54f3f374d",
+        "png": "62fa93b651003c826358a4ffbd32511da2229ff2c5b6f52e3767f0709e6564a1"
+      }
+    ],
+    "passed": true
+  },
+  {
+    "catalog": "prior",
+    "elapsedMs": 65373,
+    "turnMs": [
+      35631,
+      29742
+    ],
+    "model": "gpt-6.3-astra",
+    "calls": 14,
+    "records": 16,
+    "input": 212660,
+    "cached": 204976,
+    "uncached": 7684,
+    "output": 1526,
+    "total": 214186,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 16,
+    "inspections": 10,
+    "errors": 1,
+    "reviewed": [
+      1,
+      1
+    ],
+    "writes": [
+      "edit",
+      "replace"
+    ],
+    "turnInvocations": [
+      8,
+      8
+    ],
+    "artifacts": [
+      {
+        "glb": "6f01685b3073bc8dc3ee0586cae3832eb996ef591d3d06e79086e12d0b2f06d2",
+        "png": "d7b18cfcfb6d4d416543feb353d38b3d11192ff437a5dfd10a6733e5118bbcf1"
+      },
+      {
+        "glb": "31754f4b4e9ea631d95297999e5ca24162ec6480d325a504685541b54f3f374d",
+        "png": "62fa93b651003c826358a4ffbd32511da2229ff2c5b6f52e3767f0709e6564a1"
+      }
+    ],
+    "passed": true
+  }
+]

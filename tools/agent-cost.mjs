@@ -3,8 +3,10 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
 // A complete, isolated task per file. Never print instructions or tool payloads.
-export async function usage(file, { timing = false, reasoning = false } = {}) {
-  let start, end
+export async function usage(file, { timing = false, reasoning = false, expectedTurns = 1 } = {}) {
+  let start, initialRecords
+  const stages = []
+  if (!Number.isSafeInteger(expectedTurns) || expectedTurns < 1) throw Error('Invalid turn count')
   const models = new Set()
   let total,
     turns = 0,
@@ -19,20 +21,26 @@ export async function usage(file, { timing = false, reasoning = false } = {}) {
     if (type === 'response_item' && ['function_call', 'custom_tool_call'].includes(p.type)) calls++
     if (type !== 'event_msg') continue
     if (p.type === 'task_started') {
+      if (turns !== completed) throw Error('Overlapping tasks')
+      initialRecords = records
       turns++
       start = Date.parse(timestamp)
     }
     if (p.type === 'task_complete') {
+      if (turns !== completed + 1) throw Error('Unexpected task completion')
+      if (expectedTurns > 1 && records === initialRecords) throw Error('Missing usage for a turn')
       completed++
-      end = Date.parse(timestamp)
+      const elapsedMs = Date.parse(timestamp) - start
+      if (timing && !(elapsedMs >= 0)) throw Error('Missing or out-of-order task timestamps')
+      stages.push(elapsedMs)
     }
     if (p.type === 'token_count' && p.info?.total_token_usage) {
       total = p.info.total_token_usage
       records++
     }
   }
-  if (!total || turns !== 1 || completed !== 1 || models.size !== 1)
-    throw Error('Expected one complete single-model task with usage counters')
+  if (!total || turns !== expectedTurns || completed !== expectedTurns || models.size !== 1)
+    throw Error('Expected complete single-model tasks with usage counters')
   const {
     input_tokens: input,
     cached_input_tokens: cached,
@@ -46,9 +54,10 @@ export async function usage(file, { timing = false, reasoning = false } = {}) {
   )
     throw Error('Inconsistent token counters')
   if (total.cache_write_input_tokens) throw Error('Cache write pricing requires a separate rate')
-  if (timing && !(end >= start)) throw Error('Missing or out-of-order task timestamps')
+
   return {
-    ...(timing ? { elapsedMs: end - start } : {}),
+    ...(timing ? { elapsedMs: stages.reduce((a, b) => a + b, 0) } : {}),
+    ...(timing && expectedTurns > 1 ? { turnMs: stages } : {}),
     ...(reasoning ? { reasoning: total.reasoning_output_tokens ?? null } : {}),
     model: [...models][0],
     calls,

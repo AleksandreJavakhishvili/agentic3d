@@ -17,10 +17,24 @@ function only(home, dir, file) {
   return join(root, entries[0], file)
 }
 
-async function verify(home, fused) {
+async function verify(home, fused, stage = 0) {
+  const review = mode === 'review'
+  const [width, height, samples] = review ? [640, 480, 8] : [320, 240, 4]
   const { fixture, part, shared, newId, color } = await brief(mode)
   const cold = mode === 'library'
-  const revision = cold ? 2 : 3
+  const revision = cold ? 2 : 3 + stage
+  const bundle = (file) => {
+    if (!review) return only(home, 'renders', file)
+    const root = join(home, 'renders')
+    const entries = readdirSync(root)
+    assert.equal(entries.length, 2)
+    const matches = entries.filter(
+      (id) => JSON.parse(readFileSync(join(root, id, 'delivery.json'))).revision === revision,
+    )
+    assert.equal(matches.length, 1)
+    return join(root, matches[0], file)
+  }
+  if (stage) fixture.materials.gold.color = '#e99478'
   const original = run(home, 'inspect', { revision: revision - 1 }).scene
   const expected = structuredClone(fixture)
   if (cold) {
@@ -28,33 +42,40 @@ async function verify(home, fused) {
     expected.materials[fixture.parts[part].material].color = color
   } else {
     assert.deepEqual(original, fixture)
-    if (mode === 'shape') {
-      expected.shapes[newId] = { ...fixture.shapes[fixture.parts[part].asset], bevel: 0.18 }
-      expected.parts[part].asset = newId
+    if (review || mode === 'shape') {
+      if (review && !stage) expected.materials.gold.color = '#e99478'
+      else {
+        if (review) {
+          expected.materials.platinum = { ...fixture.materials.gold, color: '#e7efff', roughness: 0.09 }
+          expected.parts[part].material = 'platinum'
+        }
+        expected.shapes[newId] = { ...fixture.shapes[fixture.parts[part].asset], bevel: 0.18 }
+        expected.parts[part].asset = newId
+      }
     } else {
       expected.materials[newId] = { ...fixture.materials[fixture.parts[part].material], color }
       expected.parts[part].material = newId
     }
   }
-  const current = run(home, 'inspect', {})
+  const current = run(home, 'inspect', review && !stage ? { revision } : {})
   assert.equal(current.revision, revision)
   assert.deepEqual(current.scene, expected)
-  const asset = only(home, fused ? 'renders' : 'exports', 'model.glb')
+  const asset = fused ? bundle('model.glb') : only(home, 'exports', 'model.glb')
   if (fused) {
-    assert.deepEqual(JSON.parse(readFileSync(only(home, 'renders', 'scene.json'))), expected)
-    const manifest = JSON.parse(readFileSync(only(home, 'renders', 'delivery.json')))
+    assert.deepEqual(JSON.parse(readFileSync(bundle('scene.json'))), expected)
+    const manifest = JSON.parse(readFileSync(bundle('delivery.json')))
     assert.equal(manifest.revision, revision)
     for (const file of ['scene.json', 'render.png', 'model.glb']) {
-      assert.equal(manifest.sha256[file], digest(only(home, 'renders', file)))
+      assert.equal(manifest.sha256[file], digest(bundle(file)))
     }
   }
-  const png = only(home, 'renders', 'render.png')
-  const shot = JSON.parse(readFileSync(only(home, 'renders', 'shot.json')))
+  const png = bundle('render.png')
+  const shot = JSON.parse(readFileSync(bundle('shot.json')))
   assert.equal(shot.revision, revision)
-  assert.equal(shot.samples, 4)
+  assert.equal(shot.samples, samples)
   assert.deepEqual(shot.scene, expected)
   const image = PNG.sync.read(readFileSync(png))
-  assert.deepEqual([image.width, image.height], [320, 240])
+  assert.deepEqual([image.width, image.height], [width, height])
   const glb = await loadGlb(asset)
   for (const id of [part, shared]) {
     const part = glb.scene.getObjectByName(id)
@@ -70,7 +91,7 @@ async function verify(home, fused) {
   const temp = mkdtempSync(join(tmpdir(), 'catalog-check-'))
   try {
     cpSync(join(home, 'studio.sqlite'), join(temp, 'studio.sqlite'))
-    if (mode === 'shape') {
+    if (mode === 'shape' || stage) {
       const before = await loadGlb(run(temp, 'export_glb', { revision: revision - 1 }).asset)
       const originalSeat = fixture.parts[part].asset
       const seats = Object.keys(fixture.parts).filter((id) => fixture.parts[id].asset === originalSeat)
@@ -82,14 +103,12 @@ async function verify(home, fused) {
       }
     }
     assert.equal(digest(run(temp, 'export_glb', { revision }).asset), digest(asset))
-    assert.equal(
-      digest(run(temp, 'render', { revision, width: 320, height: 240, samples: 4 }).png),
-      digest(png),
-    )
-    assert.deepEqual(
-      run(temp, 'restore', { base: revision, revision: revision - 1, label: 'Undo' }).scene,
-      original,
-    )
+    assert.equal(digest(run(temp, 'render', { revision, width, height, samples }).png), digest(png))
+    if (!review || stage)
+      assert.deepEqual(
+        run(temp, 'restore', { base: revision, revision: revision - 1, label: 'Undo' }).scene,
+        original,
+      )
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }
@@ -98,6 +117,7 @@ async function verify(home, fused) {
 
 const args = process.argv.slice(2)
 const mode = [
+  '--review',
   '--shape',
   '--library',
   '--delivery',
@@ -112,7 +132,7 @@ assert.equal(args.length, 8)
 const rows = []
 for (const catalog of order(mode)) {
   const [home, log] = args.splice(0, 2)
-  const data = await usage(log, { timing: true })
+  const data = await usage(log, { timing: true, expectedTurns: mode === 'review' ? 2 : 1 })
   const events = readFileSync(log, 'utf8')
     .trim()
     .split('\n')
@@ -156,30 +176,60 @@ for (const catalog of order(mode)) {
       )
     }
     const writes = commands.filter((c) => c === 'edit 0' || c === 'replace 0')
-    if (mode === 'shape') row.write = writes[0]?.split(' ')[0] ?? null
-    const fused =
-      writes.length === 1 &&
-      ['shape', 'delivery', 'library'].includes(mode) &&
-      !commands.includes('render 0')
-    if (mode === 'delivery' || mode === 'shape') {
-      row.fused = fused
-      row.redundantExport = fused && commands.includes('export_glb 0')
-    }
-    assert.equal(writes.length, 1, 'Expected exactly one successful save')
-    assert.equal(commands.filter((c) => c === 'render 0').length, fused ? 0 : 1)
-    if (mode !== 'shape') assert.equal(writes[0], mode === 'library' ? 'replace 0' : 'edit 0')
-    assert.equal(
-      commands.filter((c) => c === 'export_glb 0').length,
-      fused && !row.redundantExport ? 0 : 1,
-    )
-    if (row.redundantExport) {
+    if (mode === 'review') {
+      const turns = []
+      for (const { type, payload } of events) {
+        if (type === 'event_msg' && payload.type === 'task_started') turns.push({ images: [] })
+        if (type !== 'response_item') continue
+        if (!Array.isArray(payload.output)) continue
+        for (const item of payload.output)
+          if (item.type === 'input_image') {
+            turns.at(-1).images.push(
+              createHash('sha256')
+                .update(Buffer.from(item.image_url.split(',')[1], 'base64'))
+                .digest('hex'),
+            )
+          }
+      }
+      row.reviewed = turns.map((t) => t.images.length)
+      row.writes = writes.map((c) => c.split(' ')[0])
+      assert.equal(writes.length, 2)
+      const split = Number(readFileSync(join(home, 'first-count'), 'utf8'))
+      row.turnInvocations = [split, commands.length - split]
+      assert.ok(row.turnInvocations.every((n) => Number.isInteger(n) && n > 0 && n <= 10))
+      assert.ok(data.turnMs.every((ms) => ms <= 180000))
+      row.artifacts = []
+      for (const [i, turn] of turns.entries()) {
+        const files = await verify(home, true, i)
+        assert.ok(turn.images.includes(files.png), 'Delivered image missing from turn')
+        row.artifacts.push(files)
+      }
+    } else {
+      if (mode === 'shape') row.write = writes[0]?.split(' ')[0] ?? null
+      const fused =
+        writes.length === 1 &&
+        ['shape', 'delivery', 'library'].includes(mode) &&
+        !commands.includes('render 0')
+      if (mode === 'delivery' || mode === 'shape') {
+        row.fused = fused
+        row.redundantExport = fused && commands.includes('export_glb 0')
+      }
+      assert.equal(writes.length, 1, 'Expected exactly one successful save')
+      assert.equal(commands.filter((c) => c === 'render 0').length, fused ? 0 : 1)
+      if (mode !== 'shape') assert.equal(writes[0], mode === 'library' ? 'replace 0' : 'edit 0')
       assert.equal(
-        digest(only(home, 'exports', 'model.glb')),
-        digest(only(home, 'renders', 'model.glb')),
+        commands.filter((c) => c === 'export_glb 0').length,
+        fused && !row.redundantExport ? 0 : 1,
       )
+      if (row.redundantExport) {
+        assert.equal(
+          digest(only(home, 'exports', 'model.glb')),
+          digest(only(home, 'renders', 'model.glb')),
+        )
+      }
+      assert.ok(commands.length <= 10 && data.elapsedMs <= 180000)
+      row.artifacts = await verify(home, fused)
     }
-    assert.ok(commands.length <= 10 && data.elapsedMs <= 180000)
-    row.artifacts = await verify(home, fused)
     row.passed = true
   } catch (error) {
     row.passed = false

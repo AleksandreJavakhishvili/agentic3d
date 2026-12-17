@@ -37,6 +37,26 @@ test('agent accounting reads cumulative counters once and prices cache hits sepa
   Object.assign(lines.at(-1)!, { timestamp: '2026-12-15T15:00:20.361Z' })
   save()
   assert.equal((await usage(path, { timing: true })).elapsedMs, 625213)
+  lines.push(
+    Object.assign(
+      { type: 'event_msg', payload: { type: 'task_started' } },
+      { timestamp: '2026-12-15T16:00:00.000Z' },
+    ),
+    { type: 'event_msg', payload: count(30) },
+    Object.assign(
+      { type: 'event_msg', payload: { type: 'task_complete' } },
+      { timestamp: '2026-12-15T16:00:02.000Z' },
+    ),
+  )
+  save()
+  await assert.rejects(usage(path), /complete/)
+  const pair = await usage(path, { timing: true, expectedTurns: 2 })
+  assert.deepEqual(pair.turnMs, [625213, 2000])
+  assert.equal(pair.elapsedMs, 627213)
+  assert.equal(pair.total, 34)
+  lines.splice(-2, 1)
+  save()
+  await assert.rejects(usage(path, { expectedTurns: 2 }), /Missing usage/)
   lines.pop()
   save()
   await assert.rejects(usage(path), /complete/)
