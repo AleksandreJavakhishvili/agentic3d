@@ -17,6 +17,30 @@ inline float smoothstep(float a,float b,float x) {
 }
 #endif
 
+// A guide normally stores normal, depth, signed material and variance.
+// When two matte materials share a pixel, reuse the invalidated normal
+// for both IDs and the first material's sample count. Negative depth
+// distinguishes this case from a miss, texture or unsupported mixture.
+#ifdef __METAL_VERSION__
+inline void recordPrimary(device float *g, U index, V n, float depth, float id) {
+#else
+inline void recordPrimary(float *g, U index, V n, float depth, float id) {
+#endif
+    if (!index) {
+        g[0]=n.x; g[1]=n.y; g[2]=n.z; g[3]=depth; g[4]=id;
+    } else if (g[3]<0) {
+        if (id==g[0]) g[2]+=1;
+        else if (id!=g[1]) g[3]=0;
+    } else if (g[4]!=id) {
+        if (g[4]>0 && id>0) {
+            g[0]=g[4]; g[1]=id; g[2]=float(index); g[3]=-1;
+        }
+        g[4]=0;
+    } else if (id>0 && dot(n,V{g[0],g[1],g[2]})<.95f) {
+        g[4]=0;
+    }
+}
+
 // Beer-Lambert transmittance for a segment inside a homogeneous solid.
 // Keep reference RGB and distance separate to avoid rounding to white for
 // weak absorption or underflow to black for sub-millimetre reference lengths.

@@ -139,7 +139,7 @@ kernel void trace(
                 }
                 prevPdf=0;
                 if(missed&&!floorHit){
-                    if(guided && depth==0) guide[4]=0;
+                    if(guided && depth==0) { guide[3]=0; guide[4]=0; }
                     sum+=throughput*tent(r.direction,camera[3].w)*env;
                     break;
                 }
@@ -178,13 +178,7 @@ kernel void trace(
                 }
                 // Rust display::Guide uses signed material IDs and depth in pixels.
                 if(guided && depth==0){
-                    if(s==0){
-                        guide[0]=guideNormal.x; guide[1]=guideNormal.y; guide[2]=guideNormal.z;
-                        guide[3]=distance/pixelWidth; guide[4]=materialId;
-                    }else if(guide[4]!=materialId || (materialId>0 &&
-                             dot(guideNormal,float3(guide[0],guide[1],guide[2]))<.95f)){
-                        guide[4]=0;
-                    }
+                    recordPrimary(guide,s,guideNormal,distance/pixelWidth,materialId);
                 }
                 bool conductor=material.w==1.f;
                 if(material.w<.5f || (conductor && properties.x>=.04f)){

@@ -205,7 +205,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
     "motion":{"type":"object","description":"With bundle:true, animate the GLB from authored tracks. time selects only the PNG.","properties":{"fps":{"type":"integer","minimum":1,"maximum":240}},"additionalProperties":false},
     "ground":super::ground::schema(),"product":super::glb::product::schema(),"bundle":{"type":"boolean"},"inline":{"type":"boolean"},
-    "denoise":{"enum":[false,true,"guided","robust"],"default":false}
+    "denoise":{"enum":[false,true,"guided","robust","diffuse"],"default":false}
     })
 }
 
@@ -327,9 +327,9 @@ fn trace(
     let passes = exposures.len();
     let area = (options.width * options.height) as usize;
     let mut pixels = vec![[0f32; 4]; area * passes];
-    let robust = receipt["denoise"] == "robust";
-    let mut guides =
-        (robust || receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
+    let diffuse_variance = matches!(receipt["denoise"].as_str(), Some("robust" | "diffuse"));
+    let mut guides = (diffuse_variance || receipt["denoise"] == "guided")
+        .then(|| vec![Guide::default(); pixels.len()]);
     let threads = if receipt["backend"] == "metal" {
         #[cfg(all(feature = "metal", target_os = "macos"))]
         {
@@ -356,7 +356,7 @@ fn trace(
                     .as_mut()
                     .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
                 std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
-                robust || options.samples <= 16,
+                diffuse_variance || options.samples <= 16,
                 error.as_mut_ptr(),
                 error.len(),
             )

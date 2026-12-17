@@ -56,14 +56,15 @@ pub fn develop(
 
     if denoise {
         let mut fine = vec![[0.0; 4]; pixels.len()];
+        let diffuse = options["denoise"] == "diffuse";
         if options["denoise"] == "robust" {
             outliers::suppress(&mut pixels, width as usize, guides.ok_or("Missing guides")?);
         }
-        filter(&pixels, &mut fine, width as usize, 1, 0.13, 0.065, guides);
-        filter(&fine, &mut pixels, width as usize, 2, 0.018, 0.012, guides);
+        filter(&pixels, &mut fine, width as usize, 1, diffuse, guides);
+        filter(&fine, &mut pixels, width as usize, 2, diffuse, guides);
         if guides.is_some() && (2..=16).contains(&samples) {
             // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
-            filter(&pixels, &mut fine, width as usize, 4, 0., 0.012, guides);
+            filter(&pixels, &mut fine, width as usize, 4, diffuse, guides);
             pixels = fine;
         }
     }
@@ -166,17 +167,58 @@ pub(crate) fn srgb(x: f64) -> Result<u8, String> {
     Ok((255.0 * encoded).round() as u8)
 }
 
+// Resolve a two-material boundary from adjacent unmixed radiance. Keep
+// the ordinary filter when either material lacks local evidence.
+fn resolve_edge(src: &[[f32; 4]], guides: &[Guide], i: usize, width: usize) -> [f32; 4] {
+    let [first, second, hits, _, _, _] = guides[i];
+    let mut result = src[i];
+    let fraction = hits / result[3];
+    let (x, y) = (i % width, i / width);
+    let mut weight = [0.; 2];
+    let mut sums = [[0.; 3]; 2];
+    for row in y.saturating_sub(1)..=(y + 1).min(src.len() / width - 1) {
+        for col in x.saturating_sub(1)..=(x + 1).min(width - 1) {
+            let j = row * width + col;
+            let id = guides[j][4];
+            let side = if id == first {
+                0
+            } else if id == second {
+                1
+            } else {
+                continue;
+            };
+            let w = if row == y || col == x { 2. } else { 1. };
+            weight[side] += w;
+            for (channel, sum) in sums[side].iter_mut().enumerate() {
+                *sum += src[j][channel] * w;
+            }
+        }
+    }
+    if weight[0] > 0. && weight[1] > 0. {
+        for (c, v) in result[..3].iter_mut().enumerate() {
+            let estimate =
+                fraction * sums[0][c] / weight[0] + (1. - fraction) * sums[1][c] / weight[1];
+            *v += 0.85 * (estimate - *v);
+        }
+    }
+    result
+}
+
 // Match denoise.ts: accumulate in double precision and round to f32 between passes.
 fn filter(
     src: &[[f32; 4]],
     dst: &mut [[f32; 4]],
     width: usize,
     step: usize,
-    bandwidth: f64,
-    floor: f64,
+    diffuse: bool,
     guides: Option<&[Guide]>,
 ) {
     let height = src.len() / width;
+    let (bandwidth, floor) = match step {
+        1 => (0.13, 0.065),
+        2 => (0.018, 0.012),
+        _ => (0., 0.012),
+    };
     // Only the first pass sees independent samples.
     let confidence = |count: f64| {
         if step == 1 && count != 0.0 {
@@ -200,7 +242,10 @@ fn filter(
                         && (y + 1 == height || g[i + width][4] == id)
                 })
             {
-                dst[i] = src[i];
+                dst[i] = match guides {
+                    Some(g) if diffuse && g[i][3] < 0. => resolve_edge(src, g, i, width),
+                    _ => src[i],
+                };
                 continue;
             }
             let [r, g, b, count] = src[i].map(f64::from);
@@ -271,6 +316,18 @@ fn filter(
                                     tolerance =
                                         tolerance.max(scale * noise / count.min(samples).max(1.0));
                                 }
+                                // Noise estimates are for independent input samples.
+                                // Discount them as the spatial support grows. The
+                                // radiance cap limits bleeding across shadow edges.
+                                if diffuse && count >= 2. && variance > 0. {
+                                    let (gain, cap) = match step {
+                                        1 => (3., 1.),
+                                        2 => (0.6, 0.35),
+                                        _ => (0.12, 0.10),
+                                    };
+                                    let noise = f64::from(variance + neighbor.min(variance));
+                                    tolerance = tolerance.max((gain * noise).min(cap * scale));
+                                }
                             }
                         }
                     }
@@ -299,12 +356,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn boundary_uses_observed_coverage_and_both_materials() {
+        let red = [1., 0., 0., 8.];
+        let blue = [0., 0., 1., 8.];
+        let src = [red, [0., 0., 0., 8.], blue];
+        let mut guides = [
+            [0., 0., 1., 5., 2., 0.],
+            [2., 3., 2., -1., 0., 0.],
+            [0., 0., 1., 10., 3., 0.],
+        ];
+        let pass = |g: &[Guide], diffuse| {
+            let mut dst = [[0.; 4]; 3];
+            filter(&src, &mut dst, 3, 4, diffuse, Some(g));
+            dst[1]
+        };
+        let out = pass(&guides, true);
+        assert!((out[0] - 0.85 * 0.25).abs() < 1e-6);
+        assert!((out[2] - 0.85 * 0.75).abs() < 1e-6);
+        assert_eq!(out[3], 8.);
+        assert_eq!(pass(&guides, false), src[1]);
+        guides[2][4] = 4.;
+        assert_eq!(pass(&guides, true), src[1]);
+        guides[2][4] = 3.;
+        guides[1][3] = 0.;
+        assert_eq!(pass(&guides, true), src[1]);
+    }
+
+    #[test]
+    fn diffuse_variance_controls_only_compatible_matte_samples() {
+        let noisy = [0., 0., 1., 4., 1., 0.2];
+        let stable = [0., 0., 1., 4., 1., 0.];
+        let src = [[0.1, 0.1, 0.1, 8.], [0.6, 0.6, 0.6, 8.]];
+        let pass = |center, other, diffuse| {
+            let mut dst = [[0.; 4]; 2];
+            filter(&src, &mut dst, 2, 1, diffuse, Some(&[center, other]));
+            dst[0]
+        };
+        assert!(pass(noisy, noisy, true)[0] > pass(noisy, noisy, false)[0]);
+        assert_eq!(pass(stable, noisy, true), pass(stable, noisy, false));
+        for (field, value) in [(4, 2.), (3, 14.), (2, 0.)] {
+            let mut other = noisy;
+            other[field] = value;
+            assert_eq!(pass(noisy, other, true), src[0]);
+        }
+        for id in [-1., 0.] {
+            let mut guide = noisy;
+            guide[4] = id;
+            assert_eq!(pass(guide, guide, true), pass(guide, guide, false));
+        }
+        assert_eq!(pass(noisy, noisy, true)[3], 8.);
+    }
+
+    #[test]
     fn guides_smooth_noise_only_on_compatible_surfaces() {
         let src = [[0.04, 0.04, 0.04, 4.0], [0.14, 0.14, 0.14, 4.0]];
         let surface = [0., 0., 1., 10., 2., 0.];
         let pass = |guides: Option<&[Guide]>| {
             let mut dst = [[0.; 4]; 2];
-            filter(&src, &mut dst, 2, 1, 0.13, 0.065, guides);
+            filter(&src, &mut dst, 2, 1, false, guides);
             dst
         };
         let guided = pass(Some(&[surface, surface]));
@@ -343,8 +452,7 @@ mod tests {
                 &mut dst,
                 5,
                 4,
-                0.,
-                0.012,
+                false,
                 Some(&[center, diffuse, mid, diffuse, diffuse]),
             );
             dst[0]
@@ -371,7 +479,7 @@ mod tests {
         let pass = |center, side| {
             let mut out = [[0.; 4]; 3];
             let guides = [side, center, side];
-            filter(&src, &mut out, 3, 1, 0.13, 0.065, Some(&guides));
+            filter(&src, &mut out, 3, 1, false, Some(&guides));
             out[1]
         };
         assert!(pass(surface, surface)[0] > 0.999);

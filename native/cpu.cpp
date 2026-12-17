@@ -295,7 +295,7 @@ struct Scene {
                 float balance=prevPdf==0 ? 1 : prevPdf/(prevPdf+emitter->pdf(r.d,hit.t));
                 return sum+weight*emitter->color*balance;
             } else if (hit.t==inf) {
-                if (guide && depth==0) guide[4]=0;
+                if (guide && depth==0) { guide[3]=0; guide[4]=0; }
                 return sum+weight*tent(r.d,forward.w)*up.w;
             }
 
@@ -313,12 +313,7 @@ struct Scene {
                     (m.grain.v.y>0 || m.grain.v.x>=pixelWidth || samples>16);
                 float id=textured ? 0 : (hit.tri ? float(hit.tri->material+2) : 1);
                 if (m.kind) id=-id;
-                if (!sample) {
-                    guide[0]=n.x; guide[1]=n.y; guide[2]=n.z;
-                    guide[3]=hit.t; guide[4]=id;
-                } else if (guide[4]!=id || (id>0 && dot(n,{guide[0],guide[1],guide[2]})<.95f)) {
-                    guide[4]=0;
-                }
+                recordPrimary(guide,sample,n,hit.t,id);
             }
             V p=r.o+r.d*hit.t;
             float eps=std::max(.0001f,1e-6f*std::max(peak(p),peak(-p)));

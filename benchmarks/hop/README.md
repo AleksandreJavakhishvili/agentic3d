@@ -45,3 +45,34 @@ node benchmarks/hop/quality.mjs
 ```
 
 Give each isolated home to a new agent with HOME replaced in the brief. After the first delivery, record the call count with `wc -l < "$home/calls" > "$home/first-count"` before sending the revision to the same agent. Keep failed attempts and their logs. For each pair, run `node --import tsx benchmarks/hop/check.mjs HOME1 LOG1 HOME2 LOG2`. An unsuccessful attempt produces a nonzero exit. The logs must include image tool outputs and per-turn usage counters.
+
+## Full motion and material boundaries
+
+[Watch the comparison](filters.mp4) with guided filtering on the left, diffuse in the middle and the unfiltered 512-sample reference on the right. The clip plays at normal speed and then at one-third speed. The measurements use the original PNGs, before video encoding.
+
+| Guided | Diffuse |
+|---|---|
+| ![Guided at the apex](guided.png) | ![Diffuse at the apex](diffuse.png) |
+
+Two blind reviewers independently preferred diffuse for eye shape and cleaner outlines. Both noted slightly softer texture. Each saw three still pairs (frames 4, 15 and 22), with opposite order and different seeds. They did not assess playback smoothness.
+
+The [sequence test](sequence.mjs) renders all 31 poses from zero to one second inclusive at 30 Hz, 320 × 240, eight split samples, CPU. One fixed seed per run preserves sample correlation between frames. The reference uses 512 split samples and seed 7431. The two candidate runs use [seed 0](results-0.json) and [seed 19](results-19.json) with reversed filter order. Values below pool squared errors before taking the square root. Lower is better.
+
+| 8-bit RGB RMSE | Guided | Diffuse | Reduction |
+|---|---:|---:|---:|
+| All pixels | 7.64 | 7.13 | 6.7% |
+| Change in error between adjacent frames | 4.26 | 3.42 | 19.8% |
+| High-contrast edges | 17.04 | 12.07 | 29.2% |
+| Mint pixels around the eyes | 14.51 | 11.57 | 20.3% |
+
+Frame change measures the difference between candidate and reference frame deltas at the same screen coordinates. It includes changing edge bias and reference noise. It cannot detect stationary noise. The edge mask includes pixels where any reference channel differs by more than 32 from the pixel above or to the left. The eye proxy uses reference green above 85 and more than 45 above red and 12 above blue. Both masks are computed independently of the candidate. Median CLI time per frame was 36.2 and 35.5 ms for guided, 35.8 and 36.2 ms for diffuse. These timings include process startup and project reads. No speed advantage is established.
+
+Run from studio with a native release. Use a new output directory when changing the reference renderer. The test caches reference images by source and settings. Results and individual frames stay in the output directory.
+
+```sh
+node benchmarks/hop/sequence.mjs .local/hop-frames
+SEED=19 node benchmarks/hop/sequence.mjs .local/hop-frames diffuse robust guided raw
+node benchmarks/denoise/guided.mjs '' 8 --diffuse
+```
+
+The [five-scene check](../denoise/diffuse8.json) used three progressive seeds and an independent 384-sample random reference. At eight samples diffuse reduced mean squared RGB error and edge error on each scene. On the glass and metal Allegra ring the change was small (91.28 to 90.84 overall MSE). The other four scenes were Beacon Steps, the desk lamp, Porter and the carriage. These CPU results do not quantify GPU image quality.

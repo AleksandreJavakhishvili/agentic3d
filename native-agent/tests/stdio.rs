@@ -650,7 +650,11 @@ fn jewelry_without_node() {
     args["denoise"] = json!("guided");
     let guided = cli("render", args.clone());
     args["denoise"] = json!("robust");
-    let robust = cli("render", args);
+    let robust = cli("render", args.clone());
+    args["denoise"] = json!("diffuse");
+    let diffuse = cli("render", args);
+    assert_eq!(diffuse["denoise"], "diffuse");
+    assert_eq!(raw["sampling"], diffuse["sampling"]);
     assert_eq!(robust["denoise"], "robust");
     assert_eq!(raw["sampling"], robust["sampling"]);
     assert_eq!(raw["sampling"], guided["sampling"]);
@@ -4037,6 +4041,10 @@ fn metal_guides_variants_verification_and_delivery_without_node() {
         original,
         fs::read(path.parent().unwrap().join("render.png")).unwrap()
     );
+    options["denoise"] = json!("diffuse");
+    let diffuse = call("render", options.clone());
+    assert_eq!(diffuse["sampling"], repeat["sampling"]);
+    assert_eq!(pixels(&diffuse), pixels(&call("render", options.clone())));
     options["denoise"] = json!(false);
     assert_ne!(original, pixels(&call("render", options.clone())));
     options["adaptive"] = json!(true);

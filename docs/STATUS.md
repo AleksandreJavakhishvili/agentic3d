@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Full hop playback](../benchmarks/hop/README.md#full-motion-and-material-boundaries) tested the opt-in native diffuse filter. Compared with guided filtering, frame-to-frame residual error fell 19.8% and edge error fell 29.2% across two CPU seeds. Both blind still reviewers preferred the cleaner eyes and outlines but noted softer texture. CPU and Metal share the coverage calculation.
+
 [Beacon hop](../benchmarks/hop/README.md) tested an unannounced character revision. Two of two agents using native animated bundles delivered both clips, compared with one of two using separate exports. Every successful GLB passed 61 playback checks per clip. A blind reviewer rated the grainy eight-sample stills 2/5. Guided denoising lowered RGB error on a separate render of the revised pose.
 
 [Batch repair](../benchmarks/catalog/README.md#recovering-a-batch-edit) exercised 12 displaced settings. Listing affected sections alone saved no calls. Rust now includes up to 32 changes when the expanded scene comparison fits in 1 KiB. Across two matched rounds median tokens fell 47.1% and median time fell 43.1%. All eight agents delivered matching exports with verified geometry and world transforms.
