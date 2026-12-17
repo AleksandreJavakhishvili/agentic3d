@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Matte reconstruction](../benchmarks/matte/README.md) lowered character error by 7.76–7.80% and bird teal seed variation by 2.17–2.71%. Both reviewers preferred the revised character overall and the previous detail. Pendant error increased slightly.
+
 [Reflection detail](../benchmarks/gloss/README.md) reduced full-frame error by 1.68–2.76% and bright pixel error by 2.57–8.58% across 16 CPU and Metal comparisons at 32 samples. The new studio mode is opt-in. Teal enamel remains unresolved.
 
 [Songbird creation and revision](../benchmarks/songbird/README.md) compared two fresh agent pairs. Both reviewers preferred Blender in both pairs. Agentic3D finished sooner, with higher uncached input. The follow-up added closed lathe profiles and verified two hollow key assemblies.

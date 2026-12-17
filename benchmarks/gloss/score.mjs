@@ -1,11 +1,14 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { PNG } from 'pngjs'
-const path = (name, backend, mode, seed) =>
-  '.local/gloss/' + [name, backend, mode, seed].join('-') + '.png'
+const compare = !!process.env.COMPARE_STUDIO
+const dir = compare ? '.local/matte/' : '.local/gloss/'
+const baseline = compare ? 'previous' : 'smooth'
+const path = (name, backend, mode, seed) => dir + [name, backend, mode, seed].join('-') + '.png'
 const load = (file) => PNG.sync.read(readFileSync(file))
-function score(reference, frame) {
+function score(reference, frame, other = reference) {
   const { width, height, data: ref } = reference
-  if (frame.width !== width || frame.height !== height) throw Error('Frame dimensions differ')
+  if ([frame, other].some((f) => f.width !== width || f.height !== height))
+    throw Error('Frame dimensions differ')
   const metrics = {}
   function add(name, error) {
     const m = (metrics[name] ??= { pixels: 0, sse: 0 })
@@ -19,7 +22,7 @@ function score(reference, frame) {
       error = 0
     for (let c = 0; c < 3; c++) {
       const j = p + c
-      error += (frame.data[j] - ref[j]) ** 2
+      error += (frame.data[j] - other.data[j]) ** 2
       if (
         (x && Math.abs(ref[j] - ref[j - 4]) > 32) ||
         (i >= width && Math.abs(ref[j] - ref[j - width * 4]) > 32)
@@ -43,22 +46,25 @@ function score(reference, frame) {
   )
 }
 const rows = []
-for (const name of ['bird1', 'bird2', 'speaker', 'pendant']) {
+for (const name of ['bird1', 'bird2', 'speaker', 'pendant', ...(compare ? ['hop', 'lamp'] : [])]) {
   const ref = path(name, 'cpu', 'reference', 7431)
-  if (!existsSync(ref)) continue
+  if (!existsSync(ref)) throw Error('Missing reference ' + ref)
   const target = load(ref)
   for (const backend of ['cpu', 'metal'])
-    for (const seed of [0, 89]) {
-      const files = ['smooth', 'studio'].map((mode) => path(name, backend, mode, seed))
-      if (!files.every(existsSync)) continue
-      const [smooth, studio] = files.map((f) => score(target, load(f)))
-      rows.push({ name, backend, seed, smooth, studio })
+    for (const seed of compare ? [0, 89, 'betweenSeeds'] : [0, 89]) {
+      const paired = seed === 'betweenSeeds'
+      const files = [baseline, 'studio'].map((mode) => path(name, backend, mode, paired ? 0 : seed))
+      if (backend === 'metal' && !files.some(existsSync)) continue
+      const [prior, studio] = files.map((f) =>
+        score(target, load(f), paired ? load(f.replace(/-0\.png$/, '-89.png')) : target),
+      )
+      rows.push({ name, backend, seed, [baseline]: prior, studio })
       console.error(
         name,
         backend,
         seed,
         ...['all', 'edge', 'bright', 'teal', 'gold'].map((k) =>
-          smooth[k] ? ((1 - studio[k].rmse / smooth[k].rmse) * 100).toFixed(2) : '-',
+          prior[k] ? ((1 - studio[k].rmse / prior[k].rmse) * 100).toFixed(2) : '-',
         ),
       )
     }

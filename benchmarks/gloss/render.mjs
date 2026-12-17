@@ -3,12 +3,15 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { run, binary } from '../native-cli.mjs'
 const cases = {
+  ...(process.env.COMPARE_STUDIO
+    ? { hop: '../hop/scene.json', lamp: '../lamp/agentic3d-edit/scene.json' }
+    : {}),
   bird1: '../songbird/agentic3d-1/revised.json',
   bird2: '../songbird/agentic3d-2/revised.json',
   speaker: '../../examples/stereo.json',
   pendant: '../../examples/openwork.json',
 }
-const dir = '.local/gloss'
+const dir = process.env.COMPARE_STUDIO ? '.local/matte' : '.local/gloss'
 mkdirSync(dir, { recursive: true })
 const ref = process.argv[2] === 'reference'
 const exe = process.env.AGENTIC3D_CANDIDATE || binary
@@ -37,7 +40,7 @@ for (const [name, path] of Object.entries(cases)) {
             sampleSeed: seed,
             sampler: ref ? 'split' : 'paired',
             backend,
-            denoise: ref ? false : mode,
+            denoise: ref ? false : mode === 'previous' ? 'studio' : mode,
           },
           exe,
         )

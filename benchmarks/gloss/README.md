@@ -13,7 +13,7 @@ Across both seeds and backends the full-frame error fell in all 16 comparisons. 
 
 Teal error on bird 2 increased by 0.04% on CPU and 0.09% on Metal at seed 0. Enamel grain remains open.
 
-Run from the repository root with npm dependencies installed. Omit the Metal run on other platforms. Start with a fresh .local/gloss directory since reference renders are cached.
+Use commit 2c4c099 for these historical scores. Later builds include [matte changes](../matte/README.md). Run from the repository root with npm dependencies installed. Omit the Metal run on other platforms. Start with a fresh .local/gloss directory since reference renders are cached.
 
 ```sh
 (cd native-agent && cargo build --release --locked --features web-export,metal)

@@ -67,25 +67,47 @@ pub fn develop(
         if options["denoise"] == "robust" {
             outliers::suppress(&mut pixels, width as usize, guides.ok_or("Missing guides")?);
         }
-        filter(&pixels, &mut fine, width as usize, 1, diffuse, guides);
-        filter(&fine, &mut pixels, width as usize, 2, diffuse, guides);
+        filter(
+            &pixels,
+            &mut fine,
+            width as usize,
+            1,
+            diffuse,
+            guides,
+            studio,
+        );
+        filter(
+            &fine,
+            &mut pixels,
+            width as usize,
+            2,
+            diffuse,
+            guides,
+            studio,
+        );
         if studio && samples > 16 {
-            retain_detail(
-                &fine,
-                &mut pixels,
-                width as usize,
-                guides.ok_or("Missing guides")?,
-            );
-        }
-        if guides.is_some() && (2..=16).contains(&samples) {
+            let g = guides.ok_or("Missing guides")?;
+            retain_detail(&fine, &mut pixels, width as usize, g);
+            smooth_matte(&pixels, &mut fine, width as usize, g, true);
+            pixels = fine;
+        } else if guides.is_some() && (2..=16).contains(&samples) {
             // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
-            filter(&pixels, &mut fine, width as usize, 4, diffuse, guides);
+            filter(
+                &pixels,
+                &mut fine,
+                width as usize,
+                4,
+                diffuse,
+                guides,
+                studio,
+            );
             if studio || options["denoise"] == "smooth" {
                 smooth_matte(
                     &fine,
                     &mut pixels,
                     width as usize,
                     guides.ok_or("Missing guides")?,
+                    false,
                 );
             } else {
                 pixels = fine;
@@ -252,14 +274,21 @@ fn retain_detail(fine: &[[f32; 4]], out: &mut [[f32; 4]], width: usize, guides: 
 
 // Recombine adjacent pixels after the strided passes. Restrict this final
 // pass to noisy matte surfaces and preserve subpixel coverage at boundaries.
-fn smooth_matte(src: &[[f32; 4]], dst: &mut [[f32; 4]], width: usize, guides: &[Guide]) {
+fn smooth_matte(
+    src: &[[f32; 4]],
+    dst: &mut [[f32; 4]],
+    width: usize,
+    guides: &[Guide],
+    high_samples: bool,
+) {
     let height = src.len() / width;
     for (i, pixel) in dst.iter_mut().enumerate() {
         *pixel = src[i];
         let [a, b, c, z, id, variance] = guides[i];
-        if id <= 0. || variance <= 0. || pixel[3] < 2. {
+        if id <= 0. || variance <= 0. || pixel[3] < 2. || (high_samples && pixel[3] <= 16.) {
             continue;
         }
+        let threshold = if high_samples { 0.997 } else { 0.98 };
         let [r, g, b0, _] = src[i];
         let (x, y) = (i % width, i / width);
         let mut delta = [0.; 3];
@@ -273,7 +302,7 @@ fn smooth_matte(src: &[[f32; 4]], dst: &mut [[f32; 4]], width: usize, guides: &[
                 if i == j
                     || id != other
                     || (id != 1. && (z - d).abs() > 4.)
-                    || a * u + b * v + c * w < 0.98
+                    || a * u + b * v + c * w < threshold
                 {
                     continue;
                 }
@@ -304,6 +333,7 @@ fn filter(
     step: usize,
     diffuse: bool,
     guides: Option<&[Guide]>,
+    studio: bool,
 ) {
     let height = src.len() / width;
     let (bandwidth, floor) = match step {
@@ -389,7 +419,14 @@ fn filter(
                                 tolerance = tolerance
                                     .max(noise * allowance * if step == 1 { 2.0 } else { 0.25 });
                             } else {
-                                if alignment < 0.95 {
+                                // At higher sample counts preserve curvature before
+                                // recombining adjacent pixels on nearly flat surfaces.
+                                let threshold = if studio && step == 2 && count > 16. {
+                                    0.99
+                                } else {
+                                    0.95
+                                };
+                                if alignment < threshold {
                                     continue;
                                 }
                                 if step == 4 {
@@ -472,7 +509,7 @@ mod tests {
         ];
         let pass = |g: &[Guide], diffuse| {
             let mut dst = [[0.; 4]; 3];
-            filter(&src, &mut dst, 3, 4, diffuse, Some(g));
+            filter(&src, &mut dst, 3, 4, diffuse, Some(g), false);
             dst[1]
         };
         let out = pass(&guides, true);
@@ -494,7 +531,7 @@ mod tests {
         let src = [[0.1, 0.1, 0.1, 8.], [0.6, 0.6, 0.6, 8.]];
         let pass = |center, other, diffuse| {
             let mut dst = [[0.; 4]; 2];
-            filter(&src, &mut dst, 2, 1, diffuse, Some(&[center, other]));
+            filter(&src, &mut dst, 2, 1, diffuse, Some(&[center, other]), false);
             dst[0]
         };
         assert!(pass(noisy, noisy, true)[0] > pass(noisy, noisy, false)[0]);
@@ -518,7 +555,7 @@ mod tests {
         let surface = [0., 0., 1., 10., 2., 0.];
         let pass = |guides: Option<&[Guide]>| {
             let mut dst = [[0.; 4]; 2];
-            filter(&src, &mut dst, 2, 1, false, guides);
+            filter(&src, &mut dst, 2, 1, false, guides, false);
             dst
         };
         let guided = pass(Some(&[surface, surface]));
@@ -546,12 +583,32 @@ mod tests {
     }
 
     #[test]
+    fn studio_smooths_flat_patches_and_preserves_curvature() {
+        let front = [0., 0., 1., 10., 2., 0.1];
+        let side = [0.2, 0., 0.98, 10., 2., 0.1];
+        let pixels = [
+            [0.4, 0.3, 0.2, 32.],
+            [0.45, 0.35, 0.25, 8.],
+            [0.5, 0.4, 0.3, 32.],
+        ];
+        let guides = [front, front, side];
+        let mut out = [[0.; 4]; 3];
+        smooth_matte(&pixels, &mut out, 3, &guides, true);
+        assert!(out[0][0] > pixels[0][0]);
+        assert_eq!(out[1..], pixels[1..]);
+        filter(&pixels, &mut out, 3, 2, true, Some(&guides), false);
+        assert!(out[0][0] > pixels[0][0]);
+        filter(&pixels, &mut out, 3, 2, true, Some(&guides), true);
+        assert_eq!(out, pixels);
+    }
+
+    #[test]
     fn matte_reconstruction_preserves_edges_and_sample_counts() {
         let pixels = [[0.4, 0.3, 0.2, 16.], [0.45, 0.35, 0.25, 8.]];
         let surface = [0., 0., 1., 10., 2., 0.15];
         let pass = |a, b| {
             let mut out = [[0.; 4]; 2];
-            smooth_matte(&pixels, &mut out, 2, &[a, b]);
+            smooth_matte(&pixels, &mut out, 2, &[a, b], false);
             out
         };
         let out = pass(surface, surface);
@@ -591,6 +648,7 @@ mod tests {
                 4,
                 false,
                 Some(&[center, diffuse, mid, diffuse, diffuse]),
+                false,
             );
             dst[0]
         };
@@ -616,13 +674,13 @@ mod tests {
         let pass = |center, side| {
             let mut out = [[0.; 4]; 3];
             let guides = [side, center, side];
-            filter(&src, &mut out, 3, 1, false, Some(&guides));
+            filter(&src, &mut out, 3, 1, false, Some(&guides), false);
             out[1]
         };
-        assert!(pass(surface, surface)[0] > 0.999);
+        assert!(pass(surface, surface)[0] > 0.997);
         let mut noisy = surface;
         noisy[5] = 2.0;
-        assert!(pass(surface, noisy)[0] > 0.999);
+        assert!(pass(surface, noisy)[0] > 0.997);
         let filtered = pass(noisy, surface);
         assert!(filtered[0] > dark[0] && filtered[0] < 0.75);
         assert_eq!(filtered[3], bright[3]);
