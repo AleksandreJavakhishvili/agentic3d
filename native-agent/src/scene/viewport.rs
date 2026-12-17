@@ -4,6 +4,7 @@
 mod draw_data;
 #[cfg(feature = "gpu")]
 mod gpu;
+use super::physics::Run;
 use super::{
     asset::{cross, unit},
     color, evaluate,
@@ -12,7 +13,6 @@ use super::{
 };
 use crate::display::srgb;
 use crate::scene::dot;
-use agentic3d_rigid::world::World;
 
 pub(super) const WIDTH: usize = 960;
 pub(super) const HEIGHT: usize = 640;
@@ -235,20 +235,15 @@ impl<'a> View<'a> {
         }
     }
     #[cfg(all(test, feature = "desktop"))]
-    pub fn draw(&mut self, names: &[&'a str], world: &World) -> Result<(), String> {
-        self.frame(names, world, &Default::default(), false, true)
+    pub fn draw(&mut self, run: &Run<'a>) -> Result<(), String> {
+        self.frame(run, &Default::default(), false, true)
     }
     pub fn set_target(&mut self, target: Vector) {
         self.camera.center = target;
         self.light.center = target;
     }
-    fn poses(
-        &mut self,
-        names: &[&'a str],
-        world: &World,
-        hidden: &indexmap::IndexSet<&str>,
-    ) -> Result<(), String> {
-        let mut poses = super::physics::body_poses(names, world);
+    fn poses(&mut self, run: &Run<'a>, hidden: &indexmap::IndexSet<&str>) -> Result<(), String> {
+        let mut poses = run.poses();
         self.transforms.clear();
         for part in &self.frame.instances {
             self.transforms
@@ -263,8 +258,7 @@ impl<'a> View<'a> {
     }
     pub fn frame(
         &mut self,
-        names: &[&'a str],
-        world: &World,
+        run: &Run<'a>,
         hidden: &indexmap::IndexSet<&str>,
         hud_changed: bool,
         capture: bool,
@@ -273,7 +267,7 @@ impl<'a> View<'a> {
         let _ = (hud_changed, capture);
         self.vertices.clear();
         self.indices.clear();
-        self.poses(names, world, hidden)?;
+        self.poses(run, hidden)?;
         #[cfg(feature = "gpu")]
         if let Some(renderer) = &mut self.gpu {
             return renderer.draw(
@@ -487,13 +481,12 @@ impl WebBuffers {
     pub fn update<'a>(
         &mut self,
         view: &mut View<'a>,
-        names: &[&'a str],
-        world: &World,
+        run: &Run<'a>,
         hidden: &indexmap::IndexSet<&str>,
     ) -> Result<usize, String> {
         self.points = Vec::new();
         self.faces = Vec::new();
-        view.poses(names, world, hidden)?;
+        view.poses(run, hidden)?;
         self.data.update(view.camera.center, &view.transforms);
         Ok(self.data.draws.len())
     }

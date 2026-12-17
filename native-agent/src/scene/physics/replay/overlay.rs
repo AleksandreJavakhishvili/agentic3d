@@ -94,7 +94,7 @@ pub(super) fn browser_frame<'a>(
     if let Some(camera) = &s.camera {
         view.set_target(camera.translate(s.scene.camera.0.target));
     }
-    view.frame(&s.run.names, &s.run.world, &s.hidden(), true, true)?;
+    view.frame(&s.run, &s.hidden(), true, true)?;
     hud(&mut view.pixels, &s.scene.name, s, paused, true);
     Ok(())
 }

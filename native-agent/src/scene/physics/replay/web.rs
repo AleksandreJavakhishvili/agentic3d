@@ -177,7 +177,7 @@ pub fn gpu_frame() -> usize {
             p.view.set_target(camera.translate(s.scene.camera.0.target));
         }
         let gpu = p.gpu.as_mut().ok_or("Missing GPU buffers")?;
-        Ok(1 + gpu.update(&mut p.view, &s.run.names, &s.run.world, &s.hidden())?)
+        Ok(1 + gpu.update(&mut p.view, &s.run, &s.hidden())?)
     })
 }
 

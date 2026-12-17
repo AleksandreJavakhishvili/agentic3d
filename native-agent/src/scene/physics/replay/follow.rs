@@ -1,5 +1,5 @@
 //! Camera anchors advance at simulation frequency, even when display frames are skipped.
-use super::super::{body_poses, Run};
+use super::super::Run;
 use super::{present, Deserialize, Object, Vector};
 use crate::scene::{world_pose, Scene};
 
@@ -81,7 +81,7 @@ impl Follow {
 impl<'a> Tracker<'a> {
     pub fn advance(&mut self, scene: &'a Scene, run: &Run<'a>, snap: bool) -> Result<(), String> {
         let c = &scene.camera.0;
-        let mut poses = body_poses(&run.names, &run.world);
+        let mut poses = run.poses();
         let position = world_pose(self.entity, &scene.parts, &mut poses)?.origin;
         for (i, axis) in "xyz".chars().enumerate() {
             if !self.config.axes.contains(axis) {

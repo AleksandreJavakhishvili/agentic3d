@@ -71,7 +71,7 @@ try {
   }
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay', 'lantern-run', 'signal-run', 'beacon-steps', 'skywell', 'tide-dial', 'porter', 'switchline']) {
+  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay', 'lantern-run', 'signal-run', 'beacon-steps', 'skywell', 'tide-dial', 'porter', 'switchline', 'canal-sprint']) {
     const file = 'examples/' + name + '.json'
     const scene = read(file)
     const { inputs } = read('examples/replays/' + name + '.json')
@@ -169,6 +169,18 @@ try {
     const result = await page.evaluate((commands) => window.agentic3d.replay(commands), inputs)
     for (const key of ['events', 'status', 'ticks', 'score', 'sensors', 'characters'])
       assert.deepEqual(result[key], expected[key], name + ' ' + key)
+    for (const [body, vehicle] of Object.entries(expected.vehicles ?? {})) {
+      const actual = result.vehicles[body]
+      for (const key of ['throttle', 'steer', 'brake']) assert.equal(actual[key], vehicle[key])
+      assert.equal(actual.wheels.length, vehicle.wheels.length)
+      vehicle.wheels.forEach((wheel, i) => {
+        for (const [key, value] of Object.entries(wheel)) {
+          const measured = actual.wheels[i][key]
+          if (typeof value === 'number') assert.ok(Math.abs(measured - value) < 1e-6, name + ' ' + key)
+          else assert.equal(measured, value)
+        }
+      })
+    }
     for (const [body, center] of Object.entries(expected.centersMm)) {
       center.forEach((v, i) => assert.ok(Math.abs(result.centersMm[body][i] - v) < 1e-6, name + ' ' + body))
     }

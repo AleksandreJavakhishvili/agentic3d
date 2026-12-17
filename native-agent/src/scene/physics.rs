@@ -2,6 +2,7 @@ pub(crate) mod control;
 pub(crate) mod impact;
 mod platform;
 pub(crate) mod replay;
+mod vehicle;
 mod walking;
 use super::{
     json, parse, present, quaternion, records, Names, Object, Pose, Scene, Shape, Value, Vector,
@@ -58,6 +59,8 @@ enum Surface {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct Spec {
+    #[serde(default, deserialize_with = "present")]
+    vehicle: Option<Object<vehicle::Settings>>,
     #[serde(default, deserialize_with = "present")]
     contact_surface: Option<Surface>,
     #[serde(default, deserialize_with = "present")]
@@ -197,6 +200,7 @@ impl<'a> Schedule<'a> {
         }
         if self.active.is_empty() {
             if self.loaded {
+                self.loads.fill(Load::default());
                 world.set_loads(&[])?;
                 self.loaded = false;
             }
@@ -407,6 +411,9 @@ impl Config {
         let entry = self.timing.is_some() || scene.animation.is_some();
         let mut world = World::with_walkers(bodies, self.gravity, entry, &walkers)?;
         for (i, &name) in names.iter().enumerate() {
+            if let Some(Object(v)) = &self.bodies[name].vehicle {
+                v.validate(name, scene, self)?;
+            }
             layers.apply(&mut world, i, &self.bodies[name], None)?;
             if let Some(m) = self.bodies[name]
                 .walk
@@ -510,6 +517,7 @@ pub(super) fn body_poses<'a>(names: &[&'a str], world: &World) -> BTreeMap<&'a s
 pub(super) struct Run<'a> {
     pub names: Vec<&'a str>,
     pub world: World,
+    vehicles: vehicle::Fleet<'a>,
     impacts: impact::Recorder,
     pub(super) walkers: BTreeMap<usize, walking::State>,
     transitions: Vec<walking::Change>,
@@ -543,6 +551,7 @@ impl<'a> Run<'a> {
         let mut sensors = world.sensors(&sensor_ids)?;
         sensors.order_by(|id| names[id]);
         Ok(Self {
+            vehicles: vehicle::Fleet::new(scene, config, &names, steps)?,
             walkers: names
                 .iter()
                 .enumerate()
@@ -602,7 +611,13 @@ impl<'a> Run<'a> {
         }
         Ok(contacts)
     }
+    pub(super) fn poses(&self) -> BTreeMap<&'a str, Option<Pose>> {
+        let mut poses = body_poses(&self.names, &self.world);
+        self.vehicles.poses(&self.names, &mut poses);
+        poses
+    }
     fn report_observations(&self, output: &mut Value) {
+        self.vehicles.report(&self.names, output);
         self.report_characters(output);
         if !self.sensors.active() {
             return;

@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Canal Sprint](../native-agent/README.md#drive-a-vehicle) now runs in the Rust session and offline WebAssembly player. Both scored 2 at tick 263 and produced identical final CPU pixels. [Eight SDK comparisons](../tools/native-vehicle-parity.mjs) covered acceleration, steering, braking, reverse and the winning route. Maximum absolute chassis coordinate difference was under 1e-12 mm on this machine. This measures consistency with the shared solver. Real vehicle accuracy and agent authoring cost need independent tests. The detailed Solara body still requires loft geometry support.
+
 [Switchline steering recovery](../benchmarks/recovery/README.md#steering-around-a-moved-beam) passed eight fresh sessions. Against the previous Rust build, median total tokens fell 30.1% and elapsed time fell 31.8% on one revision. The browser reproduced the corrected win at tick 410. Static beam rules currently require a named solid sphere target. Turn recovery moves one direction change and preserves button states.
 
 [Automatic action recovery](../benchmarks/recovery/README.md#unknown-press-and-range) preserved every direction and moved one button press 14 ticks in Prism Lock. All eight agent deliveries passed. With instance lookup, the final two updated agents used three commands each. The prior pair used six and seven. Median elapsed time fell 34.8% on this task.

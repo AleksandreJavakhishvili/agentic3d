@@ -240,7 +240,7 @@ impl Trace {
         });
     }
     fn sample(&mut self, s: &Session) -> Result<(), String> {
-        let mut poses = super::super::body_poses(&s.run.names, &s.run.world);
+        let mut poses = s.run.poses();
         let hidden = s.hidden();
         let mut objects = json!({});
         for name in &self.watch {

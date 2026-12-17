@@ -250,7 +250,7 @@ impl<'a> Session<'a> {
         // A disabled rigid root hides attached visuals. Explicitly hiding an
         // individual mesh does not disable its parent or sibling colliders.
         let mut attachments = BTreeMap::new();
-        let mut poses = super::body_poses(&run.names, &run.world);
+        let mut poses = run.poses();
         for name in scene.parts.keys() {
             if attachments.contains_key(name.as_str()) {
                 continue;
@@ -449,6 +449,7 @@ impl<'a> Session<'a> {
         for driver in drivers.iter_mut() {
             driver.apply(&mut run.world, run.config.dt, axes)?;
         }
+        run.vehicles.drive(ids[game.player.as_str()], axes, down);
         run.walk_input = Some((ids[game.player.as_str()], axes, pressed));
         let mut hits = [false; 256];
         for beam in beams.iter_mut() {
@@ -468,7 +469,7 @@ impl<'a> Session<'a> {
             );
         }
         if !watches.is_empty() {
-            let mut poses = super::body_poses(&run.names, &run.world);
+            let mut poses = run.poses();
             for (&name, watch) in watches.iter_mut() {
                 watch.sample(name, scene, disabled, &mut poses)?;
                 if watch.entered {
@@ -575,6 +576,7 @@ impl<'a> Session<'a> {
                     Action::Reset { target } => {
                         let id = ids[target.as_str()];
                         run.world.reset_body(id)?;
+                        run.vehicles.reset(id);
                         if let Some(state) = run.walkers.get_mut(&id) {
                             state.reset_pose();
                         }
@@ -644,7 +646,7 @@ impl<'a> Session<'a> {
             }
         }
         if reset && !watches.is_empty() {
-            let mut poses = super::body_poses(&run.names, &run.world);
+            let mut poses = run.poses();
             for (&name, watch) in watches.iter_mut() {
                 watch.rebase();
                 watch.sample(name, scene, disabled, &mut poses)?;
@@ -775,7 +777,7 @@ pub(crate) fn freeze(source: &mut Value, replay: &Value) -> Result<Value, String
     // Expand placed objects so individual instances can move or disappear.
     // A hidden parent's transform still contributes to its visible children.
     let hidden = session.hidden();
-    let mut poses = super::body_poses(&session.run.names, &session.run.world);
+    let mut poses = session.run.poses();
     let mut parts = json!({});
     for (id, part) in &scene.parts {
         if hidden.contains(id.as_str()) {
@@ -796,4 +798,55 @@ pub(crate) fn freeze(source: &mut Value, replay: &Value) -> Result<Value, String
     Ok(
         json!({"requestedTick":requested,"tick":session.tick,"status":session.status,"score":session.state.score}),
     )
+}
+
+#[cfg(test)]
+mod vehicle_tests {
+    use super::*;
+
+    #[test]
+    fn canal_sprint_and_invalid_axles() {
+        let mut scene: Value =
+            serde_json::from_str(include_str!("../../../../examples/canal-sprint.json")).unwrap();
+        let inputs: Value = serde_json::from_str(include_str!(
+            "../../../../examples/replays/canal-sprint.json"
+        ))
+        .unwrap();
+        let result = play(scene.clone(), &inputs).unwrap();
+        assert_eq!(result["status"], "won");
+        assert_eq!(result["ticks"], 263);
+        assert_eq!(result["score"], 2);
+        assert_eq!(
+            result["vehicles"]["kart"]["wheels"]
+                .as_array()
+                .unwrap()
+                .len(),
+            4
+        );
+        scene["parts"]["frontL"]["position"][2] = json!(0);
+        assert!(play(scene, &inputs).unwrap_err().contains("unloaded axle"));
+    }
+
+    #[test]
+    fn wheel_center_tracks_compression_and_steering_turns_axle() {
+        let source: Value =
+            serde_json::from_str(include_str!("../../../../examples/canal-sprint.json")).unwrap();
+        let (scene, game) = load(source).unwrap();
+        let mut session = Session::new(&scene, &game, 1).unwrap();
+        session.step([1., 1.], false).unwrap();
+        let poses = session.run.poses();
+        let chassis = poses["kart"].unwrap();
+        let wheel = poses["frontL"].unwrap();
+        let report = session.report();
+        let reading = &report["vehicles"]["kart"]["wheels"][1];
+        let sag = reading["compressionMm"].as_f64().unwrap();
+        assert!(sag > 0.);
+        let offset = chassis.rotate([-5.6, 6., -3. + sag]);
+        let angle = 14f64.to_radians();
+        let axis = chassis.rotate([angle.cos(), -angle.sin(), 0.]);
+        for i in 0..3 {
+            assert!((wheel.origin[i] - chassis.origin[i] - offset[i]).abs() < 1e-8);
+            assert!((wheel.axes[2][i] - axis[i]).abs() < 1e-8);
+        }
+    }
 }

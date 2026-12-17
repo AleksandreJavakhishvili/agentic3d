@@ -3,7 +3,9 @@
 //! as the addon. Body indices stay stable for the lifetime of a world.
 mod arc;
 mod mesh;
+pub mod ray;
 mod sensors;
+pub mod vehicle;
 mod walking;
 pub use sensors::Sensors;
 pub use walking::platform::{PlatformPath, PlatformPose};
@@ -368,6 +370,14 @@ impl World {
     }
     pub fn is_enabled(&self, index: usize) -> bool {
         self.bodies.get(index).is_some_and(|b| b.enabled)
+    }
+    pub fn allows_pair(&self, a: usize, b: usize) -> bool {
+        a != b
+            && self
+                .bodies
+                .get(a)
+                .zip(self.bodies.get(b))
+                .is_some_and(|(x, y)| x.allows_pair(y))
     }
     /// Update membership and accepted layers without changing pose or velocity.
     /// The next step checks both bodies' masks, including continuous contacts.

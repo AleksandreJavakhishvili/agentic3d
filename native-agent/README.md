@@ -287,7 +287,15 @@ The standalone player accepts native rigid assemblies with a dynamic or walking 
 
 [Switchline](../examples/switchline.json) uses `rayTransit` for its gates. Give the rule a solid sphere body as `target`. The query accepts a static box, sphere or cylinder visual and a local axis, or a fixed world origin, nonzero direction and positive maxDistance in millimeters. For example, `{"type":"rayTransit","query":{"part":"gate0","axis":"y"},"target":"orb"}` checks the finite center line including its ends. The solver checks linear travel between successive interval poses, including complete crossings. Starting in contact does not count as entry. Each rule can fire once per tick. Hiding a visual disables its beam on the next tick. Use the full host for moving sources, other target shapes and query filters. A rounded box visual may use an explicit box collider with sharp corners.
 
-Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes, other actions and vehicle controllers.
+Rules support `once`, `minScore` and `touching`, with score, finish, reset, enable, collisions, impulse and timed force actions. Rules execute in order. A finish ends play immediately. Otherwise the goal is checked after all rules in the tick. Impulses from rules affect subsequent motion. The player enforces the simulation work limit and a million executed actions. Unsupported fields are rejected. Use the full host for probes and other actions.
+
+### Drive a vehicle
+
+[Canal Sprint](../examples/canal-sprint.json) has a dynamic chassis with four suspension mounts. Replace both occurrences of `cargo-push` in the replay command above with `canal-sprint`. The winning recording scores twice and finishes at tick 263.
+
+The player maps horizontal input to steering, vertical input to throttle and held action to braking. Set `vehicle` on a solid dynamic body. Define 1–16 wheels with local `mount` coordinates in mm and optional `steer`, `driven` and `visual`. A visual must be a unique unanimated child at the unloaded axle, one rest length below its mount. Attached geometry follows suspension, steering and roll. Each substep casts along local negative Z against enabled, layer-compatible solid colliders. The solver combines wheel reactions with existing loads. Read `vehicles[body].wheels` in the replay report for ground, compression, steering, roll and forces.
+
+After a release build, run `node --import tsx tools/native-vehicle-parity.mjs` for eight comparisons against the SDK. Node runs the comparison harness. The Rust replay command runs with an empty executable search path.
 
 ### Measure impacts and trigger game rules
 

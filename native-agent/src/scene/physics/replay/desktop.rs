@@ -192,8 +192,7 @@ pub(crate) fn launch(args: &[String]) -> Result<(), String> {
             view.set_target(camera.translate(scene.camera.0.target));
         }
         view.frame(
-            &session.run.names,
-            &session.run.world,
+            &session.run,
             &session.hidden(),
             changed,
             finished && rest.len() == 2,
@@ -244,7 +243,7 @@ mod tests {
         let (scene, game) = load(source).unwrap();
         let mut session = Session::new(&scene, &game, 1).unwrap();
         let mut view = View::new(&scene).unwrap();
-        view.draw(&session.run.names, &session.run.world).unwrap();
+        view.draw(&session.run).unwrap();
         let start = view.pixels.clone();
         let tug = HEIGHT / 2 * WIDTH + 305;
         let red = |color: u32| color >> 16;
@@ -253,11 +252,11 @@ mod tests {
             session.step([1., 0.], false).unwrap();
         }
         assert_eq!(session.report(), expected);
-        view.draw(&session.run.names, &session.run.world).unwrap();
+        view.draw(&session.run).unwrap();
         assert!(red(view.pixels[tug]) < 80);
         assert!(red(view.pixels[HEIGHT / 2 * WIDTH + 605]) > 180);
         let reset = Session::new(&scene, &game, 1).unwrap();
-        view.draw(&reset.run.names, &reset.run.world).unwrap();
+        view.draw(&reset.run).unwrap();
         assert_eq!(reset.tick, 0);
         assert!(reset.events.history.is_empty());
         assert!(start == view.pixels);
@@ -275,8 +274,7 @@ mod tests {
     fn check_visibility<'a>(view: &mut View<'a>, s: &Session<'a>) {
         let mut capture = |center, hidden| {
             view.set_target(center);
-            view.frame(&s.run.names, &s.run.world, &hidden, false, true)
-                .unwrap();
+            view.frame(&s.run, &hidden, false, true).unwrap();
             view.pixels.clone()
         };
         let start = capture([0.; 3], Default::default());
@@ -299,7 +297,7 @@ mod tests {
             let (scene, game) = load(source.clone()).unwrap();
             let session = Session::new(&scene, &game, 1).unwrap();
             let mut view = View::new(&scene).unwrap();
-            view.draw(&session.run.names, &session.run.world).unwrap();
+            view.draw(&session.run).unwrap();
             view.pixels
         };
         let key = render(&source);
@@ -362,7 +360,7 @@ mod tests {
                 for i in [sample % 2, 1 - sample % 2] {
                     let view = if i == 0 { &mut cpu } else { &mut gpu };
                     let start = Instant::now();
-                    view.draw(&session.run.names, &session.run.world).unwrap();
+                    view.draw(&session.run).unwrap();
                     if sample != 0 {
                         timings[i].push(start.elapsed().as_secs_f64() * 1e3);
                     }

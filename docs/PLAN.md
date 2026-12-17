@@ -38,6 +38,8 @@ Native and WebAssembly builds share Rust mesh clipping, support hulls, signed lo
 
 ## Vehicle and interactive scene progress
 
+[Canal Sprint](../native-agent/README.md#drive-a-vehicle) exercises the Rust game session from input through wheel poses and replay telemetry. Next, port the loft generator so the same session can load the Solara coupe body. Verify cross-section geometry, attached rims and the two-gate replay before counting the coupe as supported.
+
 The shared Rust wheel solver prepares contacts, predicts motion and reduces body loads. Agent-authored art can be attached with automatic wheel mounts and sag compensation. [Range 72](RANGE.md) exercises a separate SI vehicle controller and a reusable Rust solver for multi-region deformation. Off-center impulse, angular response, simultaneous energy limits and all four chassis faces have regression tests. The contact-based SDK and Range 72 account for translation and spin of moving targets using paired velocity samples. Next compare contact histories across vehicle controllers and quantify errors from full-step sampling in multi-impact cases. Keep visual mesh fidelity and mechanical validation separate. Ringside demonstrates pointer-driven camera depth on another assembly.
 
 ## Platform acceptance

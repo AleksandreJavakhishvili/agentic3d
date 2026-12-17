@@ -188,6 +188,13 @@ impl super::Run<'_> {
         index: u64,
         mut step: impl FnMut(&mut Self, f64, f64) -> Result<(), &'static str>,
     ) -> Result<(), &'static str> {
+        self.vehicles.step(
+            &mut self.world,
+            self.h,
+            &self.schedule.loads,
+            &self.names,
+            self.config,
+        )?;
         if self.timeline.is_none() || !self.world.has_dynamics() {
             self.walk_interval(index)?;
             return step(self, 0., 1.);
