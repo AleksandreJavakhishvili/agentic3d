@@ -1,4 +1,5 @@
 //! Match Three.js RoundedBoxGeometry and the SDK's first-seen seam welding.
+pub(super) mod wrap;
 use super::{Asset, Geometry, Vector};
 use agentic3d_geometry::Mesh;
 use serde::Deserialize;
@@ -32,7 +33,7 @@ pub(super) fn defaults(shape: &mut Value) {
 }
 
 impl RoundedBox {
-    pub(super) fn geometry(&self) -> Result<Geometry, String> {
+    fn validate(&self) -> Result<(), String> {
         if self
             .size
             .iter()
@@ -48,6 +49,10 @@ impl RoundedBox {
             return Err("Rounded box segments must be an integer in [1, 16]".into());
         }
 
+        Ok(())
+    }
+    pub(super) fn geometry(&self) -> Result<Geometry, String> {
+        self.validate()?;
         let n = 2 * self.segments as usize + 1;
         let mut mesh = Mesh::default();
         let mut seen = HashMap::with_capacity(6 * n * n + 2);

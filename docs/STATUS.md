@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-18
 
+[Curved strips](../benchmarks/wrap/README.md) reduced two rover edit requests from 4,290 and 4,576 tokens to 149 and 159. Both GLBs validated. These are request counts only.
+
 [Moon rover](../benchmarks/rover/README.md) finished 24.9% sooner in aggregate with 29.5% more total tokens. Both blind reviewers chose Blender twice. All eight exports validated. The CLI now suggests bare asset keys after a qualified lookup fails.
 
 [Matte reconstruction](../benchmarks/matte/README.md) lowered character error by 7.76–7.80% and bird teal seed variation by 2.17–2.71%. Both reviewers preferred the revised character overall and the previous detail. Pendant error increased slightly.

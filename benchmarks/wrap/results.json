@@ -1,0 +1,30 @@
+[
+  {
+    "pair": 1,
+    "method": "boxes",
+    "parts": 62,
+    "tokens": 4290,
+    "glbBytes": 726836
+  },
+  {
+    "pair": 1,
+    "method": "wrap",
+    "parts": 2,
+    "tokens": 149,
+    "glbBytes": 718216
+  },
+  {
+    "pair": 2,
+    "method": "boxes",
+    "parts": 66,
+    "tokens": 4576,
+    "glbBytes": 764252
+  },
+  {
+    "pair": 2,
+    "method": "wrap",
+    "parts": 2,
+    "tokens": 159,
+    "glbBytes": 754672
+  }
+]

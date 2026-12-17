@@ -1223,6 +1223,18 @@ For a ring, sleeve or open winding key, set `closed:true`. The last profile poin
 
 Define a named shape such as `{"kind":"roundedBox","size":[118,78,6],"radius":2,"segments":3}` under `shapes`. Set the part's shape to `procedural`, its asset to the shape name and its dimensions to the desired final size. Matching dimensions preserve the authored radius. The default is a unit cube with radius 0.1 and five segments. Use 1–16 segments and a radius strictly below half the shortest side. The generator rejects collapsed vertices at mesh precision. In Moon Orchard the rounded base is visual geometry. A separate box supplies the physical deck.
 
+## Wrap a rounded box
+
+Add a top-level part in a project edit or replacement. For example, the following changes add one raised strip to a part named Case with an existing accent material.
+
+```json
+{"parts":{"Trim":{"shape":"wrap","parent":"Case","along":"y","material":"accent","offset":3,"width":2,"thickness":0.2,"degrees":75}}}
+```
+
+Use a new part name that is also available in shapes. The parent must be a procedural roundedBox with dimensions equal to the profile size. The strip runs along local x or y on the +Z face and follows both shoulders through 1–90 degrees. Offset defaults to zero and moves along the other horizontal axis. Keep the full width between the side fillets. Thickness starts at 0.001 mm and must be less than the radius. Half the thickness sits inside the parent on the flat face.
+
+The native authoring step expands the shorthand into a named extrusion and parented part. Its pose follows the parent. The profile is baked when saved, so regenerate it after a parent size or radius change. For raw geometry APIs use the expanded scene. See [two verified edits](../benchmarks/wrap/README.md).
+
 ## Extrude a polygon with holes
 
 Open the [pendant source](../examples/openwork.json) directly in Rust. The [reference render](../benchmarks/extrusion/openwork.png) uses the original four extrusions and one diamond profile.

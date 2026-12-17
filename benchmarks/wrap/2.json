@@ -1,0 +1,34 @@
+{
+  "materials": {
+    "cobalt": {
+      "kind": "matte",
+      "color": "#1245C0",
+      "roughness": 0.23
+    }
+  },
+  "parts": {
+    "Helmet": {
+      "material": "cobalt"
+    },
+    "Left": {
+      "shape": "wrap",
+      "parent": "Helmet",
+      "along": "y",
+      "material": "porcelain",
+      "width": 4.2,
+      "thickness": 0.48,
+      "degrees": 90,
+      "offset": -20.5
+    },
+    "Right": {
+      "shape": "wrap",
+      "parent": "Helmet",
+      "along": "y",
+      "material": "porcelain",
+      "width": 4.2,
+      "thickness": 0.48,
+      "degrees": 90,
+      "offset": -13.5
+    }
+  }
+}

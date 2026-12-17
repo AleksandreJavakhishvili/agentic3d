@@ -62,6 +62,7 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
             }
         }
     }
+    super::rounded_box::wrap::expand(scene)?;
     procedural_placements(scene)
 }
 
@@ -192,7 +193,9 @@ pub(crate) fn describe_generators() -> Value {
         }
         json!({"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":properties,"additionalProperties":false})
     }
-    json!({"assembly":schema(&[],&[]),"eternity-band":schema(&BAND,&kernel::BAND_LIMITS),"torus":schema(&TORUS,&kernel::TORUS_LIMITS)})
+    let mut assembly = schema(&[], &[]);
+    assembly["description"]=json!("For a strip over a roundedBox top and shoulders, add a part {shape:wrap,parent:ID,material:ID,along:x|y,width:mm,thickness:mm,offset:mm,degrees:1..90}. Use a fresh part and shape name. Saves as a parented extrusion.");
+    json!({"assembly":assembly,"eternity-band":schema(&BAND,&kernel::BAND_LIMITS),"torus":schema(&TORUS,&kernel::TORUS_LIMITS)})
 }
 
 #[derive(Deserialize)]
