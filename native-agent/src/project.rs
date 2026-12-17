@@ -312,7 +312,10 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             .unwrap_or(false);
         return scene::render::list(id, include);
     }
-    if matches!(name, "simulate" | "sample" | "render" | "export_glb") {
+    if matches!(
+        name,
+        "simulate" | "sample" | "render" | "export_glb" | "export_cad"
+    ) {
         let (id, source) = read(&db, rev)?;
         let mut scene = preview(serde_json::from_str(&source)?, args)?;
         if name == "simulate" {
@@ -355,7 +358,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             if name == "sample" && args.get("time").is_none() {
                 return Err("Expected time or replay".into());
             }
-            if name != "export_glb" || args.get("time").is_some() {
+            if !matches!(name, "export_glb" | "export_cad") || args.get("time").is_some() {
                 scene::sample(&mut scene, args)?;
             }
             None
@@ -371,6 +374,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             } else {
                 scene
             });
+        }
+        if name == "export_cad" {
+            return scene::cad::export(id, &scene, args);
         }
         if name == "export_glb" {
             if args.get("time").is_some() {

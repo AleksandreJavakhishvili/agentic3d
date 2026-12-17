@@ -39,12 +39,12 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | Scoped | Scoped compact |
 |---|---:|---:|---:|---:|
-| Allegra | 6,221 | 2,299 | 1,820 | 1,076 |
-| Beacon Steps | 6,628 | 2,840 | 3,245 | 1,752 |
-| Harbor Porter | 6,549 | 2,761 | 3,166 | 1,673 |
-| Total | 19,398 | 7,900 | 8,231 | 4,501 |
+| Allegra | 6,626 | 2,395 | 1,820 | 1,076 |
+| Beacon Steps | 7,033 | 2,936 | 3,245 | 1,752 |
+| Harbor Porter | 6,954 | 2,857 | 3,166 | 1,673 |
+| Total | 20,613 | 8,188 | 8,231 | 4,501 |
 
-[Serialized o200k_base counts](revision.json) fell 59.3% with all tools available and 45.3% within the scoped set. The all-tool listing response alone fell from 5,959 to 1,842 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.3% with all tools available and 45.3% within the scoped set. The all-tool listing response alone fell from 6,364 to 1,938 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 
@@ -111,7 +111,7 @@ Run `node benchmarks/cost/compare.mjs` to read the [aggregate counters](usage.js
 | 4 | Blender | 2 | 4,930 | 34,861 | 3,882 | 43,673 | 0.02783 |
 | 5 | Agentic3D | 5 | 5,696 | 78,202 | 4,049 | 87,947 | 0.03376 |
 | 5 | Blender | 5 | 16,239 | 63,255 | 4,399 | 83,893 | 0.04456 |
-| 6 | Agentic3D | 4 | 5,173 | 62,299 | 3,794 | 71,266 | 0.03037 |
+| 6 | Agentic3D | 4 | 5,173 | 62,395 | 3,794 | 71,266 | 0.03037 |
 | 6 | Blender | 1 | 4,635 | 20,907 | 3,713 | 29,255 | 0.02529 |
 | 7 | Agentic3D | 3 | 16,508 | 38,542 | 4,668 | 59,718 | 0.04370 |
 | 7 | Blender | 1 | 14,423 | 10,663 | 3,825 | 28,911 | 0.03461 |

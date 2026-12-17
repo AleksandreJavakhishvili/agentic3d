@@ -152,6 +152,12 @@ fn tools() -> Vec<Value> {
         &[],
     );
     add(
+        "export_cad",
+        "Export closed parts in mm as faceted STEP or binary STL. Filter by material. Defaults to rest pose.",
+        json!({"format":{"enum":["step","stl"]},"material":{"type":"string"},"revision":rev,"changes":changes,"time":seconds,"replay":replay}),
+        &["format"],
+    );
+    add(
         "export_glb",
         "Export GLB without the shot. Use motion.fps for authored tracks, motion.steps for native physics at every substep, or time for a still. Default is the authored rest pose.",
         json!({"revision":rev,"changes":changes,"time":seconds,"replay":replay,"product":scene::glb::product::schema(),"motion":{"type":"object","oneOf":[{"required":["steps"],"not":{"required":["fps"]}},{"not":{"anyOf":[{"required":["steps"]},{"required":["control"]}]}}],"properties":{"control":control,"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),

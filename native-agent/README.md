@@ -714,4 +714,24 @@ agent=native-agent/target/release/agentic3d
 
 Use a procedural part with a matching shape of kind `plate`. Its `size` and the part’s `dimensions` must agree in millimetres. Set `round` for a disk. Each bore accepts a single center, a pitch circle or a rectangular grid. The shared [layout code](../portable/geometry/src/plate.rs) checks clearance after beveling and reports the limiting pair when the requested `minWeb` fails. Each plate supports up to 32 holes and 1,024 vertices per layer.
 
-Use `replace` and `edit` to save and revise these shapes, then `render` or `export_glb` to review them. The dedicated `add_plate` helper and STEP export still need the full host. Cap triangulation can differ across hosts.
+Use `replace` and `edit` to save and revise these shapes, then `render` or `export_glb` to review them. The dedicated `add_plate` helper still needs the full host. Cap triangulation can differ across hosts.
+
+### Native CAD export
+
+From the studio directory, use a fresh project to try the nine-hole flange.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{scene:.,base:1,label:"Mounting flange"}' examples/flange.json | "$agent" replace -
+"$agent" export_cad '{"format":"step"}'
+"$agent" export_cad '{"format":"stl","material":"copper","revision":2}'
+```
+
+The same MCP tool accepts temporary `changes` and either `time` or a game `replay`. Default poses are at rest. Each result gives an absolute file path when the project root is absolute, plus revision, units, objects, solids and triangles. A material filter selects parts before export. Files contain world coordinates in millimetres, Z up. STL readers need the unit specified manually.
+
+The Rust writer uses shared edges and planar triangular faces for STEP and float32 triangles for binary STL. Use the full host for analytic STEP primitives. The native input limits are 200,000 triangles for STEP and 1,000,000 for STL. STEP readers can require considerable memory.
+
+Vertices within 0.000001 mm are welded per part. Open edges, pinched vertices and zero-volume shells fail export. Connected shells become independent solids, including nested shells. Overlapping parts remain separate. Check intersections, clearances and manufacturing tolerances in CAD before fabrication.
+
+With NumPy and OCP installed, run `python tools/native-cad-check.py` to verify volumes, dimensions, holes and transforms. Add `--allegra` to compare the large STEP assembly against the STL signed volume. The verifier runs the release binary with an empty PATH. Python and OCP are test dependencies only.

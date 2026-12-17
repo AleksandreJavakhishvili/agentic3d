@@ -1977,3 +1977,52 @@ fn procedural_shape_edits_keep_contours_and_validate_before_commit() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn cad_exports_are_repeatable_and_failed_shells_leave_no_files() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let mut scene: Value = serde_json::from_str(include_str!("../../examples/mesh.json")).unwrap();
+    call("replace", json!({"base":1,"label":"wedges","scene":scene}));
+    let args = json!({"format":"step","material":"clay","revision":2});
+    let first = call("export_cad", args.clone());
+    assert_eq!(first["objects"], 1);
+    assert_eq!(first["solids"], 1);
+    let read = |v: &Value| fs::read_to_string(v["path"].as_str().unwrap()).unwrap();
+    let step = read(&first);
+    assert_eq!(step.matches("ADVANCED_FACE(").count(), 8);
+    assert_eq!(step.matches("EDGE_CURVE(").count(), 12);
+    let stl = call("export_cad", json!({"format":"stl"}));
+    assert_eq!(stl["triangles"], 16);
+    let data = fs::read(stl["path"].as_str().unwrap()).unwrap();
+    assert_eq!(data.len(), 84 + 16 * 50);
+    assert_eq!(data[80..84], 16u32.to_le_bytes());
+    scene["assets"]["wedge"]["indices"]
+        .as_array_mut()
+        .unwrap()
+        .truncate(21);
+    call(
+        "replace",
+        json!({"base":2,"label":"missing face","scene":scene}),
+    );
+    for invalid in [
+        json!({"format":"step"}),
+        json!({"format":"stl"}),
+        json!({"format":"step","material":"missing"}),
+        json!({"format":"../step"}),
+    ] {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"export_cad","arguments":invalid}});
+        let reply: Value =
+            serde_json::from_str(&run(&home, &["mcp", "export_cad"], &format!("{request}\n")))
+                .unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{reply}");
+        if invalid.as_object().unwrap().len() == 1 && invalid["format"] != "../step" {
+            assert!(reply.to_string().contains("Open shell"), "{reply}");
+        }
+    }
+    assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 2);
+    assert_eq!(step, read(&call("export_cad", args)));
+    fs::remove_dir_all(home).unwrap();
+}
