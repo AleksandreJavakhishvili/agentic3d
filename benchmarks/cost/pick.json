@@ -1,6 +1,6 @@
 {
   "encoding": "o200k_base",
-  "edit": {
+  "allegraedit": {
     "total": 134,
     "requests": [
       84
@@ -9,7 +9,43 @@
       50
     ]
   },
-  "pick": {
+  "allegrapick": {
+    "total": 117,
+    "requests": [
+      46
+    ],
+    "responses": [
+      71
+    ]
+  },
+  "animationedit": {
+    "total": 128,
+    "requests": [
+      78
+    ],
+    "responses": [
+      50
+    ]
+  },
+  "animationpick": {
+    "total": 117,
+    "requests": [
+      46
+    ],
+    "responses": [
+      71
+    ]
+  },
+  "lantern-runedit": {
+    "total": 340,
+    "requests": [
+      290
+    ],
+    "responses": [
+      50
+    ]
+  },
+  "lantern-runpick": {
     "total": 117,
     "requests": [
       46

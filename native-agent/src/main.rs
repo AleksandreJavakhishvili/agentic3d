@@ -181,7 +181,7 @@ fn tools() -> Vec<Value> {
         ),
         (
             "replace",
-            "Commit a complete scene or pick a static preview from base via scene:{renderId}. With a pick, deliver:{} reuses its PNG.",
+            "Commit a complete scene or pick a preview from base via scene:{renderId}. With a pick, deliver:{} reuses its PNG.",
             "scene",
             json!({"type":"object"}),
         ),

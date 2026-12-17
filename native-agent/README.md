@@ -639,7 +639,7 @@ jq '{base:1,scene:.,label:"Ring",select:[]}' examples/allegra.json | "$agent" re
 
 The Rust host applies common `changes` first. Each entry in `variants` independently patches existing materials or lights. Use `{}` for a control. Geometry, camera, exposure and sample seed stay fixed. The CPU builds one acceleration structure and traces each look separately. The top-level `png` points to the comparison sheet. Each ordered entry in `shots` includes a PNG, metrics and a gallery ID. Use `inline:false` to skip the MCP image. The comparison leaves revision history unchanged.
 
-Choose 2–8 shots with up to 4,194,304 pixels combined. Omit bundle, product, meters, autoExposure, freeze, time and replay. Save the winning tile for delivery as shown below.
+Choose 2–8 shots with up to 4,194,304 pixels combined. Omit bundle, product, meters and autoExposure. You can pin one pose across all tiles with `time` and optional `freeze`, or pass one `replay`. Patches to an animated light field are rejected because the track would overwrite the edit on reopening. Save the winning tile for delivery as shown below.
 
 ## Save a reviewed preview
 
@@ -652,7 +652,26 @@ jq '{base:.revision,label:"Sky blue",scene:{renderId:.shots[4].renderId},deliver
 
 An empty `deliver:{}` with a render ID copies the verified PNG and writes `reusedRenderId` in both receipt and manifest. The mesh export is built from the selected scene. For a larger final render, specify `deliver:{"width":1536,"height":1024,"samples":128,"sampler":"progressive","denoise":"guided","toneMapping":"filmic"}`. Nonempty options use normal rendering defaults for omitted fields. Omit `deliver` entirely to commit just the scene. A subsequent `restore` can undo the selection.
 
-This works on newly generated static, unbundled native previews, including metered exposures. The saved scene includes temporary changes, exposure and any applied grounding. Animated or replayed frames, older previews without checksums, stale bases and damaged files are rejected. The checksum detects accidental changes within a trusted workspace.
+This works on unbundled native previews with a checksum, including metered exposures. Stale bases and damaged files are rejected. The checksum detects accidental changes within a trusted workspace.
+
+### Choose an animation or replay frame
+
+The editable scene retains the authored animation, game rules and initial positions. The PNG and static GLB show the reviewed pose. The host reapplies the preview's changes, grounding and chosen variant to the base revision and checks that sampling or replay reproduces the saved frame. A metered or explicit frame exposure stays in the manifest request so exposure tracks survive. Rendering at a new size inherits the pose and its exposure override unless you specify another time or replay.
+
+Try the following from the repository root. The second tile changes the lane color at the winning tick.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:"Run",scene:.,select:[]}' examples/lantern-run.json | "$agent" replace -
+jq '{replay:.,variants:[{},{"materials":{"blue":{"color":"#cf4e64"}}}],"width":384,"height":256,"samples":24,"denoise":"guided","sampler":"progressive","toneMapping":"filmic"}' examples/replays/lantern-run.json | "$agent" render - > review.json
+jq '{base:.revision,label:"Coral lane",scene:{renderId:.shots[1].renderId},deliver:{}}' review.json | "$agent" replace -
+jq '{revision:3,inputs:.inputs}' examples/replays/lantern-run.json | "$agent" replay_game -
+```
+
+![Lantern Run win with blue and coral lanes](../benchmarks/cost/lantern-sheet.png)
+
+To reproduce the still elsewhere, import the delivered `scene.json` and use `delivery.json`'s `request` as the render arguments. Use the replay inputs from that request with `replay_game` to verify gameplay independently.
 
 ## Compare exposures
 

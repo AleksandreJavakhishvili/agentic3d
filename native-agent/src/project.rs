@@ -304,6 +304,31 @@ fn pose(name: &str, scene: &mut Value, args: &Value) -> Result<Option<Value>> {
     Ok(replay)
 }
 
+fn reviewed_source(db: &Connection, base: i64, pick: &mut scene::render::Preview) -> Result<Value> {
+    if let Some(recipe) = &pick.recipe {
+        let original = serde_json::from_str(&read(db, Some(base))?.1)?;
+        let mut authored = preview(original, recipe)?;
+        if let Some(options) = recipe.get("ground") {
+            scene::ground::apply(&mut authored, options)?;
+        }
+        if let Some(pass) = recipe.get("variant") {
+            authored = patch(authored, pass)?;
+        }
+        // Keep the tracks and initial game state. Only the sampled frame goes into the GLB.
+        let mut sampled = authored.clone();
+        pose("render", &mut sampled, recipe)?;
+        if let Some(ev) = recipe.get("exposure") {
+            sampled["exposure"] = ev.clone();
+        }
+        if sampled != pick.scene {
+            return Err("Preview no longer reproduces the reviewed frame".into());
+        }
+        Ok(authored)
+    } else {
+        Ok(pick.scene.take())
+    }
+}
+
 const CONFLICT: &str = "Revision conflict. Inspect the latest revision before editing.";
 
 // File generation happens before the short write transaction. A save becomes
@@ -420,6 +445,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         } else {
             None
         };
+        if name == "render" {
+            scene::render::check_tracks(&scene, args)?;
+        }
         let replay = pose(name, &mut scene, args)?;
         if name == "sample" {
             scene::counts(&scene.to_string())?;
@@ -586,9 +614,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             &args["changes"],
         )?,
         "replace" if args["scene"].get("renderId").is_some() => {
-            let mut preview = scene::render::Preview::load(base, &args["scene"])?;
-            let value = preview.scene.take();
-            picked = Some(preview);
+            let mut pick = scene::render::Preview::load(base, &args["scene"])?;
+            let value = reviewed_source(&db, base, &mut pick)?;
+            picked = Some(pick);
             value
         }
         "replace" => args["scene"].clone(),
@@ -609,8 +637,12 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     }
     scene::counts(&source)?;
     if let Some(options) = args.get("deliver") {
-        let reuse = picked.filter(|_| options.as_object().is_some_and(|o| o.is_empty()));
-        let options = scene::render::delivery_options(options)?;
+        let reuse_pixels = options.as_object().is_some_and(|o| o.is_empty());
+        let mut options = scene::render::delivery_options(options)?;
+        if let Some(pick) = &picked {
+            pick.inherit_pose(&mut options)
+        }
+        let reuse = picked.filter(|_| reuse_pixels);
         let latest: i64 =
             db.query_row("SELECT max(revision) FROM revisions", [], |row| row.get(0))?;
         if latest != base {

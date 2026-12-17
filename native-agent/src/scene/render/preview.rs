@@ -1,4 +1,4 @@
-//! Promote an intact static preview without tracing the reviewed pixels again.
+//! Promote a verified preview without tracing the reviewed pixels again.
 use super::{evaluate, parse, publish, settings};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -11,15 +11,30 @@ fn checksum(shot: &Value, png: &[u8]) -> String {
     format!("{:x}", hash.finalize())
 }
 
-pub(super) fn seal(shot: &mut Value, png: &[u8], args: &Value) {
-    // Sampled snapshots may have lost authoring tracks or game state.
-    if shot["scene"].get("animation").is_none()
-        && ["freeze", "time", "replay"]
-            .iter()
-            .all(|k| args.get(k).is_none())
-    {
-        shot["previewHash"] = json!(checksum(shot, png));
+pub(super) fn seal(shot: &mut Value, png: &[u8]) {
+    shot["previewHash"] = json!(checksum(shot, png));
+}
+
+const POSE: [&str; 3] = ["time", "freeze", "replay"];
+
+// Store the recipe against the immutable revision instead of duplicating assets in every tile.
+pub(super) fn remember(receipt: &mut Value, source: &Value, args: &Value, index: usize) {
+    if source.get("animation").is_none() && POSE.iter().all(|k| args.get(k).is_none()) {
+        return;
     }
+    let mut recipe = json!({});
+    for key in POSE.into_iter().chain(["changes", "ground"]) {
+        if let Some(v) = args.get(key) {
+            recipe[key] = v.clone()
+        }
+    }
+    if let Some(pass) = args["variants"].get(index) {
+        recipe["variant"] = pass.clone()
+    }
+    if args.get("exposure").is_some() || receipt.get("metering").is_some() {
+        recipe["exposure"] = source["exposure"].clone();
+    }
+    receipt["previewRecipe"] = recipe;
 }
 
 fn read_file(path: &Path, max: u64) -> Result<Vec<u8>, String> {
@@ -32,6 +47,7 @@ fn read_file(path: &Path, max: u64) -> Result<Vec<u8>, String> {
 
 pub(crate) struct Preview {
     pub scene: Value,
+    pub recipe: Option<Value>,
     shot: Value,
     png: Vec<u8>,
 }
@@ -58,7 +74,7 @@ impl Preview {
         }
         let mut shot: Value = serde_json::from_slice(&read_file(
             &dir.join("shot.json"),
-            (crate::MAX_SOURCE as u64) * 2,
+            (crate::MAX_SOURCE as u64) * 4,
         )?)
         .map_err(|e| e.to_string())?;
         if shot["id"] != id || shot["revision"] != base {
@@ -68,21 +84,40 @@ impl Preview {
             .as_object_mut()
             .unwrap()
             .shift_remove("previewHash")
-            .ok_or("Expected a static preview with a checksum")?;
+            .ok_or("Expected a preview with a checksum")?;
         let png = read_file(&dir.join("render.png"), 96 << 20)?;
         if hash != checksum(&shot, &png) {
             return Err("Preview checksum mismatch".into());
         }
         Ok(Self {
             scene: shot["scene"].take(),
+            recipe: shot.as_object_mut().unwrap().shift_remove("previewRecipe"),
             shot,
             png,
         })
     }
 
-    pub fn deliver(self, revision: i64, scene: Value, source: &str) -> Result<Value, String> {
+    pub fn inherit_pose(&self, options: &mut Value) {
+        if let Some(recipe) = &self.recipe {
+            if POSE.iter().any(|key| options.get(key).is_some()) {
+                return;
+            }
+            for key in POSE.into_iter().chain(["exposure"]) {
+                if let Some(v) = recipe.get(key) {
+                    options[key] = v.clone()
+                }
+            }
+        }
+    }
+
+    pub fn deliver(mut self, revision: i64, scene: Value, source: &str) -> Result<Value, String> {
         let start = Instant::now();
-        let parsed = parse(source)?;
+        let scene = if self.recipe.is_some() {
+            self.scene.take()
+        } else {
+            scene
+        };
+        let parsed = parse(&scene.to_string())?;
         let frame = evaluate(&parsed, Some(&scene))?;
         let super::super::glb::Export {
             bytes,
@@ -91,8 +126,10 @@ impl Preview {
             ..
         } = super::super::glb::export_frame(&parsed, &frame, None, None)?;
         let (_, mut receipt) = settings(&self.shot)?;
-        let manifest = json!({"version":1,"revision":revision,"request":receipt,"instances":instances,"meshes":meshes,"reusedRenderId":self.shot["id"]});
-        for key in ["metrics", "sampling", "metering", "ground"] {
+        let mut request = receipt.clone();
+        self.inherit_pose(&mut request);
+        let manifest = json!({"version":1,"revision":revision,"request":request,"instances":instances,"meshes":meshes,"reusedRenderId":self.shot["id"]});
+        for key in ["metrics", "sampling", "metering", "ground", "replay"] {
             if let Some(value) = self.shot.get(key) {
                 receipt[key] = value.clone()
             }

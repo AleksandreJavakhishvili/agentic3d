@@ -17,6 +17,7 @@ use std::{
     fs,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
+pub(crate) use variants::check_tracks;
 
 unsafe extern "C" {
     fn trace_cpu(
@@ -457,6 +458,9 @@ pub fn run(
         receipt["elapsedMs"] = json!(start.elapsed().as_secs_f64() * 1000.);
         receipt["revision"] = json!(revision);
 
+        if !staged && delivery.is_none() {
+            preview::remember(&mut receipt, &source, args, index);
+        }
         let snapshot = if study || comparison.is_some() {
             source.clone()
         } else {
@@ -536,7 +540,11 @@ fn publish(
         .as_millis());
     shot["scene"] = source;
     if !staged && delivery.is_none() {
-        preview::seal(&mut shot, &bytes, args);
+        preview::seal(&mut shot, &bytes);
+        receipt
+            .as_object_mut()
+            .unwrap()
+            .shift_remove("previewRecipe");
     }
     let pending = dir.join("pending.json");
     let manifest = dir.join("delivery.json");
@@ -604,6 +612,7 @@ pub fn list(
             return Err("Invalid render metadata".into());
         }
         shot.as_object_mut().unwrap().shift_remove("previewHash");
+        shot.as_object_mut().unwrap().shift_remove("previewRecipe");
         if !include_scene {
             shot.as_object_mut().unwrap().remove("scene");
         }

@@ -17,14 +17,7 @@ pub(super) fn prepare(
     if options.width as usize * options.height as usize * list.len() > 4_194_304 {
         return Err("Variants exceed 4194304 total pixels".into());
     }
-    for key in [
-        "meters",
-        "autoExposure",
-        "time",
-        "freeze",
-        "replay",
-        "product",
-    ] {
+    for key in ["meters", "autoExposure", "product"] {
         if args.get(key).is_some() {
             return Err(format!("Cannot combine variants with {key}"));
         }
@@ -50,4 +43,32 @@ pub(super) fn prepare(
                 .map_err(|e| format!("variants[{index}]: {e}"))
         })
         .collect()
+}
+
+// Reject a patch that the timeline would overwrite when the picked project reopens.
+pub(crate) fn check_tracks(scene: &Value, args: &Value) -> Result<(), String> {
+    let (Some(passes), Some(tracks)) = (
+        args["variants"].as_array(),
+        scene["animation"]["tracks"].as_array(),
+    ) else {
+        return Ok(());
+    };
+    for track in tracks {
+        let Some(target) = track["target"].as_str() else {
+            continue;
+        };
+        let Some((light, field)) = target
+            .strip_prefix("lights.")
+            .and_then(|v| v.split_once('.'))
+        else {
+            continue;
+        };
+        if passes
+            .iter()
+            .any(|pass| pass["lights"][light].get(field).is_some())
+        {
+            return Err(format!("Variant conflicts with animated {target}"));
+        }
+    }
+    Ok(())
 }

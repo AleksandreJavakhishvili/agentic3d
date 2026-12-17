@@ -19,12 +19,15 @@ This saves 64.2% of serialized o200k_base tokens and 29.1% of median elapsed tim
 
 The [save benchmark](pick.mjs) compares reconstructing the edit and tracing again with [saving by render ID](../../native-agent/README.md#save-a-reviewed-preview). Both paths commit a new revision and deliver matching scene JSON, PNG and GLB bytes. Run `uv run --script benchmarks/cost/discovery.py pick` after the native release build.
 
-| Sky blue ring at 192 × 128, 8 samples | [Serialized tokens](pick.json) | Median ms | Four trials in ms |
-|---|---:|---:|---|
-| Edit and render | 134 | 118.0 | 117.1, 122.1, 112.6, 118.8 |
-| Save by ID | 117 | 7.1 | 7.1, 7.5, 7.1, 6.6 |
+| Project | Edit tokens | Pick tokens | Edit median ms | Pick median ms |
+|---|---:|---:|---:|---:|
+| Sky blue ring | 134 | 117 | 114.1 | 6.8 |
+| Vane at 1.25 s | 128 | 117 | 11.4 | 2.2 |
+| Lantern Run winning frame | 340 | 117 | 24.6 | 6.1 |
 
-These are alternating calls on one warm Apple Silicon MCP server. Timing starts after the preview exists and ends at the save response. The script verifies GLBs, compares output bytes and restores the initial scene outside the timer. It normalizes paths and IDs, retaining a representative full ID for the reference. A concurrent test run yielded noisier medians of 305.7 and 8.5 ms respectively. Neither run measures complete project time, billed tokens or final rendering at a different resolution.
+Four alternating pairs per project used one warm Apple Silicon MCP server per fixture at 192 × 128 and eight samples. Timing starts after the preview exists and ends at the save response. The script validates GLBs, compares output bytes and restores the initial scene outside the timer. [Serialized counts](pick.json) normalize paths and IDs, retaining a representative full ID for the reference. The largest savings came from avoiding a second copy of the replay inputs in the request. Picking still runs the simulation to verify the pose. These figures exclude model inference, reviewing the previews and rendering at another resolution.
+
+[Reopen the playable example](../../native-agent/README.md#choose-an-animation-or-replay-frame). The integration tests reload the saved project in a fresh workspace, reproduce the PNG and GLB, and check that the original inputs still win.
 
 ## Native revision baseline
 
@@ -65,14 +68,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 6,909 | 2,518 | 987 | 2,036 | 1,186 | 755 |
-| Beacon Steps | 7,316 | 3,059 | 1,535 | 3,461 | 1,862 | 1,323 |
-| Harbor Porter | 7,237 | 2,980 | 1,456 | 3,382 | 1,783 | 1,244 |
-| Total | 21,462 | 8,557 | 3,978 | 8,879 | 4,831 | 3,322 |
+| Allegra | 6,908 | 2,517 | 987 | 2,035 | 1,185 | 755 |
+| Beacon Steps | 7,315 | 3,058 | 1,535 | 3,460 | 1,861 | 1,323 |
+| Harbor Porter | 7,236 | 2,979 | 1,456 | 3,381 | 1,782 | 1,244 |
+| Total | 21,459 | 8,554 | 3,978 | 8,876 | 4,828 | 3,322 |
 
-[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.5%. Listing responses fell from 2,061 to 502 tokens. Each wrapped operation added seven tokens in this sample, so around 223 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.5%. Listing responses fell from 2,060 to 502 tokens. Each wrapped operation added seven tokens in this sample, so around 223 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,647 to 2,061 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,646 to 2,060 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 
