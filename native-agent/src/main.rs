@@ -98,7 +98,7 @@ fn tools() -> Vec<Value> {
     );
     add(
         "inspect",
-        "Read a revision. Instead of select, find parts/materials by name, shape, kind or color. Returns 12 hits and linked materials with explicit part counts.",
+        "Read a revision. Combine find (part/material name, shape, kind or color) with select. Up to 12 hits plus linked finishes and part counts.",
         json!({"revision":rev,"select":select,"find":{"type":"string","minLength":1,"maxLength":80},"offset":{"type":"integer","minimum":0}}),
         &[],
     );
@@ -169,7 +169,7 @@ fn tools() -> Vec<Value> {
     for (name, description, field, schema) in [
         (
             "edit",
-            "Merge scene fields. Replace game, animation, physics or a named prefab as a whole. Set a named part or instance to null to delete it.",
+            "Merge scene fields. To copy a finish and change only one part, use changes.parts.ID.material={copyAs:newName,color:hex}. Rejects existing names. Replace game, animation, physics or named prefabs whole. Null deletes a part or instance.",
             "changes",
             changes,
         ),

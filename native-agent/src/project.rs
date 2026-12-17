@@ -46,7 +46,57 @@ fn read(db: &Connection, rev: Option<i64>) -> Result<(i64, String)> {
     row.optional()?.ok_or_else(|| "Unknown revision".into())
 }
 
+// Resolve every local finish from the unmodified revision. Field order must
+// not change the result if the same patch edits the shared material too.
+fn copy_finishes(scene: &mut Value, changes: &Value) -> Result<()> {
+    let mut copies = serde_json::Map::new();
+    let Some(parts) = changes.get("parts").and_then(Value::as_object) else {
+        return Ok(());
+    };
+    for (part, patch) in parts {
+        let Some(fields) = patch.get("material").and_then(Value::as_object) else {
+            continue;
+        };
+        let name = fields
+            .get("copyAs")
+            .and_then(Value::as_str)
+            .ok_or("Expected a material ID or {copyAs:newId, ...overrides}")?;
+        if !scene::valid_name(name) {
+            return Err("Invalid copyAs material ID".into());
+        }
+        if scene["materials"].get(name).is_some() || copies.contains_key(name) {
+            return Err(format!("Material {name} already exists or is copied twice").into());
+        }
+        let old = scene["parts"][part]["material"]
+            .as_str()
+            .ok_or_else(|| format!("No source material on part {part}"))?;
+        let mut material = scene["materials"][old]
+            .as_object()
+            .ok_or("Unknown source material")?
+            .clone();
+        for (field, value) in fields {
+            if field != "copyAs" {
+                material.insert(field.clone(), value.clone());
+            }
+        }
+        copies.insert(name.to_owned(), Value::Object(material));
+    }
+    if !copies.is_empty() {
+        for name in copies.keys() {
+            if changes["materials"].get(name).is_some() {
+                return Err(format!("Conflicting material edit for {name}").into());
+            }
+        }
+        scene["materials"]
+            .as_object_mut()
+            .ok_or("Missing materials")?
+            .append(&mut copies);
+    }
+    Ok(())
+}
+
 fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
+    copy_finishes(&mut scene, changes)?;
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
             "physics" | "animation" | "game" if value.is_null() => {
@@ -81,6 +131,9 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
                             .as_object_mut()
                             .ok_or("Expected object")?
                             .extend(fields.clone());
+                        if key == "parts" && item["material"].is_object() {
+                            target["material"] = item["material"]["copyAs"].clone();
+                        }
                     }
                 }
             }
@@ -110,6 +163,11 @@ fn response(revision: i64, scene: Value, select: Option<Vec<String>>) -> Value {
     let Some(paths) = select else {
         return json!({"revision":revision,"scene":scene});
     };
+    let fields = selected_fields(&scene, paths);
+    json!({"revision":revision,"fields":fields})
+}
+
+fn selected_fields(scene: &Value, paths: Vec<String>) -> Value {
     let mut fields = json!({});
     for path in paths {
         fields[&path] = match scene.pointer(&path) {
@@ -124,7 +182,7 @@ fn response(revision: i64, scene: Value, select: Option<Vec<String>>) -> Value {
             }
         }
     }
-    json!({"revision":revision,"fields":fields})
+    fields
 }
 
 // Search authored records directly. Expanding procedural geometry would expose
@@ -236,8 +294,8 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         }
         return Ok(result);
     }
-    if args.get("find").is_some() && (name != "inspect" || args.get("select").is_some()) {
-        return Err("Use find only with inspect and without select".into());
+    if args.get("find").is_some() && name != "inspect" {
+        return Err("Use find only with inspect".into());
     }
     if args.get("offset").is_some() && name == "inspect" && args.get("find").is_none() {
         return Err("offset requires find".into());
@@ -425,7 +483,11 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 })
                 .transpose()?
                 .unwrap_or_default();
-            return find_source(id, &scene, query, offset);
+            let mut result = find_source(id, &scene, query, offset)?;
+            if let Some(paths) = select {
+                result["fields"] = selected_fields(&scene, paths);
+            }
+            return Ok(result);
         }
         let mut result = response(id, scene, select);
         match scene::counts(&source) {

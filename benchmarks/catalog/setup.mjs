@@ -4,17 +4,46 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const fixture = JSON.parse(
-  readFileSync(new URL('../../examples/beacon-steps.json', import.meta.url)),
-)
+const cases = {
+  character: ['beacon-steps', 'hood', 'gem', 'iris', '#758bff'],
+  finish: ['assembly', 'stem', 'shade', 'lagoon', '#127c83'],
+  glass: ['openwork', 'star0', 'star1', 'blush', '#ffc7df'],
+}
+export async function brief(mode) {
+  const [file, part, shared, newId, color] = cases[mode] ?? cases.character
+  const fixture = JSON.parse(readFileSync(new URL('../../examples/' + file + '.json', import.meta.url)))
+  // Both Rust builds accept indexed meshes. Freeze only the four extrusions
+  // in their original normalized coordinates, retaining native diamond cuts.
+  if (mode === 'glass') {
+    const { tsImport } = await import('tsx/esm/api')
+    const { evaluate } = await tsImport('../../src/sdk.ts', import.meta.url)
+    const { model } = evaluate(fixture)
+    // Make the imported revision’s default explicit before comparison.
+    fixture.shapes.brilliant.pavilionAngle ??= 40.75
+    fixture.assets = {}
+    for (const [id, shape] of Object.entries(fixture.shapes)) {
+      if (shape.kind !== 'extrude') continue
+      const mesh = model.meshes['procedural-' + id]
+      fixture.assets[id] = { ...mesh, reference: { min: [-0.5, -0.5, -0.5], extent: [1, 1, 1] } }
+      delete fixture.shapes[id]
+      for (const p of Object.values(fixture.parts)) if (p.asset === id) p.shape = 'mesh'
+    }
+  }
+  // Compare against the exact JSON sent by the wrapper (including -0 serialized as 0).
+  return { fixture: JSON.parse(JSON.stringify(fixture)), part, shared, newId, color }
+}
 export function order(mode) {
+  if (mode === 'finish' || mode === 'glass') return ['baseline', 'copy', 'copy', 'baseline']
   if (!['scoped', 'compact'].includes(mode)) throw Error('Choose scoped or compact')
   return ['full', mode, mode, 'full']
 }
-function prepare(mode) {
+function prepare(mode, fixture) {
+  const compare = ['baseline', 'copy'].includes(mode)
+  const executable = mode === 'baseline' ? process.env.AGENTIC3D_BASELINE : binary
+  if (!executable) throw Error('Set AGENTIC3D_BASELINE to the original binary')
   const scoped = mode === 'scoped'
   const home = mkdtempSync(join(tmpdir(), 'catalog-'))
-  run(home, 'replace', { base: 1, scene: fixture, label: 'Original', select: [] })
+  run(home, 'replace', { base: 1, scene: fixture, label: 'Original', select: [] }, executable)
   const names = scoped ? ['inspect', 'edit', 'export_glb', 'render', 'restore'] : []
   writeFileSync(
     join(home, 'studio'),
@@ -22,12 +51,12 @@ function prepare(mode) {
 set -eu
 export AGENTIC3D_HOME="$(cd "$(dirname "$0")" && pwd)"
 case "$1" in
-  help) set -- help ${mode === 'compact' ? '--compact' : names.join(' ')} ;;
+  help) set -- help ${compare || mode === 'compact' ? '--compact' : names.join(' ')} ;;
   ${scoped ? names.join('|') : '*'}) ;;
   *) echo 'Unknown tool' >&2; exit 1 ;;
 esac
 status=0
-"${binary}" "$@" || status=$?
+${"'" + executable.replaceAll("'", "'\\''") + "'"} "$@" || status=$?
 printf '%s %s\\n' "$1" "$status" >> "$AGENTIC3D_HOME/calls"
 exit "$status"
 `,
@@ -37,5 +66,7 @@ exit "$status"
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const mode of order(process.argv[2] ?? 'scoped')) console.log(mode, prepare(mode))
+  const task = process.argv[2] ?? 'scoped'
+  const { fixture } = await brief(task)
+  for (const mode of order(task)) console.log(mode, prepare(mode, fixture))
 }

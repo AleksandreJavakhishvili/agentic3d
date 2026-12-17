@@ -40,3 +40,28 @@ node benchmarks/catalog/check.mjs "$a" "$logA" "$b" "$logB" "$c" "$logC" "$d" "$
 ```
 
 The check compares the entire saved scene, validates glTF, checks hood and gem materials, decodes the PNG, then regenerates both files and tests undo in a copy. Calls count agent tool calls, which can bundle multiple studio invocations. Errors count failed studio invocations. Retain failed trials even if a log is incomplete and usage cannot be computed. The image is noisy at four samples. This study tests deterministic delivery of a requested revision. Initial creation, surprise revisions, visual preference and competitor comparisons remain separate tests.
+
+## Copy a shared material in one edit
+
+Eight fresh agents revised two projects with compact CLI discovery and the same brief in each pair. Each row sums two independent sessions per build. The [baseline](https://github.com/AleksandreJavakhishvili/agentic3d/tree/0e9ef6b/native-agent) used ordinary material and part patches. The new build adds [copyAs and combined inspect](../../native-agent/README.md#change-one-part-without-changing-a-shared-finish). All four agents on the new build chose copyAs. Three combined find with select.
+
+| Fixture | Baseline tokens | Updated tokens | Baseline seconds | Updated seconds |
+|---|---:|---:|---:|---:|
+| [Lamp stem, metal](copy-metal.json) | 150,732 | 137,674 | 41.203 | 40.623 |
+| [Pendant stone, glass](copy-glass.json) | 151,319 | 138,025 | 43.733 | 42.163 |
+| Total | 302,051 | 275,699 | 84.936 | 82.786 |
+
+Every baseline session needed two inspections and six CLI invocations. Each updated session needed one inspection and five invocations. All eight delivered the requested scene without retries, with matching GLB and PNG bytes within each fixture. The checker reopens the saved project and tests regeneration and undo. It verifies the glass IOR and transmission in the GLB and checks dispersion in the editable scene.
+
+Total tokens including cached input fell 8.7%. Uncached input went from 16,409 to 15,846 and output from 1,909 to 1,809. Aggregate agent elapsed time fell 2.5%. One updated session on each fixture used fewer total tokens, while the other was close to baseline. The first updated lamp run was slower than its paired baseline. This small concurrent sample cannot establish a reliable time or billing advantage. Fixture setup, compilation, coordination and verification are excluded.
+
+Both builds lack native extrusion import. For the pendant the setup evaluates four extrusions once with the full host and supplies the same indexed assets to both builds. The brilliant cut stays procedural. The initial checker flagged signed zero and an implicit pavilion angle. It now compares the JSON-serialized input with the default angle made explicit against the actual imported revision before checking edits. No agent reruns were needed.
+
+To reproduce, build both release binaries with GPU features in separate worktrees. Point `AGENTIC3D_BASELINE` at the absolute path of the 0e9ef6b binary. Run `node benchmarks/catalog/setup.mjs finish` for metal or `node benchmarks/catalog/setup.mjs glass` for glass. Each prints four homes in baseline, updated, updated, baseline order. Launch one fresh agent per home concurrently with the earlier brief, substituting the values below. Keep the same model and effort across all sessions.
+
+| Mode | Replace hood with | Replace iris with | Replace #758bff with |
+|---|---|---|---|
+| finish | stem | lagoon | #127c83 |
+| glass | star0 | blush | #ffc7df |
+
+Pass `--finish` or `--glass` to the checker before the eight paths. The wrapper logs only command names and exit codes. Keep session logs private.

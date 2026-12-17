@@ -39,12 +39,12 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | Scoped | Scoped compact |
 |---|---:|---:|---:|---:|
-| Allegra | 6,192 | 2,270 | 1,791 | 1,047 |
-| Beacon Steps | 6,599 | 2,811 | 3,216 | 1,723 |
-| Harbor Porter | 6,520 | 2,732 | 3,137 | 1,644 |
-| Total | 19,311 | 7,813 | 8,144 | 4,414 |
+| Allegra | 6,213 | 2,291 | 1,812 | 1,068 |
+| Beacon Steps | 6,620 | 2,832 | 3,237 | 1,744 |
+| Harbor Porter | 6,541 | 2,753 | 3,158 | 1,665 |
+| Total | 19,374 | 7,876 | 8,207 | 4,477 |
 
-[Serialized o200k_base counts](revision.json) fell 59.5% with all tools available and 45.8% within the scoped set. The all-tool listing response alone fell from 5,930 to 1,813 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 59.3% with all tools available and 45.4% within the scoped set. The all-tool listing response alone fell from 5,951 to 1,834 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

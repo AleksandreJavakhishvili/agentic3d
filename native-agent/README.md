@@ -537,6 +537,21 @@ jq -es '.[0].sha256 == .[1].sha256' "$manifest" "$copy"
 
 The compact reply identifies the manifest, revision and render ID. Use `inline:true` to also get the PNG path and an MCP image below the usual size limit. For regular renders, `inline:false` suppresses only the MCP image. Agents need access to the host filesystem to read the saved files.
 
+## Change one part without changing a shared finish
+
+On the default lamp, inspect the stem and check a proposed material name in one read. Use the returned revision as the base for the edit.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+"$agent" inspect '{"find":"stem","select":["/materials/lagoon"]}'
+"$agent" edit '{"base":1,"label":"Teal stem","changes":{"parts":{"stem":{"material":{"copyAs":"lagoon","color":"#127c83"}}}},"select":["/parts/stem/material","/materials/lagoon"]}'
+```
+
+`copyAs` reads the authored part's material from the original revision, copies every finish field, applies the supplied overrides and assigns the new name to just that part. Other changes in the same patch cannot affect the source of the copy. Unknown parts, occupied names, duplicate destinations and conflicting material definitions reject the operation. A string material ID still selects an existing finish.
+
+Native commands accepting part changes also accept this shorthand for temporary previews. Saved projects contain ordinary named materials and part references. Generated geometry and prefab descendants need an authored part before they can use this operation. Combined `find` and `select` returns the normal search result plus `fields` for the requested JSON pointers. Both read the same revision.
+
 ## Place and export a product
 
 Run the [lamp request](../examples/grounded-delivery.json) in a fresh workspace. It adds a floor, lowers the assembly 1 mm, verifies foot contact and meters the shade. The floor remains visible in the [render](../benchmarks/exposure/grounded-lamp.png) and editable source. The GLB contains five lamp parts scaled to 90 mm high and a four-second rotation.

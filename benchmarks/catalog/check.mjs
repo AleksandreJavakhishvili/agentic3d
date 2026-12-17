@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { usage } from '../../tools/agent-cost.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
-import { fixture, order } from './setup.mjs'
+import { brief, order } from './setup.mjs'
 import { run } from '../native-cli.mjs'
 
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
@@ -18,9 +18,11 @@ function only(home, dir, file) {
 }
 
 async function verify(home) {
+  const { fixture, part, shared, newId, color } = await brief(mode)
+  assert.deepEqual(run(home, 'inspect', { revision: 2 }).scene, fixture)
   const expected = structuredClone(fixture)
-  expected.materials.iris = { ...fixture.materials.coral, color: '#758bff' }
-  expected.parts.hood.material = 'iris'
+  expected.materials[newId] = { ...fixture.materials[fixture.parts[part].material], color }
+  expected.parts[part].material = newId
   const current = run(home, 'inspect', {})
   assert.equal(current.revision, 3)
   assert.deepEqual(current.scene, expected)
@@ -33,10 +35,14 @@ async function verify(home) {
   const image = PNG.sync.read(readFileSync(png))
   assert.deepEqual([image.width, image.height], [320, 240])
   const glb = await loadGlb(asset)
-  for (const id of ['hood', 'gem']) {
+  for (const id of [part, shared]) {
     const part = glb.scene.getObjectByName(id)
     const material = expected.parts[id].material
     assert.equal(part.material.name, material)
+    if (mode === 'glass') {
+      assert.equal(part.material.ior, expected.materials[material].ior)
+      assert.equal(part.material.transmission, 1)
+    }
     assert.equal('#' + part.material.color.getHexString(), expected.materials[material].color)
   }
   // Use a private copy to check regeneration and undo without changing the delivery.
@@ -56,7 +62,7 @@ async function verify(home) {
 }
 
 const args = process.argv.slice(2)
-const mode = args[0] === '--compact' ? args.shift().slice(2) : 'scoped'
+const mode = ['--compact', '--finish', '--glass'].includes(args[0]) ? args.shift().slice(2) : 'scoped'
 assert.equal(args.length, 8)
 const rows = []
 for (const catalog of order(mode)) {
@@ -77,6 +83,7 @@ for (const catalog of order(mode)) {
     effort: contexts[0].payload.effort,
     reasoning,
     invocations: commands.length,
+    inspections: commands.filter((c) => c.startsWith('inspect ')).length,
     errors: commands.filter((c) => !c.endsWith(' 0')).length,
   }
   try {
@@ -85,7 +92,10 @@ for (const catalog of order(mode)) {
       wrapper.includes('set -- help inspect edit export_glb render restore'),
       catalog === 'scoped',
     )
-    assert.equal(wrapper.includes('set -- help --compact'), catalog === 'compact')
+    assert.equal(
+      wrapper.includes('set -- help --compact'),
+      ['compact', 'baseline', 'copy'].includes(catalog),
+    )
     assert.equal(commands[0], 'help 0')
     assert.equal(commands.filter((c) => c === 'render 0').length, 1)
     assert.equal(commands.filter((c) => c === 'edit 0').length, 1)

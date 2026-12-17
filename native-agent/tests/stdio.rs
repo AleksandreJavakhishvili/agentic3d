@@ -83,7 +83,7 @@ fn revisions_without_node() {
     };
     for args in [
         json!({"find":" "}),
-        json!({"find":"x","select":[]}),
+        json!({"find":"x","select":["invalid"]}),
         json!({"offset":1}),
         json!({"find":"x","offset":-1}),
         json!({"find":"x".repeat(81)}),
@@ -1883,5 +1883,53 @@ fn invalid_products_never_publish_partial_deliveries() {
         assert_eq!(reply["result"]["isError"], true, "{product}");
     }
     assert!(!home.join("renders").exists());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn local_finish_uses_original_and_never_overwrites_shared_materials() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}));
+    let found = call(
+        "inspect",
+        json!({"find":"stem","select":["/parts/stem","/materials/lagoon"]}),
+    );
+    assert_eq!(found["parts"]["stem"]["material"], "shell");
+    assert_eq!(found["materials"]["shell"]["partCount"], 2);
+    assert_eq!(
+        found["fields"]["/parts/stem"]["value"],
+        original["scene"]["parts"]["stem"]
+    );
+    assert_eq!(found["fields"]["/materials/lagoon"]["missing"], true);
+    for changes in [
+        json!({"parts":{"stem":{"material":{"copyAs":"shell"}}}}),
+        json!({"parts":{"stem":{"material":{"color":"#ff0000"}}}}),
+        json!({"parts":{"stem":{"material":{"copyAs":"a","roughness":-1}}}}),
+        json!({"parts":{"stem":{"material":{"copyAs":"a"}},"shade":{"material":{"copyAs":"a"}}}}),
+        json!({"parts":{"stem":{"material":{"copyAs":"a"}}},"materials":{"a":{"color":"#ffffff"}}}),
+        json!({"parts":{"ghost":{"material":{"copyAs":"a"}}}}),
+    ] {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"edit","arguments":{"base":1,"label":"bad","changes":changes}}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{changes}");
+    }
+    let changes = json!({"materials":{"shell":{"roughness":0.85}},"parts":{"stem":{"material":{"copyAs":"lagoon","color":"#127c83"}}}});
+    let preview = call("export_glb", json!({"changes":changes}));
+    assert_eq!(call("inspect", json!({})), original);
+    let edited = call("edit", json!({"base":1,"label":"Copy","changes":changes}));
+    let mut expected = original["scene"].clone();
+    expected["materials"]["lagoon"] = expected["materials"]["shell"].clone();
+    expected["materials"]["shell"]["roughness"] = json!(0.85);
+    expected["materials"]["lagoon"]["color"] = json!("#127c83");
+    expected["parts"]["stem"]["material"] = json!("lagoon");
+    assert_eq!(edited["scene"], expected);
+    let asset = call("export_glb", json!({}));
+    assert_eq!(
+        fs::read(preview["asset"].as_str().unwrap()).unwrap(),
+        fs::read(asset["asset"].as_str().unwrap()).unwrap()
+    );
     fs::remove_dir_all(home).unwrap();
 }
