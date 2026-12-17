@@ -4269,3 +4269,58 @@ fn search_resolves_shared_procedural_assets_and_bounds_controls() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn local_shape_and_finish_resolve_before_shared_changes() {
+    let home = workspace();
+    let call = |cmd: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[cmd, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value = serde_json::from_str(include_str!("../../examples/openwork.json")).unwrap();
+    let original =
+        call("replace", json!({"base":1,"label":"Pendant","scene":scene}))["scene"].clone();
+    assert_eq!(
+        call("inspect", json!({"find":"star0Seat"}))["shapePartCounts"]["seat"],
+        12
+    );
+    for changes in [
+        json!({"parts":{"star0":{"asset":{"copyAs":"brilliant"}}}}),
+        json!({"parts":{"star0":{"asset":{"copyAs":"bad name"}}}}),
+        json!({"parts":{"star0":{"asset":{"copyAs":"a","kind":"lathe"}}}}),
+        json!({"parts":{"star0":{"asset":{"copyAs":"a"},"shape":"mesh"}}}),
+        json!({"parts":{"star0":{"asset":{"copyAs":"a","cut":"unknown"}}}}),
+        json!({"parts":{"star0":{"asset":{"copyAs":"a"}},"star1":{"asset":{"copyAs":"a"}}}}),
+        json!({"parts":{"star0":{"asset":{"copyAs":"a"}}},"shapes":{"a":{"kind":"diamond"}}}),
+        json!({"parts":{"missing":{"asset":{"copyAs":"a"}}}}),
+    ] {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"edit","arguments":{"base":2,"label":"invalid","changes":changes}}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{changes}");
+    }
+    let changes = json!({"shapes":{"brilliant":{"tableRatio":0.6}},
+        "parts":{"star0":{"asset":{"copyAs":"custom","cut":"oval"},"material":{"copyAs":"pink","color":"#ffc7df"}}},
+        "set":{"/shapes/custom/crownAngle":34}});
+    let preview = call("export_glb", json!({"changes":changes}));
+    assert_eq!(call("inspect", json!({}))["scene"], original);
+    let saved = call("edit", json!({"base":2,"label":"Local","changes":changes}));
+    let mut expected = original.clone();
+    expected["shapes"]["custom"] = original["shapes"]["brilliant"].clone();
+    expected["shapes"]["custom"]["cut"] = json!("oval");
+    expected["shapes"]["custom"]["crownAngle"] = json!(34);
+    expected["shapes"]["brilliant"]["tableRatio"] = json!(0.6);
+    expected["materials"]["pink"] = original["materials"]["ice"].clone();
+    expected["materials"]["pink"]["color"] = json!("#ffc7df");
+    expected["parts"]["star0"]["asset"] = json!("custom");
+    expected["parts"]["star0"]["material"] = json!("pink");
+    assert_eq!(saved["scene"], expected);
+    let export = call("export_glb", json!({"revision":3}));
+    assert_eq!(
+        fs::read(preview["asset"].as_str().unwrap()).unwrap(),
+        fs::read(export["asset"].as_str().unwrap()).unwrap()
+    );
+    assert_eq!(
+        call("restore", json!({"base":3,"revision":2,"label":"Undo"}))["scene"],
+        original
+    );
+    fs::remove_dir_all(home).unwrap();
+}

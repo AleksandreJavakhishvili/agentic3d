@@ -186,6 +186,13 @@ export const sceneSchema = z.strictObject({
     ),
   exposure: z.number().min(-8).max(8),
 })
+const shapeCopy = z
+  .looseObject({ copyAs: id })
+  .describe(
+    'Copy this procedural part’s original shape to a fresh ID and override fields of the same kind.',
+  )
+const partPatch = part.partial().extend({ asset: z.union([id, shapeCopy]).optional() })
+
 export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
@@ -215,7 +222,7 @@ export const patchSchema = sceneSchema
     ),
     game: gameSchema.nullable(),
     animation: animationSchema.nullable(),
-    parts: z.record(id, part.partial().nullable()),
+    parts: z.record(id, partPatch.nullable()),
     prefabs: z.record(id, prefab.nullable()),
     instances: z.record(id, instance.partial().nullable()),
     camera: camera.partial(),

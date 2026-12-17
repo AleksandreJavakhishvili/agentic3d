@@ -196,7 +196,7 @@ fn tools() -> Vec<Value> {
     for (name, description, field, schema) in [
         (
             "edit",
-            "Merge fields. changes.set updates existing numbers by JSON pointer last. Omit kind to patch an existing shape. To copy a finish and change only one part, use changes.parts.ID.material={copyAs:newName,color:hex}. Rejects existing names. Replace game, animation, physics or named prefabs whole. Null deletes a part or instance.",
+            "Merge fields. changes.set updates existing numbers by JSON pointer last. Omit kind to patch an existing shape. To copy a finish and change only one part, use changes.parts.ID.material={copyAs:newName,color:hex}. For a local procedural shape use changes.parts.ID.asset={copyAs:newName,...overrides}. Rejects existing names. Replace game, animation, physics or named prefabs whole. Null deletes a part or instance.",
             "changes",
             changes,
         ),

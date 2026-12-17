@@ -16,7 +16,7 @@ import { validateGame } from './game.js'
 import { validatePhysics, withMasses, withSolver } from './physics.js'
 import { assetGeometry } from './assets.js'
 import { z } from 'zod'
-import { sceneSchema, patchSchema, torusParameters } from './schema.js'
+import { id, sceneSchema, patchSchema, torusParameters } from './schema.js'
 import { serialize } from './geometry.js'
 import { BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, Matrix4, Vector3 } from 'three'
 import { ring, ringParameters } from './ring.js'
@@ -70,6 +70,23 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
       else entries[name] = { ...(entries[name] as object), ...item }
     }
     Object.assign(next, { [key]: entries })
+  }
+  // Read from the original scene, but reserve names after all ordinary shape writes.
+  for (const [name, edit] of Object.entries(fields.parts ?? {})) {
+    if (!edit?.asset || typeof edit.asset === 'string') continue
+    const { copyAs, ...overrides } = edit.asset
+    id.parse(copyAs)
+    const part = scene.parts?.[name]
+    const source = part?.asset && scene.shapes?.[part.asset]
+    if (part?.shape !== 'procedural' || !source || !next.shapes)
+      throw Error('Expected an existing procedural part with a named shape: ' + name)
+    const target = next.parts![name]
+    if (target.shape !== 'procedural') throw Error('Copied part must remain procedural: ' + name)
+    if (Object.hasOwn(next.shapes, copyAs)) throw Error('Shape already exists: ' + copyAs)
+    if ('kind' in overrides && overrides.kind !== source.kind)
+      throw Error('Cannot change shape kind when copying ' + name)
+    next.shapes[copyAs] = structuredClone({ ...source, ...overrides })
+    target.asset = copyAs
   }
   for (const [name, edits] of Object.entries(groomEdits ?? {})) {
     if (fields.shapes && Object.hasOwn(fields.shapes, name))

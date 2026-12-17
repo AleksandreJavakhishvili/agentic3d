@@ -103,13 +103,24 @@ export function compareRevisions(store: Store, base: number, revision: number | 
 // Replacements are atomic, while field patches on existing objects can commute.
 function conflicts(original: Scene, current: Scene, desired: Scene, changes: Patch) {
   const paths = new Set<string>()
-  function check(parts: string[]) {
+  function check(parts: string[], dependency = false) {
     const read = (scene: Scene) => readPath(scene, parts)
     const latest = read(current)
-    if (!equal(latest, read(original)) && !equal(latest, read(desired)))
+    if (!equal(latest, read(original)) && (dependency || !equal(latest, read(desired))))
       paths.add('/' + parts.map(pointer).join('/'))
   }
   if (original.generator !== current.generator) paths.add('/generator')
+  // Copying depends on the original link, the whole source and an unused destination,
+  // even when a concurrent write happens to match the requested result.
+  for (const [name, edit] of Object.entries(changes.parts ?? {})) {
+    if (!edit?.asset || typeof edit.asset === 'string') continue
+    check(['shapes', original.parts![name].asset!], true)
+    check(['shapes', edit.asset.copyAs], true)
+    if (current.parts?.[name]) {
+      check(['parts', name, 'shape'], true)
+      check(['parts', name, 'asset'], true)
+    }
+  }
   for (const [group, value] of Object.entries(changes)) {
     if (group === 'set') {
       for (const path of Object.keys(value ?? {})) {

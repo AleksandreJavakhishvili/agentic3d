@@ -47,57 +47,75 @@ fn read(db: &Connection, rev: Option<i64>) -> Result<(i64, String)> {
     row.optional()?.ok_or_else(|| "Unknown revision".into())
 }
 
-// Resolve every local finish from the unmodified revision. Field order must
-// not change the result if the same patch edits the shared material too.
-fn copy_finishes(scene: &mut Value, changes: &Value) -> Result<()> {
-    let mut copies = serde_json::Map::new();
+// Resolve copies against the original revision, independent of patch order.
+// Store only ordinary material and asset IDs in the resulting scene.
+fn copy_references(scene: &mut Value, changes: &Value, field: &str, group: &str) -> Result<()> {
     let Some(parts) = changes.get("parts").and_then(Value::as_object) else {
         return Ok(());
     };
+    let mut copies = serde_json::Map::new();
+    let mut budget = MAX_SOURCE;
     for (part, patch) in parts {
-        let Some(fields) = patch.get("material").and_then(Value::as_object) else {
+        let Some(fields) = patch.get(field).and_then(Value::as_object) else {
             continue;
         };
         let name = fields
             .get("copyAs")
             .and_then(Value::as_str)
-            .ok_or("Expected a material ID or {copyAs:newId, ...overrides}")?;
-        if !scene::valid_name(name) {
-            return Err("Invalid copyAs material ID".into());
+            .filter(|name| scene::valid_name(name))
+            .ok_or_else(|| format!("Expected a valid copyAs ID for {field}"))?;
+        if scene[group].get(name).is_some()
+            || copies.contains_key(name)
+            || changes[group].get(name).is_some()
+        {
+            return Err(format!("Duplicate or conflicting {group} ID {name}").into());
         }
-        if scene["materials"].get(name).is_some() || copies.contains_key(name) {
-            return Err(format!("Material {name} already exists or is copied twice").into());
+        let original = &scene["parts"][part];
+        if field == "asset"
+            && (original["shape"] != "procedural"
+                || patch.get("shape").is_some_and(|s| s != "procedural"))
+        {
+            return Err("Shape copies require an existing procedural part".into());
         }
-        let old = scene["parts"][part]["material"]
+        let source = original[field]
             .as_str()
-            .ok_or_else(|| format!("No source material on part {part}"))?;
-        let mut material = scene["materials"][old]
-            .as_object()
-            .ok_or("Unknown source material")?
-            .clone();
-        for (field, value) in fields {
-            if field != "copyAs" {
-                material.insert(field.clone(), value.clone());
+            .and_then(|id| scene[group].get(id))
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("No source {field} on part {part}"))?;
+        if group == "shapes"
+            && fields
+                .get("kind")
+                .is_some_and(|v| Some(v) != source.get("kind"))
+        {
+            return Err("Cannot change kind while copying a shape".into());
+        }
+        let mut copy = serde_json::Map::new();
+        for (key, v) in source {
+            copy.insert(key.clone(), fields.get(key).unwrap_or(v).clone());
+        }
+        for (key, v) in fields {
+            if key != "copyAs" && !source.contains_key(key) {
+                copy.insert(key.clone(), v.clone());
             }
         }
-        copies.insert(name.to_owned(), Value::Object(material));
+        // A small request can reference the same dense profile many times.
+        budget = budget
+            .checked_sub(serde_json::to_vec(&copy)?.len())
+            .ok_or("Copies exceed scene size limit")?;
+        copies.insert(name.to_owned(), Value::Object(copy));
     }
     if !copies.is_empty() {
-        for name in copies.keys() {
-            if changes["materials"].get(name).is_some() {
-                return Err(format!("Conflicting material edit for {name}").into());
-            }
-        }
-        scene["materials"]
+        scene[group]
             .as_object_mut()
-            .ok_or("Missing materials")?
+            .ok_or("Missing reference group")?
             .append(&mut copies);
     }
     Ok(())
 }
 
 pub(crate) fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
-    copy_finishes(&mut scene, changes)?;
+    copy_references(&mut scene, changes, "material", "materials")?;
+    copy_references(&mut scene, changes, "asset", "shapes")?;
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
             "set" => continue,
@@ -134,8 +152,12 @@ pub(crate) fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
                             .as_object_mut()
                             .ok_or("Expected object")?
                             .extend(fields.clone());
-                        if key == "parts" && item["material"].is_object() {
-                            target["material"] = item["material"]["copyAs"].clone();
+                        if key == "parts" {
+                            for field in ["material", "asset"] {
+                                if item[field].is_object() {
+                                    target[field] = item[field]["copyAs"].clone();
+                                }
+                            }
                         }
                     }
                 }
@@ -256,7 +278,8 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
     out["parts"] = json!({});
     out["materials"] = json!({});
     let mut total = 0;
-    let mut seen = std::collections::HashSet::new();
+    let mut shape_uses = std::collections::HashMap::<&str, usize>::new();
+    let mut seen = std::collections::BTreeSet::new();
     for group in ["parts", "materials", "instances"] {
         let Some(records) = scene[group].as_object() else {
             continue;
@@ -271,6 +294,9 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
                 .then(|| record["asset"].as_str())
                 .flatten()
                 .and_then(|id| scene["shapes"].get(id).map(|shape| (id, shape)));
+            if let Some((id, _)) = linked {
+                *shape_uses.entry(id).or_default() += 1;
+            }
             if !key.to_lowercase().contains(&query)
                 && !linked.is_some_and(|(_, shape)| {
                     shape["kind"]
@@ -318,6 +344,9 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
                 out["materials"][key] = Value::Null;
             }
         }
+    }
+    for asset in seen {
+        out["shapePartCounts"][asset] = json!(shape_uses[asset]);
     }
     for (key, summary) in out["materials"].as_object_mut().unwrap() {
         let m = &scene["materials"][key.as_str()];
