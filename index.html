@@ -96,14 +96,15 @@
         <small>BENCHMARKS / 01</small>
         <h2 id="comparison-title">Agentic3D vs Blender</h2>
         <p class="intro">
-          Agents received the same creative brief and tool-specific launch instructions. The songbird
-          test has two pairs. Each other task has one pair. All use Blender 4.5.3.
+          Agents received the same creative brief and tool-specific launch instructions. The songbird and rover
+          tests each have two pairs. Each other task has one pair. All use Blender 4.5.3.
         </p>
         <div class="cases" role="group" aria-label="Choose a benchmark">
           <button type="button" aria-pressed="true" aria-controls="gesture">Baton edit</button>
           <button type="button" aria-pressed="false" aria-controls="squat">Robot motion</button>
           <button type="button" aria-pressed="false" aria-controls="portrait">Boxer portrait</button>
           <button type="button" aria-pressed="false" aria-controls="songbird">Toy songbird</button>
+          <button type="button" aria-pressed="false" aria-controls="rover">Moon rover</button>
         </div>
         <article class="pair" id="gesture" >
       <video controls muted loop playsinline preload="none" aria-label="Two wind-up penguins conducting the same two-second loop. Agentic3D left, Blender right." poster="gesture.png" src="gesture.mp4"></video><div><h3>Soften the second beat</h3><p>Both hit the 54% target. Agentic3D used 43% fewer tokens with a dedicated editing command and its native project. Blender worked from a baked animation.</p>
@@ -125,6 +126,11 @@
       <table aria-label="Build and revise a wind-up bird"><thead><tr><th scope="col">Tool</th><th scope="col">Time</th><th scope="col">Tokens</th><th scope="col">Calls</th></tr></thead>
   <tbody><tr><th scope="row">Agentic3D</th><td>129.286 s</td><td>227,666</td><td>11.5</td></tr><tr><th scope="row">Blender</th><td>155.844 s</td><td>232,853</td><td>13.5</td></tr></tbody></table>
       <p class="method">Means for two artists per tool, including the wing revision. Agentic3D used 22% more uncached input and 22% fewer output tokens. All eight GLBs passed validation.</p><a href="https://github.com/AleksandreJavakhishvili/agentic3d/tree/main/benchmarks/songbird">Brief, files and measurements ↗</a></div></article>
+<article class="pair" id="rover" hidden>
+      <div class="portraits"><a href="rover-agentic3d-1.png"><img loading="lazy" src="rover-agentic3d-1.png" alt="Revised moon rover 1 rendered with Agentic3D"><span>Agentic3D 1 ↗</span></a><a href="rover-blender-1.png"><img loading="lazy" src="rover-blender-1.png" alt="Revised moon rover 1 rendered with Blender"><span>Blender 1 ↗</span></a><a href="rover-agentic3d-2.png"><img loading="lazy" src="rover-agentic3d-2.png" alt="Revised moon rover 2 rendered with Agentic3D"><span>Agentic3D 2 ↗</span></a><a href="rover-blender-2.png"><img loading="lazy" src="rover-blender-2.png" alt="Revised moon rover 2 rendered with Blender"><span>Blender 2 ↗</span></a></div><div><h3>Build and repaint a moon rover</h3><p>Agentic3D finished sooner in both pairs. Both blind reviewers chose Blender for smoother lighting and finer wheel detail.</p>
+      <table aria-label="Build and repaint a moon rover"><thead><tr><th scope="col">Tool</th><th scope="col">Time</th><th scope="col">Tokens</th><th scope="col">Calls</th></tr></thead>
+  <tbody><tr><th scope="row">Agentic3D</th><td>103.503 s</td><td>230,989</td><td>9.5</td></tr><tr><th scope="row">Blender</th><td>137.807 s</td><td>178,407.5</td><td>10</td></tr></tbody></table>
+      <p class="method">Means for two artists per tool, including the roof stripe revision. Agentic3D used 29% more total tokens. One failed command printed the entire scene.</p><a href="https://github.com/AleksandreJavakhishvili/agentic3d/tree/main/benchmarks/rover">Brief, files and measurements ↗</a></div></article>
         <p class="method">
           Time includes the artist agent’s checks and retries. Tokens include cached input. Billing is
           unknown. Both animations use a shared player with the same camera and lighting.
