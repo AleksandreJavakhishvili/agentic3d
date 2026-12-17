@@ -211,7 +211,7 @@ struct Panel {
         return sq(distance)/(4*w*h*dot(n,d));
     }
 };
-struct Material { V color; int kind; float roughness,ior,dispersion; F4 grain{}; };
+struct Material { V color; int kind; float roughness,ior,dispersion; float attenuationDistance=0; F4 grain{}; };
 constexpr Material ground{{.95f,.94f,.92f},0,1,1.5f,0};
 
 #include "surface.h"
@@ -260,6 +260,7 @@ struct Scene {
         V sum{}, weight=white;
         float prevPdf=0;
         int channel=-1;
+        Absorber medium{};
         for (int depth=0;depth<16;++depth) {
             Hit hit{floorHit(r)};
             const Panel* emitter=nullptr;
@@ -269,7 +270,9 @@ struct Scene {
             }
             Material m=ground;
             V g{0,0,1}, n=g;
-            if (bvh.intersect(r,hit)) {
+            bool surface=bvh.intersect(r,hit);
+            if (medium.reference>0 && hit.t<inf) weight=weight*transmitted(medium,hit.t);
+            if (surface) {
                 const auto& t=*hit.tri;
                 m=materials[t.material];
                 g=unit(cross(t.e,t.f));
@@ -285,6 +288,10 @@ struct Scene {
             }
 
             bool entering=dot(r.d,g)<0;
+            if (!depth && !entering && m.kind==2 && m.attenuationDistance>0) {
+                medium={m.color,m.attenuationDistance};
+                weight=weight*transmitted(medium,hit.t);
+            }
             if (!entering) { g=-g; n=-n; }
             if (dot(n,r.d)>=0) n=g;
             // Mixed materials and procedural grain use the color-only filter.
@@ -327,7 +334,11 @@ struct Scene {
                 if ((dot(d,h)<0)!=(dot(d,g)<0)) d=dielectric(rng,r.d,g,eta);
                 if (dot(d,g)<0) {
                     origin=p-g*eps;
-                    weight=weight*m.color;
+                    // Reflection, including total internal reflection, keeps
+                    // the current medium. Only a crossing changes it.
+                    if (m.attenuationDistance>0)
+                        medium=entering ? Absorber{m.color,m.attenuationDistance} : Absorber{};
+                    else weight=weight*m.color;
                 }
                 r={origin,d};
             } else if (m.kind==1 && m.roughness<.04f) {
@@ -427,7 +438,7 @@ Frame load(Reader& in,Scene& scene) {
         F4 a=in.vec(), b=in.vec();
         if (a.w!=0 && a.w!=1 && a.w!=2) throw std::runtime_error("unknown material kind");
         scene.materials.push_back({a.v,int(a.w),std::clamp(b.v.x,0.f,1.f),
-                                   std::max(1.f,b.v.y),b.v.z,textured ? in.vec() : F4{}});
+                                   std::max(1.f,b.v.y),b.v.z,b.w,textured ? in.vec() : F4{}});
     }
     for (U i=0;i<nl;++i) {
         F4 p=in.vec(), r=in.vec(), u=in.vec(), color=in.vec();

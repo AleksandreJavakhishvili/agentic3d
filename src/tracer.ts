@@ -220,7 +220,7 @@ export function encodeFrame(
         m.roughness,
         m.ior ?? 1.5,
         m.dispersion ?? 0,
-        0,
+        m.attenuationDistance ?? 0,
       ],
       cursor,
     )

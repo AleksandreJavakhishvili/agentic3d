@@ -514,7 +514,7 @@ At one second the vane has turned 90 degrees and the camera span is 19.5 mm. The
 
 - `sample` accepts nonnegative playback seconds. For an unfamiliar project, try `"$agent" inspect '{"find":"hood"}'`. Search matches substrings of part IDs, shapes, material references, material IDs, kinds and colors, ignoring case. Use 1–80 characters. Results contain up to 12 direct matches plus the materials used by matching parts. Pass the returned `next` as `offset` with the same query and revision to continue. The `total` counts direct matches only. Search skips geometry evaluation. It reads authored records, so a generated ring can have zero explicit parts and many visible stones.
 
-Search includes the source finish fields (roughness, IOR, dispersion and grain when present). Remove the extra `partCount` field before copying a material into an edit. Check `partCount` before recoloring. In Beacon Steps, `hood` and `gem` both reference `coral`. Search for `coral` to see both. For a hood-only change, copy the material under a new ID and assign it to the hood in the same edit. Use `select` separately when you know the path.
+Search includes the source finish fields (roughness, IOR, dispersion, attenuation distance and grain when present). Remove the extra `partCount` field before copying a material into an edit. Check `partCount` before recoloring. In Beacon Steps, `hood` and `gem` both reference `coral`. Search for `coral` to see both. For a hood-only change, copy the material under a new ID and assign it to the hood in the same edit. Use `select` separately when you know the path.
 
 Omit `select` for the scene with its animation intact. Set `freeze:true` to remove tracks from the sampled scene, up to 60 seconds. The returned scene can be saved with `replace`.
 - `render` samples the same clock at time zero by default. It applies part position and rotation, camera eye, target, span, aperture and focus distance, light position and power, and exposure. Use `changes` to preview a replacement animation. An `edit` with `"animation":null` removes it from the next revision.
@@ -540,6 +540,16 @@ printf '{"base":1,"label":"Band","scene":%s,"select":[]}' "$(cat examples/allegr
 ```
 
 The CLI and MCP tool `generators` return the parameter schemas. Use `eternity-band` with materials `metal` and `stone`, or `torus` with `surface` and a tube radius smaller than the main radius. Generated names are reserved. The band repeats round brilliants across three rows. For individual cuts, add a named shape such as `"shapes":{"gem":{"kind":"diamond","cut":"pear"}}` and reference it from a part with `"shape":"procedural","asset":"gem"`. Available cuts are round, oval, pear, cushion, princess and emerald. All accept the band's table ratio and crown and pavilion angles.
+
+### Tint glass by thickness
+
+Set `attenuationDistance` on closed glass parts to interpret the material color as transmission through a reference thickness of 0.001 to 1,000,000 mm. Larger values produce paler glass. Omit it for the original per-crossing tint. From the Allegra project above, try this preview.
+
+```sh
+"$agent" render '{"revision":2,"changes":{"materials":{"stone":{"color":"#80baf0","attenuationDistance":3,"dispersion":0.035}}},"width":640,"height":480,"samples":96,"sampler":"progressive","sampleSeed":42,"denoise":"guided","toneMapping":"filmic"}'
+```
+
+See [matched examples and physical checks](../benchmarks/absorption/README.md). Use separate, non-intersecting glass solids. CPU and Metal still renders trace path lengths. Raster previews can differ.
 
 ## Deliver an editable project
 

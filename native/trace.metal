@@ -95,6 +95,7 @@ kernel void trace(
         float3 throughput=1, sum=0;
         float prevPdf=0;
         bool spectral=false;
+        Absorber medium{};
         for(uint depth=0;depth<22;depth++){
             auto hit=nearest.intersect(r,acceleration);
             bool missed=hit.type==intersection_type::none;
@@ -108,6 +109,7 @@ kernel void trace(
                 float t=panelHit(r,lights+4*j,distance);
                 if(t<distance){emitter=int(j);distance=t;}
             }
+            if(medium.reference>0 && distance<1e8f) throughput*=transmitted(medium,distance);
             if(emitter>=0){
                 device const float4 *l=lights+4*emitter;
                 float balance=prevPdf>0 ? prevPdf/(prevPdf+panelPdf(l,r.direction,distance*distance)) : 1;
@@ -190,6 +192,10 @@ kernel void trace(
                 float3 d=reflect(r.direction,n);
                 r.direction=dot(d,geometric)>0 ? d : reflect(r.direction,geometric);
             }else{
+                if(depth==0 && !entering && properties.w>0){
+                    medium=Absorber{material.xyz,properties.w};
+                    throughput*=transmitted(medium,distance);
+                }
                 float ior=properties.y;
                 // Three-band dispersion, stratified so neutral tones stay neutral.
                 if(properties.z>0 && samples>=3){
@@ -214,7 +220,9 @@ kernel void trace(
                 if(cosSq<=0 || random01(seed)<F)r.direction=reflect(r.direction,n);
                 else {
                     r.direction=normalize(eta*r.direction+(eta*cosIn-sqrt(cosSq))*n);
-                    throughput*=material.xyz;
+                    if(properties.w>0)
+                        medium=entering ? Absorber{material.xyz,properties.w} : Absorber{};
+                    else throughput*=material.xyz;
                 }
                 r.direction=glossy(r.direction,n,properties.x,seed);
             }

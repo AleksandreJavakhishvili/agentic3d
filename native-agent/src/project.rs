@@ -239,7 +239,15 @@ fn find_source(id: i64, scene: &Value, query: &Value, offset: usize) -> Result<V
     for (key, summary) in out["materials"].as_object_mut().unwrap() {
         let m = &scene["materials"][key.as_str()];
         *summary = json!({"partCount":uses.get(key.as_str()).copied().unwrap_or_default()});
-        for field in ["kind", "color", "roughness", "ior", "dispersion", "grain"] {
+        for field in [
+            "kind",
+            "color",
+            "roughness",
+            "ior",
+            "dispersion",
+            "attenuationDistance",
+            "grain",
+        ] {
             if let Some(value) = m.get(field) {
                 summary[field] = value.clone();
             }

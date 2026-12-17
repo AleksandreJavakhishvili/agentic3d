@@ -167,6 +167,16 @@ export async function encodeGlb(
         KHR_materials_transmission: { transmissionFactor: 1 },
         KHR_materials_ior: { ior: m.ior ?? 1.5 },
       }
+      if (m.attenuationDistance !== undefined) {
+        if (!doc.extensionsUsed.includes('KHR_materials_volume'))
+          doc.extensionsUsed.push('KHR_materials_volume')
+        mat.pbrMetallicRoughness!.baseColorFactor = [1, 1, 1, 1]
+        mat.extensions.KHR_materials_volume = {
+          thicknessFactor: 1,
+          attenuationColor: new Color(m.color).toArray(),
+          attenuationDistance: m.attenuationDistance * nodes[0].scale![0],
+        }
+      }
     }
     const index = materials.push(mat) - 1
     surfaceIDs.set(name, index)

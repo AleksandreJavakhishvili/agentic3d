@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Glass absorption](../benchmarks/absorption/README.md) passed backlit slab, oblique ray and total internal reflection checks on the Rust host, standalone CPU and Apple Metal. Both GLB writers preserve the reference distance. The prior ring and pendant renders reproduced byte for byte when the field was omitted. The shared tracer tracks one absorbing medium. Colored noise remains visible on the ring.
+
 [Save and deliver](../native-agent/README.md#save-and-deliver-in-one-call) commits a revision with its gallery link after generating editable JSON, PNG, GLB and checksums. A concurrent writer test confirms losing files are cleaned up. [Three scripted edits](../benchmarks/cost/README.md#edit-and-deliver-together) saved 13.5% of serialized tokens before listing costs. In [two fresh hood revision pairs](../benchmarks/catalog/README.md#save-and-deliver) the final receipt eliminated duplicate exports. Total tokens fell 23.4% and elapsed time fell 16.0%. The original receipt caused a regression and remains documented.
 
 [Indexed MCP](../benchmarks/cost/README.md#tool-listing-plus-revision) cut serialized traffic by 53.4% against compact discovery across the same three scripted revisions. The [fresh CLI trials](../benchmarks/catalog/README.md#indexed-cli-discovery) caught a misleading command in the first version. After separating CLI help from MCP, all four reruns passed with no retries. Total model tokens fell 0.7% and elapsed time rose 0.4%. Clients requiring separate tool permissions should keep direct tool names.

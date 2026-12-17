@@ -176,6 +176,8 @@ struct Material {
     ior: Option<f64>,
     #[serde(default)]
     dispersion: f64,
+    #[serde(default, rename = "attenuationDistance", deserialize_with = "present")]
+    attenuation_distance: Option<f64>,
     grain: Option<Object<Grain>>,
 }
 
@@ -324,7 +326,9 @@ impl Scene {
                 || !(0.0..=0.2).contains(&m.dispersion)
                 || !(0.0..=1.).contains(&m.roughness)
                 || !(1.0..=5.).contains(&m.ior.unwrap_or(1.5))
-                || (m.ior.is_some() && m.kind != "glass")
+                || m.attenuation_distance
+                    .is_some_and(|mm| !(0.001..=1_000_000.).contains(&mm))
+                || ((m.ior.is_some() || m.attenuation_distance.is_some()) && m.kind != "glass")
             {
                 return Err(format!("invalid material: {name}"));
             }
@@ -765,6 +769,33 @@ mod tests {
             assert!(offset + view["byteLength"].as_u64().unwrap() <= word(end) as u64);
         }
         doc
+    }
+
+    #[test]
+    fn glass_attenuation_distance_is_optional_and_bounded_in_mm() {
+        let mut s = scene();
+        s["materials"]["clay"]["kind"] = json!("glass");
+        let parsed = parse(&s.to_string()).unwrap();
+        assert_eq!(parsed.materials["clay"].attenuation_distance, None);
+        for mm in [0.001, 12.5, 1_000_000.] {
+            s["materials"]["clay"]["attenuationDistance"] = json!(mm);
+            let parsed = parse(&s.to_string()).unwrap();
+            assert_eq!(parsed.materials["clay"].attenuation_distance, Some(mm));
+        }
+        for invalid in [Value::Null, json!(0), json!(0.0009), json!(1_000_001)] {
+            s["materials"]["clay"]["attenuationDistance"] = invalid;
+            assert!(parse(&s.to_string()).is_err(), "{s}");
+        }
+    }
+
+    #[test]
+    fn attenuation_distance_requires_glass() {
+        let mut s = scene();
+        s["materials"]["clay"]["attenuationDistance"] = json!(10);
+        for kind in ["matte", "metal"] {
+            s["materials"]["clay"]["kind"] = json!(kind);
+            assert!(parse(&s.to_string()).is_err(), "{kind}");
+        }
     }
 
     #[test]

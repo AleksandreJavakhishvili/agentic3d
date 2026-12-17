@@ -134,6 +134,7 @@ pub(super) fn export_frame(
     let mut meshes = Vec::new();
 
     let mut glass = false;
+    let mut volume = false;
     let mut nodes = Vec::with_capacity(frame.instances.len() + 1);
     let q = std::f64::consts::FRAC_1_SQRT_2;
     // The tracer needs authored order. Keep generated geometry first and
@@ -168,6 +169,16 @@ pub(super) fn export_frame(
                     glass = true;
                     surface["extensions"] = json!({"KHR_materials_transmission":{"transmissionFactor":1},
                         "KHR_materials_ior":{"ior":m.ior.unwrap_or(1.5)}});
+                    if let Some(mm) = m.attenuation_distance {
+                        volume = true;
+                        // Volume absorption owns the tint. A white boundary avoids
+                        // applying it twice. Thickness is in local mesh units.
+                        let color = surface["pbrMetallicRoughness"]["baseColorFactor"].take();
+                        surface["pbrMetallicRoughness"]["baseColorFactor"] = json!([1, 1, 1, 1]);
+                        surface["extensions"]["KHR_materials_volume"] = json!({
+                            "thicknessFactor":1,"attenuationColor":[color[0],color[1],color[2]],
+                            "attenuationDistance":mm*unit});
+                    }
                 }
                 let id = materials.len();
                 surfaces.insert(part.material, id);
@@ -201,6 +212,12 @@ pub(super) fn export_frame(
     doc["materials"] = Value::Array(materials);
     if glass {
         doc["extensionsUsed"] = json!(["KHR_materials_transmission", "KHR_materials_ior"]);
+        if volume {
+            doc["extensionsUsed"]
+                .as_array_mut()
+                .unwrap()
+                .push(json!("KHR_materials_volume"));
+        }
     }
     Ok(Export {
         bytes: buffer.pack(doc)?,

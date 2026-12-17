@@ -107,7 +107,10 @@ fn encode(
                 _ => 0.,
             },
         ));
-        data.extend(vec4([m.roughness, m.ior.unwrap_or(1.5), m.dispersion], 0.));
+        data.extend(vec4(
+            [m.roughness, m.ior.unwrap_or(1.5), m.dispersion],
+            m.attenuation_distance.unwrap_or(0.),
+        ));
         if textured {
             data.extend(m.grain.as_ref().map_or([0; 4], |grain| {
                 let g = &grain.0;

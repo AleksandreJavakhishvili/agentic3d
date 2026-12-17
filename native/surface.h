@@ -9,12 +9,25 @@ using std::abs;
 using std::cos;
 using std::sin;
 using std::sqrt;
+using std::pow;
 inline float saturate(float x) { return std::clamp(x,0.f,1.f); }
 inline float smoothstep(float a,float b,float x) {
     float u=saturate((x-a)/(b-a));
     return u*u*(3-2*u);
 }
 #endif
+
+// Beer-Lambert transmittance for a segment inside a homogeneous solid.
+// Keep reference RGB and distance separate to avoid rounding to white for
+// weak absorption or underflow to black for sub-millimetre reference lengths.
+struct Absorber {
+    V color;
+    float reference;
+};
+inline V transmitted(Absorber medium,float distance) {
+    float t=distance/medium.reference;
+    return V{pow(medium.color.x,t),pow(medium.color.y,t),pow(medium.color.z,t)};
+}
 
 // Avoid amplifying noise on bright multi-bounce paths. Below 1/8 throughput,
 // roulette restores the peak surviving weight to 1/8 (or less for dim tails).

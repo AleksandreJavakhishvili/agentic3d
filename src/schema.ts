@@ -55,9 +55,21 @@ const material = z.strictObject({
     .nullable()
     .optional()
     .describe('World-space procedural texture for native still renders. Null clears it.'),
+  attenuationDistance: z
+    .number()
+    .min(0.001)
+    .max(1_000_000)
+    .optional()
+    .describe('Glass attenuation distance in mm'),
   dispersion: z.number().min(0).max(0.2).optional(),
   ior: z.number().min(1).max(5).optional(),
 })
+const validAttenuation = (m: { kind?: string; attenuationDistance?: number }) =>
+  m.attenuationDistance === undefined || m.kind === undefined || m.kind === 'glass'
+const attenuationError = {
+  path: ['attenuationDistance'],
+  message: 'attenuationDistance is only valid for glass',
+}
 export const torusParameters = z.strictObject({
   radius: z.number().min(1).max(100).default(7),
   tube: z.number().min(0.1).max(20).default(2.5),
@@ -163,7 +175,7 @@ export const sceneSchema = z.strictObject({
   prefabs: z.record(id, prefab).optional(),
   instances: z.record(id, instance).optional(),
   parameters: z.record(id, z.number()),
-  materials: z.record(id, material),
+  materials: z.record(id, material.refine(validAttenuation, attenuationError)),
   camera,
   lights: z
     .record(id, light)
@@ -206,6 +218,6 @@ export const patchSchema = sceneSchema
     instances: z.record(id, instance.partial().nullable()),
     camera: camera.partial(),
     lights: z.record(id, light.partial()),
-    materials: z.record(id, material.partial()),
+    materials: z.record(id, material.partial().refine(validAttenuation, attenuationError)),
   })
   .partial()
