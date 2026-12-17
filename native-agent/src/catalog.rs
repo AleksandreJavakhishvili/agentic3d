@@ -162,6 +162,8 @@ impl Catalog {
             description.push_str("restore only:[pointers] copies those fields from revision into base. keep:[pointers] preserves those base fields instead. ");
         }
         if names.contains(&"edit") {
+            description.push_str(crate::ANIMATION_HINT);
+            description.push(' ');
             description.push_str("edit merges changes. Shared finish: changes.materials.ID={color:hex}. On delivery verifiedChanges lists ALL saved scene differences as pointer:[old,new] when small. changes.set:{\"/camera/eye/2\":12} replaces existing numbers. Local finish: changes.parts.ID.material={copyAs:newName,color:hex}. Local procedural shape: changes.parts.ID.asset={copyAs:newName,...overrides}. verifiedCopies confirms the entire scene matches the base except listed links and copies.");
         }
         if cli {

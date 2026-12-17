@@ -927,29 +927,19 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 if args.get("time").is_some() {
                     return Err("Use time or motion, not both".into());
                 }
-                if !motion.as_object().is_some_and(|m| {
-                    if m.contains_key("steps") {
-                        m.keys().all(|k| k == "steps" || k == "control")
-                    } else {
-                        m.keys().all(|k| k == "fps")
-                    }
-                }) {
-                    return Err("Expected motion with either fps or steps".into());
-                }
                 if let Some(steps) = number(motion, "steps")? {
+                    if !motion
+                        .as_object()
+                        .is_some_and(|m| m.keys().all(|k| k == "steps" || k == "control"))
+                    {
+                        return Err("Expected motion with either fps or steps".into());
+                    }
                     Some(scene::glb::Motion::Physics(
                         steps as u64,
                         scene::physics::control::recording(motion)?,
                     ))
                 } else {
-                    Some(scene::glb::Motion::Authored(
-                        number(motion, "fps")?
-                            .unwrap_or(30)
-                            .try_into()
-                            .ok()
-                            .filter(|n: &u32| *n <= 240)
-                            .ok_or("Invalid fps")?,
-                    ))
+                    Some(scene::glb::Motion::authored(motion)?)
                 }
             } else {
                 None

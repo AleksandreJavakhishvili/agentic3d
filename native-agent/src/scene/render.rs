@@ -203,6 +203,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "adaptive":{"type":"boolean","default":false},
     "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
+    "motion":{"type":"object","description":"With bundle:true, animate the GLB from authored tracks. time selects only the PNG.","properties":{"fps":{"type":"integer","minimum":1,"maximum":240}},"additionalProperties":false},
     "ground":super::ground::schema(),"product":super::glb::product::schema(),"bundle":{"type":"boolean"},"inline":{"type":"boolean"},
     "denoise":{"enum":[false,true,"guided","robust"],"default":false}
     })
@@ -266,7 +267,7 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
 }
 
 const DELIVERY_HINT: &str =
-    "deliver:{width,height,samples} also renders and exports. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
+    "deliver:{width,height,samples} also renders and exports. Add deliver.motion:{fps:30} for animated GLB, deliver.time for PNG pose. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
 const DELIVERY_KEYS: &[&str] = &[
     "width",
     "height",
@@ -278,6 +279,7 @@ const DELIVERY_KEYS: &[&str] = &[
     "adaptive",
     "denoise",
     "time",
+    "motion",
     "replay",
     "product",
     "label",
@@ -420,6 +422,9 @@ pub fn run(
     if args.get("product").is_some() && project.is_none() {
         return Err("Product requires bundle:true".into());
     }
+    if args.get("motion").is_some() && project.is_none() {
+        return Err("Motion requires bundle:true".into());
+    }
     let (mut options, mut receipt) = settings(args)?;
     if let Some(ev) = args.get("exposure") {
         source["exposure"] = ev.clone();
@@ -510,7 +515,19 @@ pub fn run(
             instances,
             meshes,
             product,
-        } = super::glb::export_frame(&scene, &frame, None, product_options.as_ref())?;
+        } = if let Some(motion) = args.get("motion") {
+            // The still has already been sampled. Export the original clip from
+            // the same immutable bytes published as the editable project.
+            request["motion"] = motion.clone();
+            request["bundle"] = json!(true);
+            super::glb::export(
+                std::str::from_utf8(&editable).map_err(|e| e.to_string())?,
+                Some(super::glb::Motion::authored(motion)?),
+                product_options.as_ref(),
+            )?
+        } else {
+            super::glb::export_frame(&scene, &frame, None, product_options.as_ref())?
+        };
         let mut manifest = json!({"version":1,"revision":revision,"request":request,
             "instances":instances,"meshes":meshes});
         if let Some(info) = product {

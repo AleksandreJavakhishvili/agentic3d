@@ -117,6 +117,23 @@ pub enum Motion {
     Physics(u64, Option<super::physics::control::Recording>),
 }
 
+impl Motion {
+    pub fn authored(value: &Value) -> Result<Self, String> {
+        let options = value
+            .as_object()
+            .filter(|m| m.keys().all(|k| k == "fps"))
+            .ok_or("Expected authored motion with optional fps")?;
+        let fps = match options.get("fps") {
+            Some(n) => n
+                .as_u64()
+                .filter(|n| (1..=240).contains(n))
+                .ok_or("Invalid fps")? as u32,
+            None => 30,
+        };
+        Ok(Self::Authored(fps))
+    }
+}
+
 pub struct Export {
     pub bytes: Vec<u8>,
     pub instances: usize,

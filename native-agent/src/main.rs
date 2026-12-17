@@ -13,6 +13,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+const ANIMATION_HINT: &str = "Replace changes.animation with {duration:seconds,loop:false,tracks:[{target:'parts.ID.position',keys:[{time:0,value:[x,y,z]},...]}]}. Use parts.ID.rotation for degrees. Linear by default.";
 const MAX_SOURCE: usize = 32_000_000;
 fn compile(
     source: &str,
@@ -139,7 +140,7 @@ fn tools() -> Vec<Value> {
     let set = json!({"type":"object","minProperties":1,"maxProperties":32,
         "propertyNames":select["items"],"additionalProperties":{"type":"number"},
         "description":"Existing numeric fields by scene JSON pointer, applied last. Example: {\"/camera/eye/2\":12}."});
-    let changes = json!({"type":"object","properties":{"set":set,"assets":assets,"game":{"type":["object","null"]},"prefabs":{"type":"object"},"instances":{"type":"object"},"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
+    let changes = json!({"type":"object","properties":{"set":set,"assets":assets,"game":{"type":["object","null"]},"prefabs":{"type":"object"},"instances":{"type":"object"},"physics":{"type":["object","null"]},"animation":{"type":["object","null"],"description":ANIMATION_HINT},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
     let axis = json!({"type":"number","minimum":-1,"maximum":1});
     let inputs = json!({"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}});
     let replay = json!({"type":"object","description":"Freeze a sandbox at tick (default end). Exclusive with time, freeze and motion.","properties":{"inputs":inputs,"tick":{"type":"integer","minimum":0,"maximum":10000}},"required":["inputs"],"additionalProperties":false});
@@ -186,7 +187,7 @@ fn tools() -> Vec<Value> {
     );
     let mut render = scene::render::schema(&rev, &changes);
     render["replay"] = replay;
-    add("render","CPU still with optional temporary changes. Set bundle for editable scene, PNG, static GLB and manifest. MCP inline image defaults off for bundles, on otherwise.",render,&[]);
+    add("render","CPU still with optional temporary changes. Set bundle for editable scene, PNG, GLB and manifest. motion.fps animates the GLB while time selects the PNG. MCP inline image defaults off for bundles, on otherwise.",render,&[]);
     add(
         "renders",
         "List saved PNGs and metrics for a revision, optionally including exact scene snapshots. compareTo takes a prior saved still revision and returns a magnified before/after crop of the strongest pixel changes.",

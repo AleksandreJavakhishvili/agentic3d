@@ -85,7 +85,7 @@ Use `deliver` on `edit`, `replace` or `restore` to save one revision and generat
 
 The receipt gives the revision, render ID, manifest path and filenames beside it. The folder already contains `scene.json`, `render.png` and `model.glb`. Add `select` to get fields from the saved scene. Omit it for a compact receipt. The PNG stays on disk.
 
-Pass an empty object for render defaults. The same render options apply for label, dimensions, samples, sampleSeed, backend, toneMapping, sampler, adaptive, denoise, product and either time or replay. The GLB represents the displayed pose. Animation and replay inputs stay editable in the project. Use a separate render for temporary scene changes, exposure studies or grounding.
+Pass an empty object for render defaults. The same render options apply for label, dimensions, samples, sampleSeed, backend, toneMapping, sampler, adaptive, denoise, product and either time or replay. By default the GLB represents the displayed pose. Use [motion delivery](#deliver-an-animated-model-and-a-still) to export the full authored clip. Animation and replay inputs stay editable in the project. Use a separate render for temporary scene changes, exposure studies or grounding.
 
 File generation precedes the database write lock. The new revision and gallery link commit together. A stale base, invalid render or failed write leaves history unchanged. Competing saves can spend CPU rendering before a conflict is detected. A process killed before commit can leave unlisted files in the renders directory. Scoped MCP sessions exposing these write tools also permit their delivery option.
 
@@ -682,6 +682,16 @@ jq '{motion:.}' "$AGENTIC3D_HOME/run.json" | "$agent" export_glb -
 ```
 
 Use one dynamic target with speed in mm/s (0 to 10,000, excluding zero) and response in inverse seconds (0 to 60, excluding zero, default 10). Each run holds x and y in [-1, 1] for 1–600 ticks. Durations must total `steps`. Use zero axes to brake. The controller limits diagonal speed and uses displacement over the previous tick to measure velocity after collisions. It applies one impulse per tick before scheduled impulses and forces. This path rejects action presses and supports directional movement only.
+
+## Deliver an animated model and a still
+
+Use `motion` inside `deliver` on native edit, replace or restore. The GLB takes its part tracks from the editable scene. The PNG uses the pose at `time` in seconds. In the [Beacon hop](../benchmarks/hop/README.md) project, after loading the revised clip, this command makes a temporary bundle without changing history.
+
+```sh
+"$agent" render '{"bundle":true,"time":0.5,"motion":{"fps":30},"width":320,"height":240,"samples":8,"sampler":"split","denoise":"guided"}'
+```
+
+Pass the same options without `bundle` inside a save's `deliver` object. The manifest records both options and verifies checksums for the animated model, editable scene and still before publishing. The default rate is 30 fps, with a range of 1–240. Linear translations can retain just their original keys. At least one part track is required. Use a separate export for physics steps, replay or product subsets. The standalone `export_glb` command continues to accept either `time` or `motion`.
 
 ## Sample and export motion
 

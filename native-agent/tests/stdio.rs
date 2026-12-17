@@ -2226,6 +2226,9 @@ fn invalid_delivery_and_stale_base_publish_nothing_and_keep_history() {
             ("revision", json!(1)),
             ("bundle", json!(true)),
             ("ground", json!({"planeZ":0})),
+            ("motion", json!({"fps":30})),
+            ("motion", json!({"steps":3})),
+            ("motion", json!({"fps":241})),
             ("meters", json!([{}])),
             ("inline", json!(true)),
             ("exposure", json!(1)),
@@ -2310,6 +2313,42 @@ fn bundle_keeps_authored_animation_and_pins_the_pose() {
             format!("{:x}", Sha256::digest(&data))
         );
     }
+    let mut animated = request.clone();
+    animated["motion"] = json!({"fps":24});
+    let motion = call("render", animated);
+    let animation = call(
+        "export_glb",
+        json!({"revision":2,"motion":{"fps":24},"changes":{"exposure":0.7}}),
+    );
+    let path = Path::new(motion["manifest"].as_str().unwrap());
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(manifest["request"]["motion"]["fps"], 24);
+    let motion_dir = path.parent().unwrap();
+    assert_eq!(
+        fs::read(motion_dir.join("model.glb")).unwrap(),
+        fs::read(animation["asset"].as_str().unwrap()).unwrap()
+    );
+    for name in ["render.png", "scene.json"] {
+        assert_eq!(
+            fs::read(dir.join(name)).unwrap(),
+            fs::read(motion_dir.join(name)).unwrap()
+        );
+    }
+    let saved = call(
+        "edit",
+        json!({"base":3,"label":"Animated","changes":{"name":source["name"],"exposure":0.7},"select":[],"deliver":{"width":80,"height":64,"samples":2,"time":1.25,"motion":{"fps":24}}}),
+    );
+    assert_eq!(saved["revision"], 4);
+    assert_eq!(saved["verifiedSha256"], true);
+    let saved_dir = Path::new(saved["manifest"].as_str().unwrap())
+        .parent()
+        .unwrap();
+    for name in ["render.png", "model.glb"] {
+        assert_eq!(
+            fs::read(saved_dir.join(name)).unwrap(),
+            fs::read(motion_dir.join(name)).unwrap()
+        );
+    }
     request["bundle"] = json!(false);
     let shot = call("render", request);
     let model = call("export_glb", json!({"revision":2,"time":1.25}));
@@ -2320,7 +2359,7 @@ fn bundle_keeps_authored_animation_and_pins_the_pose() {
         );
     }
     assert_eq!(call("inspect", json!({"revision":2}))["scene"], source);
-    assert_eq!(call("inspect", json!({"select":[]}))["revision"], 3);
+    assert_eq!(call("inspect", json!({"select":[]}))["revision"], 4);
     fs::remove_dir_all(home).unwrap();
 }
 
