@@ -52,6 +52,8 @@ Measure large-scene costs before replacing the binary triangle format or adding 
 
 ## Continuous evaluation
 
+[Compact discovery](../benchmarks/catalog/README.md#compact-discovery-with-all-tools-available) recovered full argument details on demand in scripted MCP tests. Fresh agents needed an extra inspection in each compact session of the final round. Measure whether returning related authoring fields together reduces those calls on previously unseen edits. Retain timing, usage and retry data for both modes.
+
 Reproduce each failure on an unchanged input. Record the baseline, propose a general fix, test it across unrelated scenes, then evaluate a fresh case. Keep failures visible. Use the [renderer check](BENCHMARK.md#check-a-renderer-change) for speed and convergence, [blind comparisons and task counters](../benchmarks/cost/README.md) for authoring, and [physics benchmarks](PHYSICS-BENCHMARK.md) for simulation. Require fresh agent trials to claim lower token use. Do not infer preferences from pixel error.
 
 ## Product delivery benchmark

@@ -22,6 +22,10 @@ Agentic3D did best on a targeted motion edit. Blender used fewer tokens for the 
 
 Times include the artists’ own checks. Total tokens include cached input and don’t establish billed cost. The conductor trial gave Agentic3D a native scene and a dedicated edit command, while Blender received a baked animation. The video includes a later material correction outside the timing. In separate character studies the reviewers preferred [Blender on the first brief](benchmarks/encore/README.md) and [Agentic3D on the repeat](benchmarks/encore/repeat/README.md).
 
+### Native agent discovery
+
+Use `agentic3d mcp --compact` for [on-demand argument schemas](native-agent/README.md#load-argument-details-on-demand). Three [scripted revisions](benchmarks/cost/README.md#tool-listing-plus-revision) used 7,813 serialized tokens versus 19,311 with complete listings, including schema lookups. In [four fresh CLI trials](benchmarks/catalog/README.md#compact-discovery-with-all-tools-available) on one character edit, the compact pair used 7.5% fewer total model tokens and took 7.8% longer. All four produced identical assets and passed undo checks.
+
 ### Rendering the same scene
 
 | Warm render including PNG | Agentic3D | Blender Cycles |

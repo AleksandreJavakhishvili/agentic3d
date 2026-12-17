@@ -1,0 +1,86 @@
+[
+  {
+    "catalog": "full",
+    "elapsedMs": 22426,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 95074,
+    "cached": 87940,
+    "uncached": 7134,
+    "output": 505,
+    "total": 95579,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 6,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "compact",
+    "elapsedMs": 23583,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 87882,
+    "cached": 84659,
+    "uncached": 3223,
+    "output": 486,
+    "total": 88368,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 7,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "compact",
+    "elapsedMs": 24726,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 87823,
+    "cached": 84603,
+    "uncached": 3220,
+    "output": 550,
+    "total": 88373,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 7,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "full",
+    "elapsedMs": 22371,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 95084,
+    "cached": 87946,
+    "uncached": 7138,
+    "output": 502,
+    "total": 95586,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 6,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  }
+]

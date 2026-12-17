@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { usage } from '../../tools/agent-cost.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
-import { fixture } from './setup.mjs'
+import { fixture, order } from './setup.mjs'
 import { run } from '../native-cli.mjs'
 
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
@@ -56,9 +56,10 @@ async function verify(home) {
 }
 
 const args = process.argv.slice(2)
+const mode = args[0] === '--compact' ? args.shift().slice(2) : 'scoped'
 assert.equal(args.length, 8)
 const rows = []
-for (const catalog of ['full', 'scoped', 'scoped', 'full']) {
+for (const catalog of order(mode)) {
   const [home, log] = args.splice(0, 2)
   const data = await usage(log, { timing: true })
   const events = readFileSync(log, 'utf8')
@@ -84,6 +85,7 @@ for (const catalog of ['full', 'scoped', 'scoped', 'full']) {
       wrapper.includes('set -- help inspect edit export_glb render restore'),
       catalog === 'scoped',
     )
+    assert.equal(wrapper.includes('set -- help --compact'), catalog === 'compact')
     assert.equal(commands[0], 'help 0')
     assert.equal(commands.filter((c) => c === 'render 0').length, 1)
     assert.equal(commands.filter((c) => c === 'edit 0').length, 1)

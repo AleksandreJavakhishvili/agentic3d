@@ -14,6 +14,19 @@ Total tokens fell 15.7%, including cached input. Uncached input totaled 28,300 v
 
 In the [original round](baseline.json) on a0420be one full-catalog agent saw a material summary and attempted to create a matte material without roughness. Validation rejected the edit. The agent inspected the original and retried successfully. The first wrapper count includes one additional coordinator inspection of revision 2, so the agent itself made eight invocations. It received no help. The second [round](finish.json) exposed roughness, IOR, dispersion and grain when present. All four succeeded on their first edit. This sample is too small to attribute the difference in retries to that change.
 
+## Compact discovery with all tools available
+
+Eight more fresh agents ran the same hood revision with access to every tool. The compact arm saw shorter CLI help and could request individual argument definitions. Each round launched four independent sessions concurrently in full, compact, compact, full order. Both rounds used the same model and medium effort. All eight passed complete scene comparison, GLB and PNG checks, regeneration and undo. Each row sums two sessions per mode, including retries.
+
+| Round | Full total tokens | Compact total tokens | Full seconds | Compact seconds | Failed commands, full / compact |
+|---|---:|---:|---:|---:|---:|
+| [Initial](compact-initial.json) | 226,233 | 179,158 | 51.032 | 48.190 | 0 / 1 |
+| [Pointer example](compact.json) | 191,165 | 176,741 | 44.797 | 48.309 | 0 / 0 |
+
+One agent in the initial compact arm retried an edit after a rejected JSON Pointer. The second build added a pointer example to compact listings and a more specific validation error. In the second round compact help used 7.5% fewer total tokens including cached input, with 6,443 versus 14,272 uncached input tokens and 1,036 versus 1,007 output tokens. Both compact agents performed three inspections apiece while both full agents performed two. Elapsed time rose 7.8%. With two agents per mode on the final build we cannot establish a reliable speedup or a change in retry rate.
+
+Run `node benchmarks/catalog/setup.mjs compact` and pass `--compact` before the eight paths to the checker below. Use the same brief. The [scripted MCP comparison](../cost/README.md#tool-listing-plus-revision) measures serialized exchanges separately from agent usage.
+
 ## Repeat the experiment
 
 Build the release binary with GPU features as in the [cost study](../cost/README.md). From the studio root run `node benchmarks/catalog/setup.mjs` on a POSIX system. It prints four temporary homes in full, scoped, scoped, full order. Assign one fresh session to each with the same model and medium effort. Replace HOME in the following brief with its directory.

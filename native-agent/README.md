@@ -22,6 +22,18 @@ agent=native-agent/target/release/agentic3d
 
 Only listed tools can be called in that session. Include `replace` for importing projects, `render` for images and `replay_game` for recorded inputs. Unknown names fail at startup. Omitting all names exposes the full catalog. Restart with a different list to change scope. This controls tool availability within the server process. It provides no filesystem isolation.
 
+### Load argument details on demand
+
+Use `--compact` immediately after `mcp` or `help` to keep the tool names, top-level arguments, scalar choices, defaults and required fields. Nested properties, argument descriptions and validation limits are omitted from the listing. The same server handlers validate calls. Clients that depend on complete local schemas should use the default listing.
+
+```sh
+"$agent" help --compact
+"$agent" describe '{"tool":"render","argument":"ground"}'
+"$agent" mcp --compact inspect edit render export_glb restore
+```
+
+Compact MCP sessions include `describe`. Give it a tool name to recover the complete definition or add an argument name for just that field. Scope restrictions also apply to lookups. Omit the tool list to keep all tools available. [Measured costs](../benchmarks/cost/README.md#tool-listing-plus-revision) include the additional lookups.
+
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
 
 ## Export a playable game through MCP

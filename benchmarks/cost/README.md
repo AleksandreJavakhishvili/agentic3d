@@ -35,16 +35,16 @@ The three exchanges together save 113 serialized tokens and two calls. The nativ
 
 ## Tool listing plus revision
 
-The [native server](../../native-agent/README.md#limit-the-tools-for-a-session) can expose a subset of its tools. The revision script counts one compact `tools/list` request and result per session in both columns, then the same Find workflow. The scoped runs request replace, inspect, edit, export_glb and restore, adding replay_game for both games. The script checks the advertised tool names, identical normalized exchanges after listing, and identical GLB bytes.
+The [native server](../../native-agent/README.md#load-argument-details-on-demand) supports independent choices of tool scope and schema detail. The [script](revision.mjs) counts one `tools/list` exchange per fresh session and the same Find workflow. Scoped sessions include replace, inspect, edit, export_glb and restore, plus replay_game for both games. Compact sessions also call `describe` for edit.changes and, on games, replay_game.inputs. The script checks tool names, recovered fields, identical normalized workflow messages, matching GLB bytes, winning replays and undo.
 
-| Fresh MCP session | Full catalog | Scoped catalog |
-|---|---:|---:|
-| Allegra | 6,192 | 1,791 |
-| Beacon Steps | 6,599 | 3,216 |
-| Harbor Porter | 6,520 | 3,137 |
-| Total | 19,311 | 8,144 |
+| Session | All tools | All compact | Scoped | Scoped compact |
+|---|---:|---:|---:|---:|
+| Allegra | 6,192 | 2,270 | 1,791 | 1,047 |
+| Beacon Steps | 6,599 | 2,811 | 3,216 | 1,723 |
+| Harbor Porter | 6,520 | 2,732 | 3,137 | 1,644 |
+| Total | 19,311 | 7,813 | 8,144 | 4,414 |
 
-The optional exposure controls add 277 tokens per full listing (225 for single shots and 52 for studies) and leave these scoped lists unchanged. Product and ground settings add another 413 tokens per full listing and 125 per scoped listing because these sessions include GLB export. The 57.8% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
+[Serialized o200k_base counts](revision.json) fell 59.5% with all tools available and 45.8% within the scoped set. The all-tool listing response alone fell from 5,930 to 1,813 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

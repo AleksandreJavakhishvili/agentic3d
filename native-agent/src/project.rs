@@ -102,7 +102,7 @@ fn pointers(args: &Value) -> Result<Option<Vec<String>>> {
                 || p.split('~').skip(1).any(|s| !s.starts_with(['0', '1']))
         })
     {
-        return Err("Invalid scene JSON Pointer selection".into());
+        return Err("Expected select with up to 32 JSON pointers like /parts/arm (240 characters each, escape ~ and / as ~0 and ~1), or [] for metadata only".into());
     }
     Ok(Some(paths))
 }

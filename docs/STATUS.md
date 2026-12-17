@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Compact native discovery](../native-agent/README.md#load-argument-details-on-demand) retains all tool names and accepts on-demand field lookups. Three scripted revisions used 59.5% fewer serialized MCP tokens. In the [final four fresh CLI trials](../benchmarks/catalog/README.md#compact-discovery-with-all-tools-available), compact help used 7.5% fewer total model tokens and took 7.8% longer. All outputs reproduced. Reducing repeated inspections remains open.
+
 [Rust product delivery](../native-agent/README.md#place-and-export-a-product) verifies contact for static assemblies and exports selected objects at a requested height with an optional turntable clip. Four GLB comparisons against the full host matched measured dimensions and pivots within 0.001 mm. The [lamp sample](../examples/grounded-delivery.json) reproduced all three file hashes after reopening.
 
 [Native exposure comparisons](../benchmarks/cost/README.md#compare-four-exposures) used one trace per scene and reduced serialized MCP tokens by 52.7% across three four-shot studies.
