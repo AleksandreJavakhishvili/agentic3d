@@ -617,6 +617,7 @@ fn number(args: &Value, key: &str) -> Result<Option<i64>> {
         .transpose()
 }
 
+#[cfg(feature = "desktop")]
 pub(crate) fn revision_scene(revision: i64) -> Result<Value> {
     let (_, source) = read(&open()?, Some(revision))?;
     Ok(serde_json::from_str(&source)?)
@@ -687,8 +688,15 @@ enum Delivery<'a> {
     Game(&'a Value),
 }
 
-#[cfg(feature = "web-export")]
-fn winning_inputs(db: &Connection, revision: i64) -> Result<Value> {
+fn resolve_inputs(
+    db: &Connection,
+    revision: i64,
+    args: &Value,
+    field: &str,
+) -> Result<Option<Value>> {
+    if args[field] != "base" {
+        return Ok(None);
+    }
     if db.table_exists(None, "revision_wins")? {
         let inputs: Option<String> = db
             .query_row(
@@ -698,13 +706,12 @@ fn winning_inputs(db: &Connection, revision: i64) -> Result<Value> {
             )
             .optional()?;
         if let Some(inputs) = inputs {
-            return Ok(serde_json::from_str(&inputs)?);
+            let mut resolved = args.clone();
+            resolved[field] = serde_json::from_str(&inputs)?;
+            return Ok(Some(resolved));
         }
     }
-    Err(
-        format!("Revision {revision} has no verified win. Supply winningInputs as an array.")
-            .into(),
-    )
+    Err(format!("Revision {revision} has no verified win. Supply {field} as an array.").into())
 }
 
 fn commit(
@@ -816,11 +823,26 @@ fn inspect(args: &Value, rev: Option<i64>, select: Option<Vec<String>>) -> Resul
 pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
     if matches!(name, "replay_game" | "export_game" | "time_action") {
-        let source = match (rev, args.get("scene")) {
-            (Some(id), None) => revision_scene(id)?,
-            (None, Some(scene)) if scene.is_object() => scene.clone(),
+        let field = if name == "export_game" {
+            "winningInputs"
+        } else {
+            "inputs"
+        };
+        let (source, resolved) = match (rev, args.get("scene")) {
+            (Some(id), None) => {
+                let db = open()?;
+                let source = serde_json::from_str(&read(&db, Some(id))?.1)?;
+                (source, resolve_inputs(&db, id, args, field)?)
+            }
+            (None, Some(scene)) if scene.is_object() => {
+                if args[field] == "base" {
+                    return Err("Saved controls require a revision".into());
+                }
+                (scene.clone(), None)
+            }
             _ => return Err("Provide exactly one scene or revision".into()),
         };
+        let args = resolved.as_ref().unwrap_or(args);
         let source = preview(source, args)?;
         let mut result = match name {
             "time_action" => scene::physics::replay::timing::search(source, args)?,
@@ -830,6 +852,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         };
         if let Some(id) = rev {
             result["revision"] = json!(id);
+            if resolved.is_some() {
+                result["inputsRevision"] = json!(id);
+            }
         }
         return Ok(result);
     }
@@ -1150,18 +1175,11 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             {
                 return Err("Use only winningInputs and optional retime for game delivery".into());
             }
-            let reuse = options["winningInputs"] == "base";
-            let mut resolved;
-            let options = if reuse {
-                resolved = options.clone();
-                resolved["winningInputs"] = winning_inputs(&db, base)?;
-                &resolved
-            } else {
-                options
-            };
+            let resolved = resolve_inputs(&db, base, options, "winningInputs")?;
+            let options = resolved.as_ref().unwrap_or(options);
             let mut receipt =
                 scene::physics::replay::package::export(scene, options, |receipt, winning| {
-                    if reuse {
+                    if resolved.is_some() {
                         receipt["inputsRevision"] = json!(base);
                     }
                     let id = commit(&db, base, label, &source, winning.map(Delivery::Game))

@@ -187,7 +187,14 @@ The tool writes offline HTML and a PNG under a fresh directory in `AGENTIC3D_HOM
 
 With the player configured above, pass `deliver.winningInputs` to replace, edit or restore. This is a separate delivery mode. The only companion field inside deliver is optional `retime`. The Rust host tests the recording against the resulting scene, writes the package and conditionally saves the revision. A loss, invalid input or export error leaves history unchanged. A failed commit triggers file cleanup. A process interrupted before commit can leave an unlisted directory. Scoped sessions with write tools can use this option whenever the host enables the player.
 
-For follow-up edits, use `"deliver":{"winningInputs":"base","retime":"turn"}` to start from the last verified controls on the exact base revision. Omit `retime` to check that the route still works. The receipt identifies the source as `inputsRevision`. Rust saves the winning controls after any correction in the same SQLite transaction as the scene. Moving or deleting exported files has no effect. A revision saved without game delivery, including an ordinary restore, has no recording. Supply an explicit array for those revisions and older projects. A standalone `export_game` also requires an explicit array to verify a win.
+For follow-up edits, use `"deliver":{"winningInputs":"base","retime":"turn"}` to start from the last verified controls on the exact base revision. Omit `retime` to check that the route still works. The receipt identifies the source as `inputsRevision`. Rust saves the winning controls after any correction in the same SQLite transaction as the scene. Moving or deleting exported files has no effect. A revision saved without game delivery, including an ordinary restore, has no recording. Supply an explicit array for those revisions and older projects. Use the same shortcut with a numbered revision in read-only commands. For example, after a game delivery saved revision 3, run
+
+```sh
+agentic3d replay_game '{"revision":3,"inputs":"base"}'
+agentic3d export_game '{"revision":3,"winningInputs":"base"}'
+```
+
+`time_action` accepts the same `inputs` value as `replay_game`. Each operation reads controls from the requested revision even if newer saves exist. Temporary changes can make the route lose. An inline scene has no revision and needs an explicit array. See the [recovery test](../benchmarks/rematch/README.md#reopening-a-project).
 
 ```sh
 export AGENTIC3D_HOME="$(mktemp -d)"

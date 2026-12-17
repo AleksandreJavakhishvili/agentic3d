@@ -4158,6 +4158,15 @@ fn game_delivery_retimes_only_the_requested_action() {
         serde_json::from_slice(&fs::read(receipt["replay"].as_str().unwrap()).unwrap()).unwrap();
     let expected:Value=serde_json::from_str(&run(&home,&["time_action","-"],&json!({"revision":3,"inputs":replay["inputs"],"from":330,"through":470,"press":2,"hold":8}).to_string())).unwrap();
     assert_eq!(controls, expected["replay"]);
+    let timed: Value = serde_json::from_str(&run(
+        &home,
+        &["time_action", "-"],
+        &json!({"revision":3,"inputs":"base","from":330,"through":470,"press":2,"hold":8})
+            .to_string(),
+    ))
+    .unwrap();
+    assert_eq!(timed["inputsRevision"], 3);
+    assert_eq!(timed["replay"], controls);
     assert_eq!(receipt["timing"]["shared"], expected["shared"]);
     let outcome: Value = serde_json::from_str(&run(
         &home,
@@ -4734,6 +4743,26 @@ fn game_edits_reuse_only_the_verified_base_controls() {
         String::from_utf8_lossy(&save(5, -0.5, json!("base")).stderr).contains("no verified win")
     );
     assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 2);
+    // An older revision remains independently playable after restore and replay deletion.
+    let replayed: Value = serde_json::from_str(&run(
+        &home,
+        &["replay_game", "-"],
+        r#"{"revision":3,"inputs":"base"}"#,
+    ))
+    .unwrap();
+    assert_eq!(replayed["inputsRevision"], 3);
+    assert_eq!(replayed["status"], "won");
+    assert_eq!(replayed["ticks"], first["frame"]["ticks"]);
+    let regenerated = Command::new(env!("CARGO_BIN_EXE_agentic3d"))
+        .env("AGENTIC3D_HOME", &home)
+        .env("AGENTIC3D_WEB_PLAYER", &player)
+        .args(["export_game", r#"{"revision":3,"winningInputs":"base"}"#])
+        .output()
+        .unwrap();
+    let exported: Value = serde_json::from_slice(&regenerated.stdout).unwrap();
+    assert_eq!(exported["inputsRevision"], 3);
+    assert_eq!(exported["sha256"], first["sha256"]);
+    assert_eq!(exported["frame"], first["frame"]);
     fs::remove_dir_all(home).unwrap();
 }
 

@@ -150,15 +150,16 @@ fn tools() -> Vec<Value> {
     "backends":{"type":"array","maxItems":2,"items":{"const":"native"}},
     "payloads":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":{"type":"number","exclusiveMinimum":0}}}});
     let retime = json!({"oneOf":[{"type":"string","enum":["nearest","turn"],"description":"Smallest winning shift of one action press (nearest) or one direction change (turn). Preserve the other track."},{"type":"object","description":"Search winningInputs for a winning action timing. One-based press and tick range. Hold defaults to one tick.","properties":timing,"required":["from","through"],"additionalProperties":false}]});
-    timing.as_object_mut().unwrap().extend(json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"inputs":inputs,"rule":{"type":"integer","minimum":0,"maximum":255}}).as_object().unwrap().clone());
+    let saved_inputs = json!({"oneOf":[inputs,{"const":"base","description":"Use the specified revision's verified winning inputs. Requires revision."}]});
+    timing.as_object_mut().unwrap().extend(json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"inputs":saved_inputs,"rule":{"type":"integer","minimum":0,"maximum":255}}).as_object().unwrap().clone());
     add("time_action","Find a winning press tick or target a fired rule across native substeps and payloads. Replace a one-based press or insert one when absent. Returns the midpoint replay of the widest common interval.",
         timing,&["inputs","from","through"]);
     add("replay_game","Play a native sandbox from exactly one inline scene or saved revision. Optional changes are temporary. Returns outcome, centers and last 128 events. Supply trace to return sampled object matrices, rule counts and a paged timeline instead. Stops after the matching tick.",
-      json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":inputs}),&["inputs"]);
+      json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":saved_inputs}),&["inputs"]);
     #[cfg(feature = "web-export")]
     if web_player_enabled() {
         add("export_game","Write offline HTML and a PNG preview from one scene or revision. Optional changes are temporary. Supply winningInputs to require a native win, preview it and include scene.json and replay.json.",
-          json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"winningInputs":inputs,"retime":retime,"inline":{"type":"boolean","default":true}}),&[]);
+          json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"winningInputs":saved_inputs,"retime":retime,"inline":{"type":"boolean","default":true}}),&[]);
     }
     let control = json!({"type":"object","description":"Directional control for one dynamic body. Input ticks must sum to steps.","properties":{
         "target":{"type":"string"},"speed":{"type":"number","exclusiveMinimum":0,"maximum":10000},"response":{"type":"number","exclusiveMinimum":0,"maximum":60,"default":10},

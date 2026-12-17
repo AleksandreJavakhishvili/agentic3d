@@ -158,6 +158,12 @@ impl Catalog {
             description.push_str(&crate::scene::render::delivery_hint());
             description.push(' ');
         }
+        if names
+            .iter()
+            .any(|name| matches!(*name, "replay_game" | "time_action" | "export_game"))
+        {
+            description.push_str(r#"For game commands with revision, "base" in place of an input array loads that revision's verified win. "#);
+        }
         if names.contains(&"inspect") {
             description.push_str("inspect compareTo:revision gives sceneDiff, find searches names/materials/assets/kinds. controls lists numeric pointers. ");
         }

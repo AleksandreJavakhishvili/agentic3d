@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Replay recovery](../benchmarks/rematch/README.md#reopening-a-project) rebuilt two offline games after deleting their export directories. The HTML hashes, PNG bytes and controls matched. The combined replay and export arguments fell from 311 to 67 bytes per revision. Separate catalog experiments preserved all 16 playable exports but showed no reduction in total agent tokens.
+
 [Two game revisions](../benchmarks/rematch/README.md) passed for all four agents. Both updated agents reused controls stored by Rust with the base revision. All eight exports passed offline browser checks. Mean project tokens rose 17.3% and second-edit calls stayed at two. This test shows replay recovery works. It gives no evidence of lower agent cost.
 
 [Moving camera on Metal](../benchmarks/hop/README.md#metal-under-camera-motion) reduced edge error 15.6% and frame-to-frame residual error 9.4% with diffuse filtering. Glass and brass interior pixels matched guided filtering. [Reusing Metal geometry](../benchmarks/cost/README.md#reusing-metal-geometry) reduced median repeat time for six ring colors from 145.29 to 126.55 ms on an Apple M5 Max, preserving all six PNG hashes.
