@@ -30,6 +30,7 @@ unsafe extern "C" {
         variants: usize,
         guides: *mut f32,
         stride: usize,
+        diffuse_variance: bool,
         error: *mut u8,
         capacity: usize,
     ) -> u32;
@@ -193,7 +194,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
     "ground":super::ground::schema(),"product":super::glb::product::schema(),"bundle":{"type":"boolean"},"inline":{"type":"boolean"},
-    "denoise":{"enum":[false,true,"guided"],"default":false}
+    "denoise":{"enum":[false,true,"guided","robust"],"default":false}
     })
 }
 
@@ -293,7 +294,9 @@ fn trace(
     let passes = exposures.len();
     let area = (options.width * options.height) as usize;
     let mut pixels = vec![[0f32; 4]; area * passes];
-    let mut guides = (receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
+    let robust = receipt["denoise"] == "robust";
+    let mut guides =
+        (robust || receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
     let mut error = [0u8; 256];
     // SAFETY: the bridge checks the frame word count and output pixel count,
     // writes four floats per pixel plus the checked optional guide stride, and joins every worker before returning.
@@ -308,6 +311,7 @@ fn trace(
                 .as_mut()
                 .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
             std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
+            robust,
             error.as_mut_ptr(),
             error.len(),
         )

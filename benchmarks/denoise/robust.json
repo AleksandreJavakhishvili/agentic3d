@@ -1,0 +1,463 @@
+{
+  "settings": {
+    "width": 256,
+    "height": 192,
+    "backend": "cpu",
+    "adaptive": false,
+    "toneMapping": "filmic"
+  },
+  "control": {
+    "samples": 384,
+    "sampler": "random",
+    "sampleSeed": 65535,
+    "denoise": false,
+    "toneMapping": "filmic"
+  },
+  "candidate": {
+    "samples": 24,
+    "sampler": "progressive",
+    "toneMapping": "filmic"
+  },
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "scenes": [
+    {
+      "name": "allegra",
+      "summary": {
+        "guided": {
+          "count": 3,
+          "meanRgbMse": 53.577067057291664,
+          "meanEdgeRgbMse": 247.30519919945866,
+          "meanBrightErrors": 92.33333333333333,
+          "meanDarkErrors": 48.666666666666664,
+          "meanHighlightRgbMse": 68.33490460157127,
+          "meanElapsedMs": 612.921139,
+          "medianElapsedMs": 608.2094999999999
+        },
+        "robust": {
+          "count": 3,
+          "meanRgbMse": 51.344064218026624,
+          "meanEdgeRgbMse": 245.55844959900938,
+          "meanBrightErrors": 76,
+          "meanDarkErrors": 48.666666666666664,
+          "meanHighlightRgbMse": 68.33490460157127,
+          "meanElapsedMs": 630.0522363333333,
+          "medianElapsedMs": 632.158292
+        }
+      },
+      "trials": [
+        {
+          "mode": "guided",
+          "sampleSeed": 1,
+          "elapsedMs": 625.011917,
+          "rgbMse": 52.144259982638886,
+          "edgeRgbMse": 242.80618547794913,
+          "brightErrors": 75,
+          "darkErrors": 57,
+          "highlightRgbMse": 64.8882154882155
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 1,
+          "elapsedMs": 597.055708,
+          "rgbMse": 49.74424913194444,
+          "edgeRgbMse": 241.12699235454193,
+          "brightErrors": 58,
+          "darkErrors": 57,
+          "highlightRgbMse": 64.8882154882155
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 2,
+          "elapsedMs": 660.9427089999999,
+          "rgbMse": 51.97752549913194,
+          "edgeRgbMse": 244.9209537384994,
+          "brightErrors": 82,
+          "darkErrors": 44,
+          "highlightRgbMse": 52.87003367003367
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 2,
+          "elapsedMs": 608.2094999999999,
+          "rgbMse": 54.26349555121528,
+          "edgeRgbMse": 246.5575137143104,
+          "brightErrors": 99,
+          "darkErrors": 44,
+          "highlightRgbMse": 52.87003367003367
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 3,
+          "elapsedMs": 605.542,
+          "rgbMse": 54.323445638020836,
+          "edgeRgbMse": 252.55189840611638,
+          "brightErrors": 103,
+          "darkErrors": 45,
+          "highlightRgbMse": 87.24646464646464
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 3,
+          "elapsedMs": 632.158292,
+          "rgbMse": 52.31041802300347,
+          "edgeRgbMse": 250.62740270398686,
+          "brightErrors": 88,
+          "darkErrors": 45,
+          "highlightRgbMse": 87.24646464646464
+        }
+      ]
+    },
+    {
+      "name": "assembly",
+      "summary": {
+        "guided": {
+          "count": 3,
+          "meanRgbMse": 10.864461263020834,
+          "meanEdgeRgbMse": 83.29942325064276,
+          "meanBrightErrors": 0.3333333333333333,
+          "meanDarkErrors": 0.6666666666666666,
+          "meanHighlightRgbMse": 3.6979351032448378,
+          "meanElapsedMs": 88.363472,
+          "medianElapsedMs": 88.43075
+        },
+        "robust": {
+          "count": 3,
+          "meanRgbMse": 10.88047507957176,
+          "meanEdgeRgbMse": 83.42359808213466,
+          "meanBrightErrors": 0.3333333333333333,
+          "meanDarkErrors": 0.6666666666666666,
+          "meanHighlightRgbMse": 3.6979351032448378,
+          "meanElapsedMs": 96.47998633333333,
+          "medianElapsedMs": 91.984292
+        }
+      },
+      "trials": [
+        {
+          "mode": "guided",
+          "sampleSeed": 1,
+          "elapsedMs": 86.553583,
+          "rgbMse": 10.756150987413195,
+          "edgeRgbMse": 81.66958515739003,
+          "brightErrors": 0,
+          "darkErrors": 1,
+          "highlightRgbMse": 3.8188790560471975
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 1,
+          "elapsedMs": 91.984292,
+          "rgbMse": 10.75469970703125,
+          "edgeRgbMse": 81.66916823014384,
+          "brightErrors": 0,
+          "darkErrors": 1,
+          "highlightRgbMse": 3.8188790560471975
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 2,
+          "elapsedMs": 107.671875,
+          "rgbMse": 10.779954698350695,
+          "edgeRgbMse": 79.59412132582864,
+          "brightErrors": 1,
+          "darkErrors": 1,
+          "highlightRgbMse": 3.897935103244838
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 2,
+          "elapsedMs": 90.106083,
+          "rgbMse": 10.76437717013889,
+          "edgeRgbMse": 79.40754638315614,
+          "brightErrors": 1,
+          "darkErrors": 1,
+          "highlightRgbMse": 3.897935103244838
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 3,
+          "elapsedMs": 88.43075,
+          "rgbMse": 11.072855631510416,
+          "edgeRgbMse": 88.82113821138212,
+          "brightErrors": 0,
+          "darkErrors": 0,
+          "highlightRgbMse": 3.376991150442478
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 3,
+          "elapsedMs": 89.783792,
+          "rgbMse": 11.106770833333334,
+          "edgeRgbMse": 89.00750469043152,
+          "brightErrors": 0,
+          "darkErrors": 0,
+          "highlightRgbMse": 3.376991150442478
+        }
+      ]
+    },
+    {
+      "name": "stereo",
+      "summary": {
+        "guided": {
+          "count": 3,
+          "meanRgbMse": 18.821686921296294,
+          "meanEdgeRgbMse": 81.51463583614792,
+          "meanBrightErrors": 1.3333333333333333,
+          "meanDarkErrors": 4.333333333333333,
+          "meanHighlightRgbMse": 27.185692541856923,
+          "meanElapsedMs": 256.44845833333335,
+          "medianElapsedMs": 257.197167
+        },
+        "robust": {
+          "count": 3,
+          "meanRgbMse": 18.803351508246532,
+          "meanEdgeRgbMse": 81.51939897808954,
+          "meanBrightErrors": 1.3333333333333333,
+          "meanDarkErrors": 4.333333333333333,
+          "meanHighlightRgbMse": 27.185692541856923,
+          "meanElapsedMs": 258.6827916666667,
+          "medianElapsedMs": 251.18162500000003
+        }
+      },
+      "trials": [
+        {
+          "mode": "guided",
+          "sampleSeed": 1,
+          "elapsedMs": 257.197167,
+          "rgbMse": 18.57793511284722,
+          "edgeRgbMse": 81.08404780462457,
+          "brightErrors": 2,
+          "darkErrors": 5,
+          "highlightRgbMse": 23.333985649054142
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 1,
+          "elapsedMs": 251.18162500000003,
+          "rgbMse": 18.548441569010418,
+          "edgeRgbMse": 81.11483502208365,
+          "brightErrors": 2,
+          "darkErrors": 5,
+          "highlightRgbMse": 23.333985649054142
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 2,
+          "elapsedMs": 275.390666,
+          "rgbMse": 19.22119140625,
+          "edgeRgbMse": 83.07839698623019,
+          "brightErrors": 2,
+          "darkErrors": 5,
+          "highlightRgbMse": 29.82713633398565
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 2,
+          "elapsedMs": 249.40879199999998,
+          "rgbMse": 19.25311279296875,
+          "edgeRgbMse": 83.08865939204988,
+          "brightErrors": 2,
+          "darkErrors": 5,
+          "highlightRgbMse": 29.82713633398565
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 3,
+          "elapsedMs": 262.739416,
+          "rgbMse": 18.634012858072918,
+          "edgeRgbMse": 80.37120031176929,
+          "brightErrors": 0,
+          "darkErrors": 3,
+          "highlightRgbMse": 28.395955642530986
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 3,
+          "elapsedMs": 249.476084,
+          "rgbMse": 18.640421549479168,
+          "edgeRgbMse": 80.3649649259548,
+          "brightErrors": 0,
+          "darkErrors": 3,
+          "highlightRgbMse": 28.395955642530986
+        }
+      ]
+    },
+    {
+      "name": "carriage",
+      "summary": {
+        "guided": {
+          "count": 3,
+          "meanRgbMse": 20.47953513816551,
+          "meanEdgeRgbMse": 96.16829421506482,
+          "meanBrightErrors": 2.3333333333333335,
+          "meanDarkErrors": 6,
+          "meanHighlightRgbMse": 36.05882352941177,
+          "meanElapsedMs": 90.97773600000001,
+          "medianElapsedMs": 90.440916
+        },
+        "robust": {
+          "count": 3,
+          "meanRgbMse": 20.330659089265048,
+          "meanEdgeRgbMse": 96.16884624902441,
+          "meanBrightErrors": 2.3333333333333335,
+          "meanDarkErrors": 6,
+          "meanHighlightRgbMse": 36.05882352941177,
+          "meanElapsedMs": 99.489736,
+          "medianElapsedMs": 97.55224999999999
+        }
+      },
+      "trials": [
+        {
+          "mode": "guided",
+          "sampleSeed": 1,
+          "elapsedMs": 82.299625,
+          "rgbMse": 20.93646918402778,
+          "edgeRgbMse": 99.01233510364914,
+          "brightErrors": 4,
+          "darkErrors": 7,
+          "highlightRgbMse": 36.65246788370521
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 1,
+          "elapsedMs": 107.03949999999999,
+          "rgbMse": 20.7584228515625,
+          "edgeRgbMse": 99.01781737193764,
+          "brightErrors": 4,
+          "darkErrors": 7,
+          "highlightRgbMse": 36.65246788370521
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 2,
+          "elapsedMs": 97.55224999999999,
+          "rgbMse": 20.18911404079861,
+          "edgeRgbMse": 95.39832105533665,
+          "brightErrors": 3,
+          "darkErrors": 4,
+          "highlightRgbMse": 33.18323191345504
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 2,
+          "elapsedMs": 100.192667,
+          "rgbMse": 20.382887098524307,
+          "edgeRgbMse": 95.41693792473302,
+          "brightErrors": 3,
+          "darkErrors": 4,
+          "highlightRgbMse": 33.18323191345504
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 3,
+          "elapsedMs": 90.440916,
+          "rgbMse": 20.119249131944443,
+          "edgeRgbMse": 94.07560961681229,
+          "brightErrors": 0,
+          "darkErrors": 7,
+          "highlightRgbMse": 38.34077079107505
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 3,
+          "elapsedMs": 93.87745799999999,
+          "rgbMse": 20.04444037543403,
+          "edgeRgbMse": 94.09040031979899,
+          "brightErrors": 0,
+          "darkErrors": 7,
+          "highlightRgbMse": 38.34077079107505
+        }
+      ]
+    },
+    {
+      "name": "openwork",
+      "summary": {
+        "guided": {
+          "count": 3,
+          "meanRgbMse": 32.54285798249421,
+          "meanEdgeRgbMse": 168.6281045751634,
+          "meanBrightErrors": 16,
+          "meanDarkErrors": 17.666666666666668,
+          "meanHighlightRgbMse": 26.2710027100271,
+          "meanElapsedMs": 337.732528,
+          "medianElapsedMs": 330.455459
+        },
+        "robust": {
+          "count": 3,
+          "meanRgbMse": 32.52011221426505,
+          "meanEdgeRgbMse": 168.618954248366,
+          "meanBrightErrors": 16,
+          "meanDarkErrors": 17.666666666666668,
+          "meanHighlightRgbMse": 26.2710027100271,
+          "meanElapsedMs": 343.292125,
+          "medianElapsedMs": 352.965708
+        }
+      },
+      "trials": [
+        {
+          "mode": "guided",
+          "sampleSeed": 1,
+          "elapsedMs": 330.455459,
+          "rgbMse": 32.346028645833336,
+          "edgeRgbMse": 167.92937091503268,
+          "brightErrors": 10,
+          "darkErrors": 16,
+          "highlightRgbMse": 20.567073170731707
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 1,
+          "elapsedMs": 357.394667,
+          "rgbMse": 32.322842068142364,
+          "edgeRgbMse": 167.9141339869281,
+          "brightErrors": 10,
+          "darkErrors": 16,
+          "highlightRgbMse": 20.567073170731707
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 2,
+          "elapsedMs": 352.965708,
+          "rgbMse": 32.83294677734375,
+          "edgeRgbMse": 170.29595588235293,
+          "brightErrors": 17,
+          "darkErrors": 23,
+          "highlightRgbMse": 34.41124661246612
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 2,
+          "elapsedMs": 353.263291,
+          "rgbMse": 32.85875108506944,
+          "edgeRgbMse": 170.30821078431373,
+          "brightErrors": 17,
+          "darkErrors": 23,
+          "highlightRgbMse": 34.41124661246612
+        },
+        {
+          "mode": "guided",
+          "sampleSeed": 3,
+          "elapsedMs": 329.478834,
+          "rgbMse": 32.423794216579864,
+          "edgeRgbMse": 167.64673202614378,
+          "brightErrors": 21,
+          "darkErrors": 14,
+          "highlightRgbMse": 23.834688346883468
+        },
+        {
+          "mode": "robust",
+          "sampleSeed": 3,
+          "elapsedMs": 319.516,
+          "rgbMse": 32.40454779730903,
+          "edgeRgbMse": 167.646772875817,
+          "brightErrors": 21,
+          "darkErrors": 14,
+          "highlightRgbMse": 23.834688346883468
+        }
+      ]
+    }
+  ]
+}

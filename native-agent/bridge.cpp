@@ -23,7 +23,7 @@ struct Packet {
 
 // count covers all variants, each occupying one contiguous frame in both outputs.
 extern "C" unsigned trace_cpu(const U* data, size_t words, float* out, size_t count, size_t variants,
-                              float* guides, size_t stride, char* error, size_t capacity) noexcept {
+                              float* guides, size_t stride, bool diffuseVariance, char* error, size_t capacity) noexcept {
     try {
         constexpr size_t maxBytes = std::numeric_limits<size_t>::max();
         if (!data || words > maxBytes/sizeof(U) || !out || count > maxBytes/sizeof(F4))
@@ -61,7 +61,7 @@ extern "C" unsigned trace_cpu(const U* data, size_t words, float* out, size_t co
             const size_t offset = i*area;
             float* segment = guides ? guides + offset*guideWidth : nullptr;
             if (segment) std::fill_n(segment, area*guideWidth, 0.f);
-            threads = render(scene, frame, pixels, segment);
+            threads = render(scene, frame, pixels, segment, diffuseVariance);
             std::memcpy(out + offset*4, pixels.data(), area*sizeof(F4));
         }
         return threads;

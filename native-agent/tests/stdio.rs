@@ -427,7 +427,11 @@ fn jewelry_without_node() {
         "sampler":"progressive","changes":{"materials":{"stone":{"dispersion":0.044}}}});
     let raw = cli("render", args.clone());
     args["denoise"] = json!("guided");
-    let guided = cli("render", args);
+    let guided = cli("render", args.clone());
+    args["denoise"] = json!("robust");
+    let robust = cli("render", args);
+    assert_eq!(robust["denoise"], "robust");
+    assert_eq!(raw["sampling"], robust["sampling"]);
     assert_eq!(raw["sampling"], guided["sampling"]);
     assert_eq!(guided["sampling"]["total"].as_u64().unwrap() % 24, 0);
     let export: Value =

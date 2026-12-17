@@ -1,5 +1,6 @@
 use serde_json::{json, Value};
 pub mod meter;
+mod outliers;
 
 // Shared with the CPU bridge. Negative material IDs denote glass and metal.
 pub type Guide = [f32; 6];
@@ -55,6 +56,9 @@ pub fn develop(
 
     if denoise {
         let mut fine = vec![[0.0; 4]; pixels.len()];
+        if options["denoise"] == "robust" {
+            outliers::suppress(&mut pixels, width as usize, guides.ok_or("Missing guides")?);
+        }
         filter(&pixels, &mut fine, width as usize, 1, 0.13, 0.065, guides);
         filter(&fine, &mut pixels, width as usize, 2, 0.018, 0.012, guides);
     }

@@ -473,7 +473,7 @@ void buildScene(Scene& scene) {
     }
 }
 
-unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* guides=nullptr) {
+unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* guides=nullptr,bool diffuseVariance=false) {
     auto [width,height,samples,adaptive,progressive,scramble]=frame;
     float scale=scene.right.w/height;
     constexpr size_t batch=64;
@@ -486,6 +486,9 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
             if (start>=pixels.size()) return;
             for (size_t i=start;i<std::min(start+batch,pixels.size());++i) {
                 float* guide=guides ? guides+i*guideWidth : nullptr;
+                auto measureVariance=[&] {
+                    return guide && (guide[4]<0 || (diffuseVariance && guide[4]>0));
+                };
                 U key=U(i)^scramble;
                 Random rng{key^0x9e3779b9u,key};
                 float x=float(i%width)-.5f*width, y=.5f*height-float(i/width);
@@ -511,7 +514,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
                     V value=scene.trace({o,direction},rng,s,samples,spectral,guide);
                     count=s+1;
                     sum=sum+value;
-                    if (!adaptive && !(guide && guide[4]<0)) continue;
+                    if (!adaptive && !measureVariance()) continue;
                     // Welford M2 from the updated mean. Require two confident
                     // RGB checks on complete wavelength cycles and GPU batches.
                     V mean=sum*(1.f/count), delta=value-mean;
@@ -527,7 +530,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
                 }
                 if (guide) {
                     guide[3]/=scale;
-                    if (guide[4]<0 && count>1)
+                    if (measureVariance() && count>1)
                         guide[5]=(m2.x+m2.y+m2.z)/(count*(count-1));
                 }
                 pixels[i]={sum*(float(samples)/count),float(count)};

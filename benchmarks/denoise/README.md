@@ -80,3 +80,23 @@ cargo build --locked --release --features gpu --manifest-path native-agent/Cargo
 node --import tsx benchmarks/denoise/specular.mjs "$trial/control/native-agent/target/release/agentic3d" "$trial/images" > "$trial/report.json"
 git worktree remove "$trial/control"
 ```
+
+## Diffuse outliers
+
+The native CPU option `"denoise":"robust"` adds a variance check before guided filtering. With a release CLI, run `node --import tsx benchmarks/denoise/robust.mjs /tmp/robust-images` to reproduce the [paired trials](robust.json). All scenes use 256 × 192 filmic rendering. Allegra uses a fixed exposure of −0.375 EV. Each pair shares one progressive seed and 24 samples. The unfiltered reference uses 384 random samples with a separate seed.
+
+| Guided | Robust | Reference |
+|---|---|---|
+| ![Guided ring](diffuse-guided-1.png) | ![Robust ring](diffuse-robust-1.png) | ![Reference ring](diffuse-reference.png) |
+
+Values are guided / robust over three seeds. RGB mean squared errors use 8-bit display values. The edge mask uses a reference luminance difference of at least 24 between adjacent pixels. The highlight mask uses the brightest 1% of reference pixels including ties.
+
+| Scene | RGB error | Edge error | Highlight error | Median ms |
+|---|---:|---:|---:|---:|
+| Allegra | 53.58 / 51.34 | 247.31 / 245.56 | 68.33 / 68.33 | 608 / 632 |
+| Lamp | 10.86 / 10.88 | 83.30 / 83.42 | 3.70 / 3.70 | 88 / 92 |
+| Stereo | 18.82 / 18.80 | 81.51 / 81.52 | 27.19 / 27.19 | 257 / 251 |
+| Carriage | 20.48 / 20.33 | 96.17 / 96.17 | 36.06 / 36.06 | 90 / 98 |
+| Openwork | 32.54 / 32.52 | 168.63 / 168.62 | 26.27 / 26.27 | 330 / 353 |
+
+On Allegra, the average number of pixels at least 48 luminance levels too bright fell from 92.3 to 76 across the whole image. The count at least 48 levels too dark stayed at 48.7. These counts include the ring itself. The floor looks cleaner, but the reference still has sampling noise. The extra step can suppress genuine, concentrated caustics on diffuse surfaces. Keep guided filtering for general use.
