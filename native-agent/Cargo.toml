@@ -25,6 +25,7 @@ earcutr = "0.5"
 font8x8 = "0.3"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+flate2 = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 minifb = { version = "0.28", default-features = false, features = ["x11"], optional = true }
 font8x8 = { version = "0.3", optional = true }

@@ -28,9 +28,13 @@ fn compile(
         meshes,
         product,
     } = scene::glb::export(source, motion, product)?;
-    let asset = save(&bytes).map_err(|e| format!("Cannot write GLB: {e}"))?;
+    let review = product.as_ref().is_some_and(|p| p["review"] == true);
+    let asset = save(&bytes, review).map_err(|e| format!("Cannot write GLB: {e}"))?;
     let mut receipt =
         json!({"asset":asset,"bytes":bytes.len(),"instances":instances,"meshes":meshes});
+    if review {
+        receipt["review"] = json!(asset.with_file_name(scene::glb::review::FILE));
+    }
     if let Some(info) = product {
         receipt["product"] = info;
     }
@@ -42,12 +46,18 @@ fn home() -> io::Result<PathBuf> {
         .unwrap_or_else(|| ".local".into());
     Ok(env::current_dir()?.join(home))
 }
-fn save(bytes: &[u8]) -> io::Result<PathBuf> {
+fn save(bytes: &[u8], review: bool) -> io::Result<PathBuf> {
     let dir = output_dir("exports", "compile")?;
     let asset = dir.join("model.glb");
-    if let Err(e) = fs::write(&asset, bytes) {
-        let _ = fs::remove_file(&asset);
-        let _ = fs::remove_dir(dir);
+    let publish = || -> io::Result<()> {
+        fs::write(&asset, bytes)?;
+        if review {
+            scene::glb::review::write(&dir.join(scene::glb::review::FILE), bytes)?;
+        }
+        Ok(())
+    };
+    if let Err(e) = publish() {
+        let _ = fs::remove_dir_all(dir);
         return Err(e);
     }
     Ok(asset)
@@ -74,6 +84,7 @@ fn output_dir(folder: &str, prefix: &str) -> io::Result<PathBuf> {
 struct Args {
     source: String,
     shot: bool,
+    product: Option<Value>,
 }
 fn tools() -> Vec<Value> {
     let rev = json!({"type":"integer","minimum":1,"maximum":9007199254740991_i64});
@@ -89,7 +100,7 @@ fn tools() -> Vec<Value> {
         }
         tools.push(json!({"name":name,"description":description,"inputSchema":schema}));
     };
-    add("compile_glb","Export inline static v1 scene JSON (box, cylinder, cone, sphere, indexed mesh) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"shot":{"type":"boolean","const":false}}),&["source","shot"]);
+    add("compile_glb","Export inline static v1 scene JSON (box, cylinder, cone, sphere, indexed mesh) without camera or history.",json!({"source":{"type":"string","maxLength":MAX_SOURCE},"product":scene::glb::product::schema(),"shot":{"type":"boolean","const":false}}),&["source","shot"]);
     add(
         "generators",
         "List available procedural generators and parameter limits.",
@@ -215,7 +226,7 @@ fn call(params: &Value, available: &[Value]) -> Result<Value, String> {
         if args.shot {
             return Err("Native export requires shot:false".into());
         }
-        return compile(&args.source, None, None);
+        return compile(&args.source, None, args.product.as_ref());
     }
     let schema = &tool["inputSchema"];
     for key in args.as_object().ok_or("Expected arguments object")?.keys() {

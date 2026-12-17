@@ -1841,6 +1841,36 @@ fn selected_preview(home: &Path) -> Value {
 }
 
 #[test]
+fn product_only_delivery_reuses_pixels_and_keeps_the_editable_source() {
+    let home = workspace();
+    let picked = selected_preview(&home);
+    let product = json!({"review":true,"heightMm":100,"turntableSeconds":4});
+    let receipt = preview_call(
+        &home,
+        "replace",
+        json!({
+            "base":1,"label":"Interactive review","scene":{"renderId":picked["id"]},
+            "deliver":{"product":product}
+        }),
+    );
+    assert_eq!(receipt["reusedRenderId"], picked["id"]);
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(manifest["request"]["product"], product);
+    assert_eq!(manifest["product"]["heightMm"], 100);
+    assert_eq!(receipt["besideManifest"][3], "review.html");
+    check_product_review(&receipt, &path.with_file_name("model.glb"));
+    assert_eq!(
+        fs::read(path.with_file_name("render.png")).unwrap(),
+        fs::read(picked["png"].as_str().unwrap()).unwrap()
+    );
+    let editable: Value =
+        serde_json::from_slice(&fs::read(path.with_file_name("scene.json")).unwrap()).unwrap();
+    assert_eq!(editable, picked["scene"]);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn promote_preview_delivers_selected_variant_and_supports_undo() {
     let home = workspace();
     let call = |name, args| preview_call(&home, name, args);
@@ -2566,6 +2596,97 @@ fn prefab_ground_invalid_requests_publish_nothing() {
     fs::remove_dir_all(home).unwrap();
 }
 
+fn check_product_review(receipt: &Value, asset: &Path) -> String {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+
+    let review = Path::new(receipt["review"].as_str().unwrap());
+    assert!(review.is_absolute());
+    assert_eq!(review, asset.with_file_name("review.html"));
+    let html = fs::read_to_string(review).unwrap();
+    let model = STANDARD.encode(fs::read(asset).unwrap());
+    assert!(html.contains(&format!(
+        r#"<script type="application/octet-stream" id="model">{model}</script>"#
+    )));
+    html
+}
+
+#[test]
+fn export_glb_product_review_embeds_the_exported_asset() {
+    let home = workspace();
+    let export = preview_call(&home, "export_glb", json!({"product":{"review":true}}));
+    check_product_review(&export, Path::new(export["asset"].as_str().unwrap()));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn bundle_product_review_embeds_the_model_and_matches_manifest() {
+    use sha2::{Digest, Sha256};
+
+    let home = workspace();
+    let bundle = preview_call(
+        &home,
+        "render",
+        json!({"bundle":true,"width":64,"height":64,"samples":1,"product":{"review":true}}),
+    );
+    let path = Path::new(bundle["manifest"].as_str().unwrap());
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let html = check_product_review(&bundle, &path.with_file_name("model.glb"));
+    assert_eq!(manifest["review"], "review.html");
+    assert_eq!(
+        manifest["sha256"]["review.html"],
+        format!("{:x}", Sha256::digest(html.as_bytes()))
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn product_review_is_opt_in() {
+    let home = workspace();
+    for product in [json!({}), json!({"review":false})] {
+        let export = preview_call(&home, "export_glb", json!({"product":product}));
+        let asset = Path::new(export["asset"].as_str().unwrap());
+        assert!(export.get("review").is_none());
+        assert!(!asset.with_file_name("review.html").exists());
+
+        let bundle = preview_call(
+            &home,
+            "render",
+            json!({"bundle":true,"width":64,"height":64,"samples":1,"product":product}),
+        );
+        let path = Path::new(bundle["manifest"].as_str().unwrap());
+        let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+        assert!(bundle.get("review").is_none());
+        assert!(!path.with_file_name("review.html").exists());
+        assert!(manifest.get("review").is_none());
+        assert!(manifest["sha256"].get("review.html").is_none());
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn product_review_rejects_non_booleans() {
+    let home = workspace();
+    for review in [json!("true"), json!(1), json!(null), json!([]), json!({})] {
+        let product = json!({"review":review});
+        let requests = vec![
+            mcp_call("export_glb", json!({"product":product})),
+            mcp_call(
+                "render",
+                json!({"bundle":true,"width":64,"height":64,"samples":1,"product":product}),
+            ),
+        ];
+        for (name, result) in
+            ["export_glb", "render"]
+                .into_iter()
+                .zip(mcp_results(&home, &[], requests))
+        {
+            assert_eq!(result["isError"], true, "{name} accepted {product}");
+        }
+    }
+    assert!(!home.join("renders").exists());
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn invalid_products_never_publish_partial_deliveries() {
     let home = workspace();
@@ -2576,7 +2697,7 @@ fn invalid_products_never_publish_partial_deliveries() {
         json!({"include":["stem"],"exclude":["shade"]}),
         json!({"heightMm":0}),
         json!({"turntableSeconds":0.05}),
-        json!({"review":true}),
+        json!({"unknown":true}),
         json!({"exclude":["foot"]}),
     ] {
         let args = json!({"product":product,"bundle":true,"ground":{"planeZ":0,"requireContacts":["foot"]},"width":64,"height":64});

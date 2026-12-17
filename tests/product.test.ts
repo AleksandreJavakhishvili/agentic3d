@@ -92,54 +92,68 @@ test('GLB shares exact attribute streams across separate meshes while keeping di
   assert.deepEqual(Array.from(c.getAttribute('NORMAL')!.getArray()!), meshes.third.normals)
 })
 
-test(
-  'standalone product review opens offline, responds to controls and downloads exact GLB',
-  { skip: !process.env.TEST_CHROME },
-  async (t) => {
-    const { chromium } = await import('playwright-core')
-    const { pathToFileURL } = await import('node:url')
-    const studio = openStudio()
-    t.after(() => studio.close())
-    const { asset, review } = await studio.call('compile_glb', {
-      source: JSON.stringify(frame.scene),
-      product: { ...product, review: true, turntableSeconds: 4 },
-    })
-    assert.ok(review)
-    const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
-    t.after(() => browser.close())
-    const page = await browser.newPage({ viewport: { width: 600, height: 500 } })
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.context().setOffline(true)
-    const errors: string[] = []
-    page.on('pageerror', (err) => errors.push(err.message))
-    await page.goto(pathToFileURL(review).href)
-    await page.waitForFunction(
-      () => document.querySelector('output')!.textContent!.includes('triangles'),
-      null,
-      { timeout: 10000 },
-    )
-    assert.match(await page.locator('output').innerText(), /120.00 × 200.00 × 80.00 mm/)
-    const canvas = page.locator('canvas')
-    const still = await canvas.screenshot()
-    await page.getByText('Play turntable').click({ timeout: 3000 })
-    await page.waitForTimeout(350)
-    await page.getByText('Pause turntable').click({ timeout: 3000 })
-    const original = await canvas.screenshot()
-    assert.notDeepEqual(original, still)
-    assert.deepEqual(await canvas.screenshot(), original)
-    await page.locator('#wire').click()
-    assert.notDeepEqual(await canvas.screenshot(), original)
-    await page.locator('#wire').click()
-    await page.locator('input').press('End')
-    assert.notDeepEqual(await canvas.screenshot(), original)
-    await page.locator('#reset').click()
-    assert.equal(await page.locator('input').inputValue(), '0')
-    const download = page.waitForEvent('download')
-    await page.locator('a').click()
-    assert.deepEqual(readFileSync(await (await download).path()), readFileSync(asset))
-    assert.deepEqual(errors, [])
-  },
-)
+for (const host of ['sdk', 'native'])
+  test(
+    host + ' product review opens offline, responds to controls and downloads exact GLB',
+    { skip: !process.env.TEST_CHROME || (host === 'native' && !process.env.TEST_NATIVE) },
+    async (t) => {
+      const { chromium } = await import('playwright-core')
+      const { pathToFileURL } = await import('node:url')
+      const studio = openStudio()
+      t.after(() => studio.close())
+      const request = {
+        source: JSON.stringify(frame.scene),
+        product: { ...product, review: true, turntableSeconds: 4 },
+      }
+      const { asset, review } =
+        host === 'native'
+          ? JSON.parse(
+              (await import('node:child_process')).execFileSync(
+                process.env.TEST_NATIVE!,
+                ['compile_glb', '-'],
+                {
+                  input: JSON.stringify({ ...request, shot: false }),
+                  encoding: 'utf8',
+                },
+              ),
+            )
+          : await studio.call('compile_glb', request)
+      assert.ok(review)
+      const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] })
+      t.after(() => browser.close())
+      const page = await browser.newPage({ viewport: { width: 600, height: 500 } })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.context().setOffline(true)
+      const errors: string[] = []
+      page.on('pageerror', (err) => errors.push(err.message))
+      await page.goto(pathToFileURL(review).href)
+      await page.waitForFunction(
+        () => document.querySelector('output')!.textContent!.includes('triangles'),
+        null,
+        { timeout: 10000 },
+      )
+      assert.match(await page.locator('output').innerText(), /120.00 × 200.00 × 80.00 mm/)
+      const canvas = page.locator('canvas')
+      const still = await canvas.screenshot()
+      await page.getByText('Play turntable').click({ timeout: 3000 })
+      await page.waitForTimeout(350)
+      await page.getByText('Pause turntable').click({ timeout: 3000 })
+      const original = await canvas.screenshot()
+      assert.notDeepEqual(original, still)
+      assert.deepEqual(await canvas.screenshot(), original)
+      await page.locator('#wire').click()
+      assert.notDeepEqual(await canvas.screenshot(), original)
+      await page.locator('#wire').click()
+      await page.locator('input').press('End')
+      assert.notDeepEqual(await canvas.screenshot(), original)
+      await page.locator('#reset').click()
+      assert.equal(await page.locator('input').inputValue(), '0')
+      const download = page.waitForEvent('download')
+      await page.locator('a').click()
+      assert.deepEqual(readFileSync(await (await download).path()), readFileSync(asset))
+      assert.deepEqual(errors, [])
+    },
+  )
 
 test('turntable rotates around the scaled selection center and keeps the original geometry', async () => {
   const { verifyTurntable } = await import(

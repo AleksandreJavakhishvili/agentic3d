@@ -693,6 +693,11 @@ fn publish(
     }
     let pending = dir.join("pending.json");
     let manifest = dir.join("delivery.json");
+    use super::glb::review;
+    let review_path = delivery
+        .as_ref()
+        .filter(|(_, _, meta)| meta["product"]["review"] == true)
+        .map(|_| dir.join(review::FILE));
     // The gallery reads shot.json only after every requested file is complete.
     let publish = || -> std::io::Result<()> {
         fs::write(&png, &bytes)?;
@@ -700,6 +705,10 @@ fn publish(
             let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
             metadata["sha256"] = json!({"scene.json":hash(&editable),"render.png":hash(&bytes),"model.glb":hash(&glb)});
             fs::write(dir.join("scene.json"), editable)?;
+            if let Some(path) = &review_path {
+                metadata["review"] = json!(review::FILE);
+                metadata["sha256"][review::FILE] = json!(review::write(path, &glb)?);
+            }
             fs::write(dir.join("model.glb"), glb)?;
             fs::write(&manifest, metadata.to_string())?;
         }
@@ -714,6 +723,13 @@ fn publish(
         receipt = json!({"revision":revision,"manifest":manifest});
         if staged {
             receipt["besideManifest"] = json!(["model.glb", "render.png", "scene.json"]);
+        }
+    }
+    if let Some(path) = review_path {
+        receipt["review"] = json!(path);
+        if staged {
+            receipt["besideManifest"] =
+                json!(["model.glb", "render.png", "scene.json", review::FILE]);
         }
     }
     receipt["renderId"] = shot["id"].take();

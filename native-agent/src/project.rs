@@ -637,7 +637,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     }
     scene::counts(&source)?;
     if let Some(options) = args.get("deliver") {
-        let reuse_pixels = options.as_object().is_some_and(|o| o.is_empty());
+        let reuse_pixels = options
+            .as_object()
+            .is_some_and(|o| o.keys().all(|k| k == "product"));
         let mut options = scene::render::delivery_options(options)?;
         if let Some(pick) = &picked {
             pick.inherit_pose(&mut options)
@@ -650,7 +652,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         }
         let fields = select.map(|paths| selected_fields(&scene, paths));
         let mut receipt = if let Some(preview) = reuse {
-            preview.deliver(base + 1, scene, &source)?
+            preview.deliver(base + 1, scene, &source, options.get("product"))?
         } else {
             let replay = pose("render", &mut scene, &options)?;
             scene::render::run(

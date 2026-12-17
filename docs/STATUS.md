@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Offline product delivery](../benchmarks/cost/README.md#package-an-approved-preview) now reuses an approved render for product-only changes. Allegra took 27 ms median to package versus 437 ms with another identical render. Offline Chrome tests checked both SDK and native exports, including turntable controls and byte-identical GLB downloads.
+
 [Diffuse outlier filtering](../benchmarks/denoise/README.md#diffuse-outliers) reduced Allegra's mean count of large positive luminance errors from 92.3 to 76 at 24 samples. Median time increased from 608 to 632 ms. The lamp's RGB error rose slightly, so the native CPU mode remains optional.
 
 [Camera fill search](../benchmarks/cost/README.md#compare-camera-fill-powers) improved the delivery meter score on four of five projects. Rechecking all powers required 12 traces versus four for a single fill. Shared shots matched byte for byte.
@@ -28,7 +30,7 @@
 
 [Local material copies](../benchmarks/catalog/README.md#copy-a-shared-material-in-one-edit) reduced inspections from two to one in eight matched lamp and pendant sessions. Total model tokens fell 8.7%. Both builds in that earlier trial needed mesh conversion.
 
-[Compact native discovery](../native-agent/README.md#load-argument-details-on-demand) retains all tool names and accepts on-demand field lookups. Three scripted revisions used 60.7% fewer serialized MCP tokens. In the [final four fresh CLI trials](../benchmarks/catalog/README.md#compact-discovery-with-all-tools-available), compact help used 7.5% fewer total model tokens and took 7.8% longer. All outputs reproduced.
+[Compact native discovery](../native-agent/README.md#load-argument-details-on-demand) retains all tool names and accepts on-demand field lookups. Three scripted revisions used 61.6% fewer serialized MCP tokens. In the [final four fresh CLI trials](../benchmarks/catalog/README.md#compact-discovery-with-all-tools-available), compact help used 7.5% fewer total model tokens and took 7.8% longer. All outputs reproduced.
 
 [Rust product delivery](../native-agent/README.md#place-and-export-a-product) verifies contact for static assemblies and exports selected objects at a requested height with an optional turntable clip. Four GLB comparisons against the full host matched measured dimensions and pivots within 0.001 mm. The [lamp sample](../examples/grounded-delivery.json) reproduced all three file hashes after reopening.
 
@@ -50,7 +52,7 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 [One-call delivery](../native-agent/README.md#deliver-an-editable-project) uses one evaluated frame for rendering and static GLB export. [Three workflows](../benchmarks/cost/README.md#native-delivery-in-one-call) reproduce PNG and GLB bytes after reopening. With inline images disabled, serialized messages fell from 843 to 255 tokens across those deliveries. Real agent usage for this change remains unmeasured.
 
-[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. The expanded schema outweighs the lookup savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 22,035 to 8,876 tokens across three scripted revisions. [Eight fresh-agent trials](../benchmarks/catalog/README.md) measured 15.7% fewer total tokens with scoped CLI help on a hood-only revision. All eight deliveries passed. One failed edit prompted inclusion of material finish fields in search. The four-sample image is noisy and the test measures reproducibility only.
+[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. The expanded schema outweighs the lookup savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 22,563 to 8,927 tokens across three scripted revisions. [Eight fresh-agent trials](../benchmarks/catalog/README.md) measured 15.7% fewer total tokens with scoped CLI help on a hood-only revision. All eight deliveries passed. One failed edit prompted inclusion of material finish fields in search. The four-sample image is noisy and the test measures reproducibility only.
 
 ## Rust physics checkpoint · 2026-12-17
 

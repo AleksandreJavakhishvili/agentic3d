@@ -110,7 +110,13 @@ impl Preview {
         }
     }
 
-    pub fn deliver(mut self, revision: i64, scene: Value, source: &str) -> Result<Value, String> {
+    pub fn deliver(
+        mut self,
+        revision: i64,
+        scene: Value,
+        source: &str,
+        options: Option<&Value>,
+    ) -> Result<Value, String> {
         let start = Instant::now();
         let scene = if self.recipe.is_some() {
             self.scene.take()
@@ -123,12 +129,19 @@ impl Preview {
             bytes,
             instances,
             meshes,
-            ..
-        } = super::super::glb::export_frame(&parsed, &frame, None, None)?;
+            product,
+        } = super::super::glb::export_frame(&parsed, &frame, None, options)?;
         let (_, mut receipt) = settings(&self.shot)?;
         let mut request = receipt.clone();
         self.inherit_pose(&mut request);
-        let manifest = json!({"version":1,"revision":revision,"request":request,"instances":instances,"meshes":meshes,"reusedRenderId":self.shot["id"]});
+        if let Some(options) = options {
+            request["product"] = options.clone();
+            request["bundle"] = json!(true);
+        }
+        let mut manifest = json!({"version":1,"revision":revision,"request":request,"instances":instances,"meshes":meshes,"reusedRenderId":self.shot["id"]});
+        if let Some(product) = product {
+            manifest["product"] = product;
+        }
         for key in ["metrics", "sampling", "metering", "ground", "replay"] {
             if let Some(value) = self.shot.get(key) {
                 receipt[key] = value.clone()

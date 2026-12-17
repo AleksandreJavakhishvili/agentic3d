@@ -1,0 +1,34 @@
+{
+  "quality": {
+    "width": 240,
+    "height": 160,
+    "samples": 24,
+    "sampler": "progressive",
+    "denoise": "robust",
+    "toneMapping": "filmic"
+  },
+  "product": {
+    "review": true,
+    "turntableSeconds": 8
+  },
+  "times": {
+    "reuse": [
+      31.551040999999998,
+      27.180875000000015,
+      27.164250000000266,
+      25.623625000000175
+    ],
+    "render": [
+      474.36033299999986,
+      460.3426659999998,
+      412.8348339999998,
+      411.41554200000064
+    ]
+  },
+  "hashes": {
+    "scene.json": "52ab94b94fb349c7b0d4eb9731415794b815f7b7ad78ecab684118cd132a08a2",
+    "render.png": "043f573b3b7198b79797567a25dcdf4c53a20276ee9aa0c09b5bdff3104a41f1",
+    "model.glb": "2a7c8e1ad368519397cfe2ab3e94c69b75f2bf4f4a7791309c72381c0451be04",
+    "review.html": "b8f7cf0508ded580c4d14bbde7871ce0acfe1f00ee1c1f73bab6d2ec118b5a79"
+  }
+}

@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 pub fn schema() -> Value {
     let names = json!({"type":"array","minItems":1,"maxItems":100000,"items":{"type":"string","minLength":1}});
     json!({"type":"object","description":"GLB only. Include or exclude evaluated IDs. Scale to height in mm or rotate around bounds.","additionalProperties":false,"properties":{
-        "include":names,"exclude":names,"heightMm":{"type":"number","exclusiveMinimum":0},
+        "review":{"type":"boolean","description":"Offline HTML viewer with embedded GLB"},"include":names,"exclude":names,"heightMm":{"type":"number","exclusiveMinimum":0},
         "turntableSeconds":{"type":"number","minimum":0.1,"maximum":3600}
     }})
 }
@@ -29,6 +29,9 @@ impl Product {
             .is_some_and(|o| o.keys().all(|k| fields["properties"].get(k).is_some()))
         {
             return Err("Invalid product options".into());
+        }
+        if options.get("review").is_some_and(|r| !r.is_boolean()) {
+            return Err("Expected boolean product.review".into());
         }
         let include = options.get("include");
         let exclude = options.get("exclude");

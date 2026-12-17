@@ -626,6 +626,21 @@ For `export_glb` or `render` with `bundle:true`, `product.include` or `product.e
 
 Reopen the saved source with the manifest request as above. The saved source already includes placement. The request retains the effective product selection. Run `node --import tsx tools/native-product-parity.mjs` after a release build to compare actual GLB nodes, dimensions and sampled motion with the full host.
 
+### Deliver an offline product review
+
+Set `product.review:true` in `export_glb`, in a bundled render, or inside `deliver` when saving an edit. The structured `compile_glb` request also accepts `product` with `shot:false`. The raw stdin scene shortcut exports only the model.
+
+```sh
+agent=native-agent/target/release/agentic3d
+"$agent" export_glb '{"product":{"review":true,"turntableSeconds":8}}' | jq -r .review
+```
+
+For an approved preview, pass its ID to `replace` with `"deliver":{"product":{"review":true,"turntableSeconds":8}}`. This reuses the checked PNG and adds an interactive turntable to the exported GLB. Adding render settings requests a fresh trace. See the [timing comparison](../benchmarks/cost/README.md#package-an-approved-preview).
+
+The returned `review` path points to a standalone HTML file containing the exported GLB. Open it locally in a WebGL 2 browser to orbit, zoom, rotate the studio environment, switch wireframe on or download the exact binary. The browser uses real-time shading. Use the rendered PNG to judge the final lighting. Bundles include the page checksum in `delivery.json`. Share the page only if the recipient may also have the model.
+
+The native binary includes a compressed snapshot of the SDK viewer and the Three.js license. No Node installation is required for users. After viewer or dependency changes, run `node --import tsx tools/native-review.mjs` from the project root before building. Add `--check` to compare the snapshot against a fresh build. With Chrome installed, test both viewers using `TEST_CHROME=1 TEST_NATIVE=native-agent/target/release/agentic3d node --import tsx --test tests/product.test.ts`.
+
 ## Meter a render
 
 Use the default lamp in a fresh workspace to expose for the shade.
@@ -665,7 +680,7 @@ Choose a tile by `renderId` and use the review's revision as `base`. In the same
 jq '{base:.revision,label:"Sky blue",scene:{renderId:.shots[4].renderId},deliver:{}}' review.json | "$agent" replace -
 ```
 
-An empty `deliver:{}` with a render ID copies the verified PNG and writes `reusedRenderId` in both receipt and manifest. The mesh export is built from the selected scene. For a larger final render, specify `deliver:{"width":1536,"height":1024,"samples":128,"sampler":"progressive","denoise":"guided","toneMapping":"filmic"}`. Nonempty options use normal rendering defaults for omitted fields. Omit `deliver` entirely to commit just the scene. A subsequent `restore` can undo the selection.
+With a render ID, an empty `deliver:{}` or a delivery containing only `product` copies the verified PNG and writes `reusedRenderId` in both receipt and manifest. The mesh export is built from the selected scene. For a larger final render, specify `deliver:{"width":1536,"height":1024,"samples":128,"sampler":"progressive","denoise":"guided","toneMapping":"filmic"}`. Nonempty options use normal rendering defaults for omitted fields. Omit `deliver` entirely to commit just the scene. A subsequent `restore` can undo the selection.
 
 This works on unbundled native previews with a checksum, including metered exposures. Stale bases and damaged files are rejected. The checksum detects accidental changes within a trusted workspace.
 
