@@ -4116,3 +4116,51 @@ fn game_delivery_retimes_only_the_requested_action() {
     assert_eq!(outcome["ticks"], receipt["frame"]["ticks"]);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn finite_beams_score_switchline_and_detect_complete_crossings() {
+    let home = workspace();
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/switchline.json")).unwrap();
+    let tape: Value =
+        serde_json::from_str(include_str!("../../examples/replays/switchline.json")).unwrap();
+    let play = |source: &Value, inputs: Value| -> Value {
+        serde_json::from_str(&run(
+            &home,
+            &["replay_game", "-"],
+            &json!({"scene":source,"inputs":inputs}).to_string(),
+        ))
+        .unwrap()
+    };
+    let result = play(&scene, tape["inputs"].clone());
+    assert_eq!(result["status"], "won");
+    let scores: Vec<_> = result["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["type"] == "score")
+        .map(|e| e["tick"].as_u64().unwrap())
+        .collect();
+    assert_eq!(scores, [34, 214, 394]);
+    let lost = play(&scene, json!([{"x":1,"y":0,"ticks":200}]));
+    assert_eq!(lost["status"], "lost");
+    assert_eq!(lost["score"], 1);
+
+    // Two bodies cross a beam completely within one integration interval.
+    let mut fast = scene.clone();
+    fast["parts"] = json!({});
+    fast["physics"] = json!({"backend":"native","dt":0.01,"gravity":[0,0,0],"bodies":{}});
+    fast["game"] = json!({"mode":"sandbox","player":"early","goal":2,"instructions":"Cross the beam","entities":{},"rules":[]});
+    for (name, x, y) in [("late", -7, 3), ("early", -3, -3)] {
+        fast["parts"][name] =
+            json!({"shape":"sphere","material":"white","position":[x,y,0],"dimensions":[2,2,2]});
+        fast["physics"]["bodies"][name] =
+            json!({"shape":"sphere","type":"dynamic","velocity":[1000,0,0]});
+        fast["game"]["rules"].as_array_mut().unwrap().push(json!({"on":{"type":"rayTransit","query":{"origin":[0,-8,0],"direction":[0,4,0],"maxDistance":16},"target":name},"actions":[{"type":"score","amount":1}]}));
+    }
+    let tick = json!([{"x":0,"y":0,"ticks":1}]);
+    assert_eq!(play(&fast, tick.clone())["score"], 2);
+    fast["game"]["rules"][0]["on"]["query"]["maxDistance"] = json!(8);
+    assert_eq!(play(&fast, tick)["score"], 1);
+    fs::remove_dir_all(home).unwrap();
+}

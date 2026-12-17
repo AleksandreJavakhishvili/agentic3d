@@ -7,6 +7,7 @@ use super::{
 use agentic3d_rigid::game::{Decision, State, Status};
 use indexmap::IndexMap;
 use std::collections::VecDeque;
+mod beam;
 mod follow;
 mod sensor;
 mod tape;
@@ -21,6 +22,8 @@ pub(in crate::scene) struct Game {
     follow: Option<Object<follow::Follow>>,
     #[serde(default, rename = "invisibleMeshes")]
     invisible_meshes: Vec<String>,
+    #[serde(default, deserialize_with = "present")]
+    lighting: Option<String>,
     mode: String,
     player: String,
     instructions: String,
@@ -51,6 +54,11 @@ struct Rule {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, tag = "type", rename_all = "lowercase")]
 enum Trigger {
+    #[serde(rename = "rayTransit")]
+    Beam {
+        query: beam::Query,
+        target: String,
+    },
     Support(super::walking::Watch),
     #[serde(rename = "walkPush")]
     WalkPush(super::walking::PushWatch),
@@ -166,6 +174,7 @@ struct Session<'a> {
     disabled: indexmap::IndexSet<&'a str>,
     attachments: BTreeMap<&'a str, &'a str>,
     watches: IndexMap<&'a str, Watch<'a>>,
+    beams: Vec<beam::Beam<'a>>,
     run: Run<'a>,
     ids: BTreeMap<&'a str, usize>,
     drivers: Vec<super::control::Driver>,
@@ -195,7 +204,11 @@ pub(in crate::scene) fn validate(scene: &super::Scene, game: &Game) -> Result<()
 
 impl<'a> Session<'a> {
     fn new(scene: &'a super::Scene, game: &'a Game, steps: u64) -> Result<Self, String> {
-        if game.mode != "sandbox"
+        if game
+            .lighting
+            .as_deref()
+            .is_some_and(|s| !matches!(s, "default" | "studio"))
+            || game.mode != "sandbox"
             || !(1..=180).contains(&game.instructions.trim().encode_utf16().count())
             || !(1..=1000000).contains(&game.goal)
             || game.rules.len() > 256
@@ -293,10 +306,15 @@ impl<'a> Session<'a> {
                 )?);
             }
         }
+        let mut beams = Vec::new();
         let solid = |id: &str| run.config.bodies.get(id).is_some_and(|body| !body.sensor);
         let valid_pair = |a: &str, b: &str| a != b && solid(a) && solid(b);
         for (index, Object(rule)) in game.rules.iter().enumerate() {
             let valid = match &rule.on {
+                Trigger::Beam { query, target } => {
+                    beams.push(beam::Beam::bind(index, query, target, scene, &run, &ids)?);
+                    true
+                }
                 Trigger::WalkPush(watch) => {
                     watch.validate(&run)?;
                     true
@@ -391,6 +409,7 @@ impl<'a> Session<'a> {
             game,
             scene,
             watches,
+            beams,
             run,
             ids,
             drivers,
@@ -415,6 +434,7 @@ impl<'a> Session<'a> {
             overrides,
             scene,
             watches,
+            beams,
             game,
             ids,
             drivers,
@@ -430,7 +450,15 @@ impl<'a> Session<'a> {
             driver.apply(&mut run.world, run.config.dt, axes)?;
         }
         run.walk_input = Some((ids[game.player.as_str()], axes, pressed));
-        let contacts = run.advance(tick)?;
+        let mut hits = [false; 256];
+        for beam in beams.iter_mut() {
+            beam.begin(&run.world, disabled);
+        }
+        let contacts = run.advance_observed(tick, |world| {
+            for beam in beams.iter_mut() {
+                beam.sample(world, &mut hits);
+            }
+        })?;
         for &(a, b, enter, _) in run.sensors.events() {
             events.emit(
                 tick,
@@ -472,6 +500,7 @@ impl<'a> Session<'a> {
         'rules: for (index, Object(rule)) in game.rules.iter().enumerate() {
             let mut observation = None;
             let source = match &rule.on {
+                Trigger::Beam { target, .. } if hits[index] => target,
                 Trigger::Support(watch) => {
                     let Some(hit) = watch.hit(run) else { continue };
                     observation = Some(("support", hit));

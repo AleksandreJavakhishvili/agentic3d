@@ -332,8 +332,17 @@ impl Config {
                         "Triangle contacts require a fixed or animated solid box proxy for {name}"
                     ));
                 }
+                // Rounded boxes are centered and normalized to the authored dimensions.
+                // The explicit box collider keeps sharp corners, including for the deck.
+                let box_proxy = spec.shape == Shape::Box
+                    && part.shape == Shape::Procedural
+                    && matches!(
+                        part.asset.as_ref().and_then(|id| scene.shapes.get(id)),
+                        Some(super::generators::Profile::RoundedBox(_))
+                    );
                 if part.parent.is_some()
                     || (!mesh
+                        && !box_proxy
                         && part.shape != spec.shape
                         && !(spec.sensor && part.shape == Shape::Procedural))
                 {
@@ -565,6 +574,13 @@ impl<'a> Run<'a> {
         self.schedule.prepare(&mut self.world, tick)
     }
     fn advance(&mut self, tick: u64) -> Result<BTreeSet<[&'a str; 2]>, &'static str> {
+        self.advance_observed(tick, |_| {})
+    }
+    fn advance_observed(
+        &mut self,
+        tick: u64,
+        mut observe: impl FnMut(&World),
+    ) -> Result<BTreeSet<[&'a str; 2]>, &'static str> {
         self.prepare_tick(tick)?;
         self.sensors.begin(&self.world);
         let mut contacts = BTreeSet::new();
@@ -574,6 +590,7 @@ impl<'a> Run<'a> {
                 (tick - 1) * self.substeps() + u64::from(local),
                 |run, left, right| {
                     run.step_interval(tick, local, left, right)?;
+                    observe(&run.world);
                     for (a, b) in run.world.contacts() {
                         let mut pair = [run.names[a], run.names[b]];
                         pair.sort();

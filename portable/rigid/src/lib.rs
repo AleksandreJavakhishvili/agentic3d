@@ -4,6 +4,7 @@
     all(not(feature = "node"), not(target_arch = "wasm32")),
     allow(dead_code)
 )]
+pub mod beam;
 pub mod controller;
 pub mod game;
 pub mod walk;
