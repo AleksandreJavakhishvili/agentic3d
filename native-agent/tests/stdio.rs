@@ -4515,3 +4515,60 @@ fn compare_deliveries_checks_pixels_and_matches_the_saved_crop() {
         .contains("checksum mismatch"));
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn restore_paths_preserve_approved_fields_history_and_atomicity() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}))["scene"].clone();
+    let draft=call("edit",json!({"base":1,"label":"Draft","changes":{"camera":{"span":77},"parts":{"stem":{"material":{"copyAs":"enamel","color":"#115577"}}}}}))["scene"].clone();
+    let reject = |options: Value| {
+        let mut args = json!({"base":2,"revision":1,"label":"Invalid","deliver":{"width":64,"height":64,"samples":1}});
+        args.as_object_mut()
+            .unwrap()
+            .extend(options.as_object().unwrap().clone());
+        let request = json!({"jsonrpc":"2.0","method":"tools/call","id":1,"params":{"name":"restore","arguments":args}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{args}");
+    };
+    for bad in [
+        json!([]),
+        json!([""]),
+        json!(["/camera", "/camera/span"]),
+        json!(["/camera/span", "/camera/span"]),
+        json!(["/version"]),
+        json!(["/generator"]),
+        json!(["/camera/missing"]),
+        json!(["/camera/eye/01"]),
+        json!(["/camera/eye/-"]),
+        json!(["/camera/eye/3"]),
+        json!(["/foo~2"]),
+        json!(vec!["/camera"; 33]),
+    ] {
+        reject(json!({"only":bad}))
+    }
+    reject(json!({"keep":["/camera"],"only":["/parts"]}));
+    reject(json!({"keep":["/parts/stem/material"]}));
+    assert_eq!(call("inspect", json!({}))["revision"], 2);
+    assert_eq!(call("renders", json!({})), json!([]));
+    let mut expected = draft.clone();
+    expected["camera"] = original["camera"].clone();
+    let fixed = call(
+        "restore",
+        json!({"base":2,"revision":1,"label":"Correct camera","only":["/camera/span"]}),
+    );
+    assert_eq!(fixed["scene"], expected);
+    assert_eq!(fixed["verifiedChanges"]["/camera/span"][0], 77);
+    let undo = call("restore", json!({"base":3,"revision":2,"label":"Undo"}));
+    assert_eq!(undo["scene"], draft);
+    let result = call(
+        "restore",
+        json!({"base":4,"revision":1,"label":"Approved","keep":["/parts/stem/material","/materials/enamel"],"deliver":{"width":64,"height":64,"samples":1}}),
+    );
+    assert_eq!(result["verifiedSha256"], true);
+    assert_eq!(call("inspect", json!({}))["scene"], expected);
+    assert_eq!(call("inspect", json!({"revision":1}))["scene"], original);
+    fs::remove_dir_all(home).unwrap();
+}

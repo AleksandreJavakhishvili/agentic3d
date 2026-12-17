@@ -81,7 +81,14 @@ import {
 import { auditGlbVisibility, visibilityOptions } from './motion-visibility.js'
 import { stageSampler } from './animation.js'
 import { bakeSchema } from './glb-motion.js'
-import { compareRevisions, reviewEdit, revisionResponse, selectFields } from './revisions.js'
+import {
+  compareRevisions,
+  copyRestorePaths,
+  restorePaths,
+  reviewEdit,
+  revisionResponse,
+  selectFields,
+} from './revisions.js'
 import { qualityShape, renderDimensions } from './tracer.js'
 import { labShape, packageLab } from './surfaces/lab.js'
 import { fleetShape, simulateFleet } from './drone/fleet.js'
@@ -1285,9 +1292,21 @@ export const commands = {
     (store, a) => revisionResponse(store.commit(a.base, a.label, a.scene), a.select),
   ),
   restore: command(
-    'Copy an earlier revision into a new revision without erasing history.',
-    { ...revisionWrite, revision },
-    (store, a) => revisionResponse(store.commit(a.base, a.label, store.get(a.revision).scene), a.select),
+    'Restore a revision as a new revision. Optionally specify only or keep, never both. Paths must be disjoint JSON Pointers. Dependencies are not copied automatically.',
+    {
+      ...revisionWrite,
+      revision,
+      only: restorePaths.describe('Copy these paths from revision into base.'),
+      keep: restorePaths.describe('Copy these paths from base into revision.'),
+    },
+    (store, a) => {
+      if (a.only && a.keep) throw Error('Specify only or keep, never both')
+      const saved = store.get(a.revision).scene
+      let scene = saved
+      if (a.only) scene = copyRestorePaths(saved, store.get(a.base).scene, a.only)
+      if (a.keep) scene = copyRestorePaths(store.get(a.base).scene, saved, a.keep)
+      return revisionResponse(store.commit(a.base, a.label, scene), a.select)
+    },
   ),
   render: command(
     'Render native PNG and report whole-image exposure metrics. Optional changes are temporary.',

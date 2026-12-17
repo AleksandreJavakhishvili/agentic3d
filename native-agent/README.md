@@ -100,6 +100,26 @@ Use `inspect` with `compareTo` for an earlier revision. This reads the saved sou
 
 Both calls return `sceneDiff`. When `complete` is true, `fields` maps JSON pointers to pairs of old and new scalar values. For newly linked materials and procedural shapes, `newDefinitions` records the part, reference field, old and new IDs and relative field differences from the old definition. This compares the two snapshots and cannot establish which commands produced them. An empty complete report means the saved scene values match. Structural differences outside these cases or changes exceeding the report limits give `{"complete":false}` without partial results. The limits are eight new links, eight scalar changes per definition and eight remaining scalar changes including the links. Scalar size limits match `verifiedChanges`.
 
+### Repair a draft without undoing approved edits
+
+Rust and the SDK accept two optional pointer lists on `restore`. Use at most one. Omitting both still restores a whole revision. Each successful restore appends one revision, leaving both inputs in history.
+
+Suppose revision 3 is a draft of revision 2. Start with the native comparison, then choose one of the following repairs.
+
+```sh
+"$agent" inspect '{"compareTo":2,"revision":3}'
+# Restore just the mistaken fields from revision 2 into revision 3.
+"$agent" restore '{"base":3,"revision":2,"label":"Repair","only":["/materials/brass/roughness","/parts/cap/position/2","/camera/span"],"select":[],"deliver":{"width":320,"height":240,"samples":4}}'
+```
+
+Alternatively, start from revision 2 and keep just the approved fields from revision 3. This also works if the cap was deleted in the draft.
+
+```sh
+"$agent" restore '{"base":3,"revision":2,"label":"Keep approvals","keep":["/parts/payload/material","/materials/enamel","/animation/tracks/0/keys/1/value/0"],"select":[],"deliver":{"width":320,"height":240,"samples":4}}'
+```
+
+Use 1–32 unique JSON pointers. A pointer cannot contain another selected path as an ancestor. The source value and destination parent must exist. An object key can be added, while an array index must already exist. Include any new dependencies explicitly, such as the material definition above. Version and generator are read-only. The engine validates the combined scene before saving. If an entire part is missing, restore the whole part or keep the approved fields over the intact revision. Use `inspect` with `compareTo` after repair to verify the result.
+
 ### Compare saved stills
 
 When two revisions have still bundles, use the earlier revision as `compareTo`. Omit `revision` to use the current one. The two deliveries must use the same render request apart from their labels. For example, after the [two-step pendant revision](../benchmarks/catalog/README.md#two-deliveries-with-visual-review), run

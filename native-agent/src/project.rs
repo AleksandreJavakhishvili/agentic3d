@@ -328,6 +328,45 @@ fn valid_pointer(path: &str) -> bool {
         && path.split('~').skip(1).all(|s| s.starts_with(['0', '1']))
 }
 
+// Copy disjoint paths between private snapshots. Reading each value once
+// avoids duplicating large meshes and keeps field order irrelevant.
+fn transfer(mut from: Value, mut into: Value, paths: &Value) -> Result<Value> {
+    let paths = serde_json::from_value::<Vec<String>>(paths.clone())?;
+    if !(1..=32).contains(&paths.len()) {
+        return Err("Expected 1 to 32 restore pointers".into());
+    }
+    for path in &paths {
+        if !valid_pointer(path) || matches!(path.split('/').nth(1), Some("version" | "generator")) {
+            return Err(format!("Invalid restore pointer {path}").into());
+        }
+        if paths.iter().filter(|p| *p == path).count() > 1
+            || paths.iter().any(|p| {
+                path.strip_prefix(p)
+                    .is_some_and(|tail| tail.starts_with('/'))
+            })
+        {
+            return Err("Restore pointers must be unique and non-overlapping".into());
+        }
+    }
+    for path in &paths {
+        let value = from
+            .pointer_mut(path)
+            .ok_or_else(|| format!("Missing restore source {path}"))?
+            .take();
+        if let Some(target) = into.pointer_mut(path) {
+            *target = value;
+        } else {
+            let (parent, key) = path.rsplit_once('/').ok_or("Expected JSON pointer")?;
+            let fields = into
+                .pointer_mut(parent)
+                .and_then(Value::as_object_mut)
+                .ok_or_else(|| format!("Missing restore destination {path}"))?;
+            fields.insert(key.replace("~1", "/").replace("~0", "~"), value);
+        }
+    }
+    Ok(into)
+}
+
 fn pointers(args: &Value) -> Result<Option<Vec<String>>> {
     let Some(value) = args.get("select") else {
         return Ok(None);
@@ -956,7 +995,25 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             value
         }
         "replace" => args["scene"].clone(),
-        "restore" => serde_json::from_str(&read(&db, Some(rev.ok_or("Missing revision")?))?.1)?,
+        "restore" => {
+            let target = serde_json::from_str(&read(&db, Some(rev.ok_or("Missing revision")?))?.1)?;
+            match (args.get("only"), args.get("keep")) {
+                (None, None) => target,
+                (Some(_), Some(_)) => {
+                    return Err("Choose only or keep for selective restore".into())
+                }
+                (only, keep) => {
+                    let source = read(&db, Some(base))?.1;
+                    let current = serde_json::from_str(&source)?;
+                    edit_base = Some((source, None));
+                    if let Some(paths) = only {
+                        transfer(target, current, paths)?
+                    } else {
+                        transfer(current, target, keep.unwrap())?
+                    }
+                }
+            }
+        }
         _ => return Err("Unknown project command".into()),
     };
     if let Some(title) = scene["name"].as_str() {

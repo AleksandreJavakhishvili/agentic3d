@@ -17,6 +17,42 @@ const object = (x: unknown): x is Record<string, unknown> =>
 function hasEntry(value: unknown, name: string): value is Record<string, unknown> {
   return object(value) && Object.hasOwn(value, name)
 }
+export const restorePaths = z
+  .array(
+    scenePointer.refine((path) => !/^\/(version|generator)(\/|$)/.test(path), 'Read-only scene root'),
+  )
+  .min(1)
+  .max(32)
+  .refine(
+    (paths) =>
+      paths.length <= 32 &&
+      paths.every((path, i) =>
+        paths.every((other, j) => i === j || (path !== other && !path.startsWith(other + '/'))),
+      ),
+    'Restore paths must be unique and cannot overlap',
+  )
+  .optional()
+
+// Store.get returns fresh snapshots, so writes stay local until the combined scene validates.
+export function copyRestorePaths(source: Scene, destination: Scene, paths: string[]) {
+  for (const path of paths) {
+    const parts = pointerParts(path)
+    const value = readPath(source, parts)
+    if (value === undefined) throw Error('Missing restore source at ' + path)
+    const key = parts.pop()!
+    const parent = readPath(destination, parts)
+    if (Array.isArray(parent)) {
+      if (child(parent, key) === undefined) throw Error('Missing restore array index at ' + path)
+      parent[Number(key)] = value
+    } else if (object(parent)) {
+      parent[key] = value
+    } else {
+      throw Error('Missing restore destination parent at ' + path)
+    }
+  }
+  return destination
+}
+
 export const selectFields = z
   .array(scenePointer)
   .max(32)

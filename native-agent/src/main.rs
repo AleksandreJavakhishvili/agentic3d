@@ -208,17 +208,22 @@ fn tools() -> Vec<Value> {
         ),
         (
             "restore",
-            "Append a copy of a supported revision.",
+            "Restore a revision. only copies listed paths into base. keep preserves listed base paths over the restored revision. Choose one or omit both to restore everything.",
             "revision",
             rev.clone(),
         ),
     ] {
-        add(
-            name,
-            description,
-            json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs, &retime)}),
-            &["base", "label", field],
-        );
+        let mut fields=json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs, &retime)});
+        if name=="restore"{
+            for key in ["only","keep"]{
+                let mut paths=select.clone();
+                paths["minItems"]=json!(1);
+                paths["uniqueItems"]=json!(true);
+                paths["description"]=json!("Disjoint scene JSON pointers. Source fields must exist.");
+                fields[key]=paths;
+            }
+        }
+        add(name,description,fields,&["base","label",field]);
     }
     if env::var_os("AGENTIC3D_LIBRARY").is_some() {
         for tool in &mut tools {
