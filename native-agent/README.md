@@ -10,6 +10,28 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
+### Start from a saved project
+
+For a fresh workspace, the host can make a directory of trusted, shareable scene files available to the Rust CLI and MCP server. Leave `AGENTIC3D_LIBRARY` unset to disable this feature. Agents with access to inspect or replace can read those projects. Use a dedicated absolute directory and keep unrelated JSON and secrets elsewhere.
+
+```sh
+agent=native-agent/target/release/agentic3d
+export AGENTIC3D_LIBRARY="$(mktemp -d)"
+export AGENTIC3D_HOME="$(mktemp -d)"
+cp examples/assembly.json "$AGENTIC3D_LIBRARY/Assembly.json"
+"$agent" inspect '{"library":true}'
+project=$("$agent" inspect '{"library":"Assembly","select":["/materials/shell/color"]}')
+digest=$(printf '%s' "$project" | jq -er .sha256)
+jq -n --arg sha "$digest" '{
+  base:1,label:"Blue shell",select:["/materials/shell/color"],
+  scene:{library:"Assembly",sha256:$sha,changes:{materials:{shell:{color:"#496588"}}}}
+}' | "$agent" replace -
+```
+
+The example uses jq to pass data between CLI calls. MCP clients send the same arguments directly. Listing returns up to 24 sorted IDs and an optional `nextOffset` for the next request’s `offset`. IDs follow scene naming rules, start with a letter, and use up to 64 ASCII letters, digits, underscores or hyphens. Only regular top-level `ID.json` files are candidates. Reading checks the 32 MB limit and scene support. Listing alone does not validate contents.
+
+Use `find` to search or `select:[]` for metadata. Supply the returned SHA-256 to reject a changed source, including whitespace changes. Omitting it imports the current file. Optional `changes` uses edit semantics. Normal revision conflicts, validation and delivery checks still apply. The new revision stores the scene independently. Use edit for later changes in that workspace. [See measured costs](../benchmarks/cost/README.md#saved-project-import).
+
 ### Limit the tools for a session
 
 Pass `mcp` and a list of available tool names as the client’s server arguments. For example, a client revising a saved project can use the following commands to preview the listing and then start the server.

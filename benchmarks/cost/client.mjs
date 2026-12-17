@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const cwd = fileURLToPath(new URL('../../', import.meta.url))
-export async function withMcp(args, collect, command = process.execPath) {
+export async function withMcp(args, collect, command = process.execPath, extraEnv = {}) {
   const client = new Client({ name: 'cost-benchmark', version: '1' })
   const home = mkdtempSync(join(tmpdir(), 'agentic3d-discovery-'))
   try {
@@ -15,7 +15,7 @@ export async function withMcp(args, collect, command = process.execPath) {
         command,
         cwd,
         args: command === process.execPath ? ['--import', 'tsx', 'src/mcp.ts', ...args] : args,
-        env: { AGENTIC3D_HOME: home, PATH: process.env.PATH ?? '' },
+        env: { ...extraEnv, AGENTIC3D_HOME: home, PATH: process.env.PATH ?? '' },
       }),
     )
     return await collect(client)

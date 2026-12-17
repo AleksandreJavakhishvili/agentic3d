@@ -1,5 +1,22 @@
 # Pip cost study
 
+## Saved project import
+
+A fresh Rust MCP workspace imports a stored project and recolors one known material. The [script](library.mjs) counts scoped compact tool discovery, requests and responses through the new revision. Both clients know the target material. The inline client gets the JSON for free and sends one edited scene. The library client lists IDs, reads the target color and SHA-256, then pins that digest and patches the material during import.
+
+| Project | Inline tokens | Library tokens | Reduction |
+| --- | ---: | ---: | ---: |
+| Assembly | 1,120 | 1,023 | 8.7% |
+| Desk lamp | 80,588 | 1,041 | 98.7% |
+| Revised desk lamp | 85,919 | 1,059 | 98.8% |
+
+[Recorded counts](library.json) use o200k_base on serialized tool messages. Independent checks reopen the revision and compare the full scene, GLB bytes and a 192 × 128 four-sample PNG for each pair. All matched. Verification calls are outside the measured import. The library requires a [host-provided copy](../../native-agent/README.md#start-from-a-saved-project) and two extra calls. These savings apply to resending existing geometry through MCP. Initial model creation, shell pipelines that can already pipe local files, actual model billing and wall time are outside this test.
+
+```sh
+cargo build --manifest-path native-agent/Cargo.toml --release --locked --features gpu
+uv run --script benchmarks/cost/discovery.py library
+```
+
 ## Studio lighting search
 
 [Run the example](../../native-agent/README.md#search-studio-lighting) to compare the authored panels with six camera-relative additions. This 288 × 192 ring study uses 48 samples per tile, guided denoising and target brightness 165. The fourth tile scored 99.955, with the seventh close behind at 99.952. Visible grain remains near the facets and in the reflections. The score measures foreground brightness, contrast, clipping and shadow detail.

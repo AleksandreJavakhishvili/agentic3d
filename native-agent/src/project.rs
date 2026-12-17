@@ -1,3 +1,4 @@
+mod library;
 use crate::{compile, home, scene, MAX_SOURCE};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
@@ -160,12 +161,13 @@ fn pointers(args: &Value) -> Result<Option<Vec<String>>> {
     }
     Ok(Some(paths))
 }
-fn response(revision: i64, scene: Value, select: Option<Vec<String>>) -> Value {
-    let Some(paths) = select else {
-        return json!({"revision":revision,"scene":scene});
-    };
-    let fields = selected_fields(&scene, paths);
-    json!({"revision":revision,"fields":fields})
+fn response(mut result: Value, scene: Value, select: Option<Vec<String>>) -> Value {
+    if let Some(paths) = select {
+        result["fields"] = selected_fields(&scene, paths);
+    } else {
+        result["scene"] = scene;
+    }
+    result
 }
 
 fn selected_fields(scene: &Value, paths: Vec<String>) -> Value {
@@ -188,7 +190,7 @@ fn selected_fields(scene: &Value, paths: Vec<String>) -> Value {
 
 // Search authored records directly. Expanding procedural geometry would expose
 // generated IDs that agents cannot patch and make lookup depend on tessellation.
-fn find_source(id: i64, scene: &Value, query: &Value, offset: usize) -> Result<Value> {
+fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> Result<Value> {
     let query = query
         .as_str()
         .filter(|s| !s.trim().is_empty() && s.chars().count() <= 80)
@@ -196,7 +198,8 @@ fn find_source(id: i64, scene: &Value, query: &Value, offset: usize) -> Result<V
         .trim()
         .to_lowercase();
     let mut uses = std::collections::HashMap::<&str, usize>::new();
-    let mut out = json!({"revision":id,"parts":{},"materials":{}});
+    out["parts"] = json!({});
+    out["materials"] = json!({});
     let mut total = 0;
     for group in ["parts", "materials"] {
         let Some(records) = scene[group].as_object() else {
@@ -364,6 +367,60 @@ fn commit(
     Ok(id)
 }
 
+fn inspect(args: &Value, rev: Option<i64>, select: Option<Vec<String>>) -> Result<Value> {
+    let offset = args
+        .get("offset")
+        .map(|v| {
+            v.as_u64()
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or("Invalid offset")
+        })
+        .transpose()?
+        .unwrap_or_default();
+    if args.get("library").is_some() && args.get("revision").is_some() {
+        return Err("Choose library or revision".into());
+    }
+    if args["library"] == true {
+        if select.is_some() || args.get("find").is_some() {
+            return Err("List projects with library:true and optional offset only".into());
+        }
+        return library::list(offset);
+    }
+    if args.get("offset").is_some() && args.get("find").is_none() {
+        return Err("offset requires find".into());
+    }
+
+    let query = args.get("find");
+    let (meta, scene, counts) = if let Some(key) = args.get("library") {
+        let (value, sha) = library::load(key)?;
+        let counts = scene::counts(&value.to_string())?;
+        (json!({"library":key,"sha256":sha}), value, Some(Ok(counts)))
+    } else {
+        let (id, source) = read(&open()?, rev)?;
+        (
+            json!({"revision":id}),
+            serde_json::from_str(&source)?,
+            query.is_none().then(|| scene::counts(&source)),
+        )
+    };
+    if let Some(query) = query {
+        let mut result = find_source(meta, &scene, query, offset)?;
+        if let Some(paths) = select {
+            result["fields"] = selected_fields(&scene, paths);
+        }
+        return Ok(result);
+    }
+    let mut result = response(meta, scene, select);
+    match counts.unwrap() {
+        Ok((objects, triangles)) => {
+            result["objects"] = json!(objects);
+            result["triangles"] = json!(triangles);
+        }
+        Err(e) => result["unsupported"] = json!(e),
+    }
+    Ok(result)
+}
+
 pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
     if matches!(name, "replay_game" | "export_game" | "time_action") {
@@ -387,10 +444,10 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if args.get("find").is_some() && name != "inspect" {
         return Err("Use find only with inspect".into());
     }
-    if args.get("offset").is_some() && name == "inspect" && args.get("find").is_none() {
-        return Err("offset requires find".into());
-    }
     let select = pointers(args)?;
+    if name == "inspect" {
+        return inspect(args, rev, select);
+    }
     let db = open()?;
     if name == "renders" {
         let (id, _) = read(&db, rev)?;
@@ -452,7 +509,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         if name == "sample" {
             scene::counts(&scene.to_string())?;
             return Ok(if select.is_some() {
-                let mut result = response(id, scene, select);
+                let mut result = response(json!({"revision":id}), scene, select);
                 if let Some(info) = replay {
                     result["replay"] = info;
                 }
@@ -563,35 +620,6 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         })?;
         return Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?));
     }
-    if name == "inspect" {
-        let (id, source) = read(&db, rev)?;
-        let scene = serde_json::from_str(&source)?;
-        if let Some(query) = args.get("find") {
-            let offset = args
-                .get("offset")
-                .map(|v| {
-                    v.as_u64()
-                        .and_then(|n| usize::try_from(n).ok())
-                        .ok_or("Invalid offset")
-                })
-                .transpose()?
-                .unwrap_or_default();
-            let mut result = find_source(id, &scene, query, offset)?;
-            if let Some(paths) = select {
-                result["fields"] = selected_fields(&scene, paths);
-            }
-            return Ok(result);
-        }
-        let mut result = response(id, scene, select);
-        match scene::counts(&source) {
-            Ok((objects, triangles)) => {
-                result["objects"] = json!(objects);
-                result["triangles"] = json!(triangles);
-            }
-            Err(e) => result["unsupported"] = json!(e),
-        }
-        return Ok(result);
-    }
     let base = number(args, "base")?.ok_or("Missing base")?;
     let label = args["label"].as_str().ok_or("Missing label")?.trim();
     if !(1..=120).contains(&label.encode_utf16().count()) {
@@ -613,6 +641,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             serde_json::from_str(&read(&db, Some(base))?.1)?,
             &args["changes"],
         )?,
+        "replace" if args["scene"].get("library").is_some() => library::import(&args["scene"])?,
         "replace" if args["scene"].get("renderId").is_some() => {
             let mut pick = scene::render::Preview::load(base, &args["scene"])?;
             let value = reviewed_source(&db, base, &mut pick)?;
@@ -681,5 +710,5 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if let Some((name, triangles)) = imported {
         return Ok(json!({"revision":revision,"name":name,"triangles":triangles}));
     }
-    Ok(response(revision, scene, select))
+    Ok(response(json!({"revision":revision}), scene, select))
 }

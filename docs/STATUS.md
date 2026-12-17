@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Saved project imports](../benchmarks/cost/README.md#saved-project-import) reduced serialized MCP traffic for a lamp color edit from 80,588 to 1,041 tokens with a host-provided project. A small assembly saved 8.7%. All three test pairs reproduced the same editable scene, GLB and PNG.
+
 [Native sweep bands](../benchmarks/cost/README.md#derive-sweep-placement) now preserve the shared surface through GLB and reconstruct complete CAD shells. Deriving placement saved 4,668 serialized request tokens across two desk lamp replacements. The explicit and derived versions produced byte-identical preview PNGs.
 
 [Native headphone exports](../benchmarks/headphones/README.md#native-cli-export) now build curved tubes and reduce product geometry without Node. At 200 mm height, the larger GLB fell from 14.75 MB to 3.88 MB within 0.1 mm displacement. The largest fraction of canvas pixels changing by more than 10 levels in any channel across six browser comparisons was 0.432%.

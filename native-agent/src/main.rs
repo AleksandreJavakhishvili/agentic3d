@@ -210,6 +210,20 @@ fn tools() -> Vec<Value> {
             &["base", "label", field],
         );
     }
+    if env::var_os("AGENTIC3D_LIBRARY").is_some() {
+        for tool in &mut tools {
+            if tool["name"] == "inspect" {
+                tool["inputSchema"]["properties"]["library"] =
+                    json!({"type":["boolean","string"],"oneOf":[{"const":true},{"type":"string"}]});
+                tool["description"]=json!(format!("{} library:true lists IDs by offset. Pass library:ID instead of revision for source and sha256.",tool["description"].as_str().unwrap()));
+            } else if tool["name"] == "replace" {
+                tool["description"] = json!(format!(
+                    "{} Or scene:{{library:ID,sha256?,changes?}} from inspect.",
+                    tool["description"].as_str().unwrap()
+                ));
+            }
+        }
+    }
     tools
 }
 

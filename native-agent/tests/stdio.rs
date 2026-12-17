@@ -9,7 +9,16 @@ use std::{
 const SCENE: &str = include_str!("../../examples/assembly.json");
 
 fn run(home: &Path, args: &[&str], input: &str) -> String {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_agentic3d"))
+    run_with_library(home, args, input, None)
+}
+
+fn run_with_library(home: &Path, args: &[&str], input: &str, library: Option<&Path>) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_agentic3d"));
+    command.env_remove("AGENTIC3D_LIBRARY");
+    if let Some(path) = library {
+        command.env("AGENTIC3D_LIBRARY", path);
+    }
+    let mut child = command
         .args(args)
         .env("PATH", "")
         .env("AGENTIC3D_HOME", home)
@@ -286,7 +295,16 @@ fn mcp_call(name: &str, arguments: Value) -> Value {
     json!({"method":"tools/call","params":{"name":name,"arguments":arguments}})
 }
 
-fn mcp_results(home: &Path, args: &[&str], mut requests: Vec<Value>) -> Vec<Value> {
+fn mcp_results(home: &Path, args: &[&str], requests: Vec<Value>) -> Vec<Value> {
+    mcp_results_with_library(home, args, requests, None)
+}
+
+fn mcp_results_with_library(
+    home: &Path,
+    args: &[&str],
+    mut requests: Vec<Value>,
+    library: Option<&Path>,
+) -> Vec<Value> {
     let mut input = String::new();
     for (id, request) in requests.iter_mut().enumerate() {
         request["jsonrpc"] = json!("2.0");
@@ -294,7 +312,7 @@ fn mcp_results(home: &Path, args: &[&str], mut requests: Vec<Value>) -> Vec<Valu
         input.push_str(&request.to_string());
         input.push('\n');
     }
-    let results: Vec<_> = run(home, args, &input)
+    let results: Vec<_> = run_with_library(home, args, &input, library)
         .lines()
         .enumerate()
         .map(|(id, line)| {
@@ -311,6 +329,209 @@ fn mcp_results(home: &Path, args: &[&str], mut requests: Vec<Value>) -> Vec<Valu
 fn mcp_payload(result: &Value) -> Value {
     assert_ne!(result["isError"], true, "{result}");
     serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+
+fn cove_source() -> String {
+    SCENE
+        .replace("Orbital lamp", "Cove lamp")
+        .replace("#253536", "#364758")
+}
+
+fn library_fixture(home: &Path) -> std::path::PathBuf {
+    let library = home.join("library");
+    fs::create_dir(&library).unwrap();
+    fs::write(library.join("Cove.json"), cove_source()).unwrap();
+    library
+}
+
+fn library_replace(base: u64, scene: Value) -> Value {
+    mcp_call(
+        "replace",
+        json!({"base":base,"label":"Import Cove","scene":scene,"select":[]}),
+    )
+}
+
+fn reject_library_calls(home: &Path, library: Option<&Path>, mut calls: Vec<Value>) {
+    calls.push(mcp_call("inspect", json!({"select":[]})));
+    let mut results = mcp_results_with_library(home, &["mcp"], calls.clone(), library);
+    let current = mcp_payload(&results.pop().unwrap());
+    for (call, result) in calls.iter().zip(results) {
+        assert_eq!(result["isError"], true, "{library:?} {call}: {result}");
+    }
+    assert_eq!(current["revision"], 1);
+}
+
+#[test]
+fn mcp_library_requires_an_absolute_directory() {
+    let home = workspace();
+    let library = library_fixture(&home);
+    let file = library.join("Cove.json");
+    for root in [None, Some(Path::new(".")), Some(file.as_path())] {
+        reject_library_calls(
+            &home,
+            root,
+            vec![
+                mcp_call("inspect", json!({"library":true})),
+                mcp_call("inspect", json!({"library":"Cove","select":["/name"]})),
+                library_replace(1, json!({"library":"Cove"})),
+            ],
+        );
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn mcp_library_rejects_paths_and_mixed_fields() {
+    let home = workspace();
+    let library = library_fixture(&home);
+    fs::write(home.join("Outside.json"), SCENE).unwrap();
+    let mut calls = vec![
+        mcp_call("inspect", json!({"library":"Cove","revision":1})),
+        library_replace(1, json!({"library":"Cove","name":"Inline"})),
+        library_replace(1, json!({"library":"Cove","renderId":"preview"})),
+        library_replace(
+            1,
+            json!({"library":"Cove","changes":{"materials":{"shell":{"roughness":-1}}}}),
+        ),
+    ];
+    for name in [
+        json!("../Outside"),
+        json!(home.join("Outside")),
+        json!("./Cove"),
+        json!("Cove.json"),
+    ] {
+        calls.push(mcp_call(
+            "inspect",
+            json!({"library":name,"select":["/name"]}),
+        ));
+        calls.push(library_replace(1, json!({"library":name})));
+    }
+    reject_library_calls(&home, Some(&library), calls);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn mcp_library_rejects_symlinked_projects() {
+    let home = workspace();
+    let library = library_fixture(&home);
+    let outside = home.join("Outside.json");
+    fs::write(&outside, SCENE).unwrap();
+    std::os::unix::fs::symlink(outside, library.join("Alias.json")).unwrap();
+    let listed = mcp_results_with_library(
+        &home,
+        &["mcp"],
+        vec![mcp_call("inspect", json!({"library":true}))],
+        Some(&library),
+    );
+    assert_eq!(mcp_payload(&listed[0])["projects"], json!(["Cove"]));
+    reject_library_calls(
+        &home,
+        Some(&library),
+        vec![
+            mcp_call("inspect", json!({"library":"Alias","select":["/name"]})),
+            library_replace(1, json!({"library":"Alias"})),
+        ],
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn mcp_library_inspects_file_bytes_and_rejects_a_stale_digest() {
+    use sha2::{Digest, Sha256};
+
+    let home = workspace();
+    let library = library_fixture(&home);
+    let results = mcp_results_with_library(
+        &home,
+        &["mcp"],
+        vec![
+            mcp_call("inspect", json!({"library":true})),
+            mcp_call("inspect", json!({"library":"Cove","select":["/name"]})),
+        ],
+        Some(&library),
+    );
+    assert_eq!(mcp_payload(&results[0])["projects"], json!(["Cove"]));
+    let project = mcp_payload(&results[1]);
+    assert_eq!(project["library"], "Cove");
+    assert_eq!(project["fields"], json!({"/name":{"value":"Cove lamp"}}));
+    assert_eq!(
+        project["sha256"],
+        format!("{:x}", Sha256::digest(cove_source().as_bytes()))
+    );
+
+    fs::write(
+        library.join("Cove.json"),
+        cove_source().replace("Cove lamp", "Updated lamp"),
+    )
+    .unwrap();
+    reject_library_calls(
+        &home,
+        Some(&library),
+        vec![library_replace(
+            1,
+            json!({"library":"Cove","sha256":project["sha256"]}),
+        )],
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn mcp_library_revisions_survive_removal_with_and_without_a_patch() {
+    let home = workspace();
+    let library = library_fixture(&home);
+    let project = mcp_results_with_library(
+        &home,
+        &["mcp"],
+        vec![mcp_call(
+            "inspect",
+            json!({"library":"Cove","select":["/name"]}),
+        )],
+        Some(&library),
+    );
+    let project = mcp_payload(&project[0]);
+    let digest = project["sha256"].as_str().unwrap();
+    let results = mcp_results_with_library(
+        &home,
+        &["mcp"],
+        vec![
+            library_replace(1, json!({"library":"Cove"})),
+            library_replace(
+                2,
+                json!({"library":"Cove","sha256":digest,"changes":{
+                    "name":"Patched lamp","materials":{"shell":{"color":"#123456"}}
+                }}),
+            ),
+        ],
+        Some(&library),
+    );
+    assert_eq!(mcp_payload(&results[0])["revision"], 2);
+    assert_eq!(mcp_payload(&results[1])["revision"], 3);
+    assert_eq!(
+        fs::read_to_string(library.join("Cove.json")).unwrap(),
+        cove_source()
+    );
+    fs::remove_dir_all(library).unwrap();
+
+    let reopened = mcp_results(
+        &home,
+        &["mcp"],
+        vec![
+            mcp_call("inspect", json!({"revision":2})),
+            mcp_call("inspect", json!({})),
+        ],
+    );
+    let original = mcp_payload(&reopened[0]);
+    let current = mcp_payload(&reopened[1]);
+    assert_eq!(current["revision"], 3);
+    let mut expected = original["scene"].clone();
+    assert_eq!(expected["name"], "Cove lamp");
+    assert_eq!(expected["materials"]["base"]["color"], "#364758");
+    assert_eq!(expected["materials"]["shell"]["color"], "#ed9456");
+    expected["name"] = json!("Patched lamp");
+    expected["materials"]["shell"]["color"] = json!("#123456");
+    assert_eq!(current["scene"], expected);
+    fs::remove_dir_all(home).unwrap();
 }
 
 #[test]
@@ -3606,5 +3827,39 @@ fn only_selected_sweep_spans_collide() {
     let motion = &result["frames"][1]["motion"];
     assert_eq!(motion["through"]["velocityMmS"][2], -50.);
     assert!(motion["rim"]["velocityMmS"][2].as_f64().unwrap() > 0.);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn library_paging_is_sorted_and_search_does_not_invent_a_revision() {
+    let home = workspace();
+    let library = library_fixture(&home);
+    for i in (0..24).rev() {
+        fs::write(library.join(format!("Item{i:02}.json")), SCENE).unwrap();
+    }
+    fs::create_dir(library.join("Dir.json")).unwrap();
+    fs::write(library.join("bad name.json"), SCENE).unwrap();
+    let results = mcp_results_with_library(
+        &home,
+        &["mcp", "--compact", "inspect"],
+        vec![
+            mcp_call("inspect", json!({"library":true})),
+            mcp_call("inspect", json!({"library":true,"offset":24})),
+            mcp_call(
+                "inspect",
+                json!({"library":"Item00","find":"shell","select":["/name"]}),
+            ),
+        ],
+        Some(&library),
+    );
+    let first = mcp_payload(&results[0]);
+    assert_eq!(first["projects"][0], "Cove");
+    assert_eq!(first["projects"].as_array().unwrap().len(), 24);
+    assert_eq!(first["nextOffset"], 24);
+    assert_eq!(mcp_payload(&results[1]), json!({"projects":["Item23"]}));
+    let found = mcp_payload(&results[2]);
+    assert!(found.get("revision").is_none());
+    assert_eq!(found["library"], "Item00");
+    assert!(found["materials"]["shell"].is_object());
     fs::remove_dir_all(home).unwrap();
 }
