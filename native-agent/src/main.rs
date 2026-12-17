@@ -82,8 +82,8 @@ fn tools() -> Vec<Value> {
     );
     add(
         "inspect",
-        "Read latest or specified revision. Geometry counts require a supported scene.",
-        json!({"revision":rev,"select":select}),
+        "Read a revision. Instead of select, find parts/materials by name, shape, kind or color. Returns 12 hits and linked materials with explicit part counts.",
+        json!({"revision":rev,"select":select,"find":{"type":"string","minLength":1,"maxLength":80},"offset":{"type":"integer","minimum":0}}),
         &[],
     );
     add(

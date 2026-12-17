@@ -20,6 +20,19 @@ cargo build --locked --manifest-path native-agent/Cargo.toml --release --feature
 uv run --script benchmarks/cost/discovery.py revision
 ```
 
+## Discover the material before editing
+
+The same script now starts two additional runs with a material kind (glass) or a part ID (hood or crate). Lookup reads the small ring palette or follows the part’s material pointer to its color with two targeted inspections. Find resolves the same information in one search and reports shared usage. Both change the whole material, including any other users. All four modes must export identical bytes for each fixture.
+
+| Workflow through undo | Pointer lookup | Find |
+|---|---:|---:|
+| Allegra | 282 | 243 |
+| Beacon Steps | 704 | 656 |
+| Harbor Porter | 630 | 577 |
+| Total | 1,616 | 1,476 |
+
+The three exchanges together save 140 serialized tokens and two calls. The native inspect tool definition grew from 109 to 155 tokens in compact JSON with o200k_base. Paying for it once per independent session reduces the aggregate saving to two tokens across these three tasks. With one shared listing the saving is 94. Actual model usage depends on the client and its caching.
+
 ## Earlier studies
 
 The [headphones study](../headphones/README.md) compares three independent artists and tests two exposure options on each fixed Agentic3D design.

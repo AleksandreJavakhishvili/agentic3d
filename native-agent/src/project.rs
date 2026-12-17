@@ -127,6 +127,67 @@ fn response(revision: i64, scene: Value, select: Option<Vec<String>>) -> Value {
     json!({"revision":revision,"fields":fields})
 }
 
+// Search authored records directly. Expanding procedural geometry would expose
+// generated IDs that agents cannot patch and make lookup depend on tessellation.
+fn find_source(id: i64, scene: &Value, query: &Value, offset: usize) -> Result<Value> {
+    let query = query
+        .as_str()
+        .filter(|s| !s.trim().is_empty() && s.chars().count() <= 80)
+        .ok_or("Expected 1–80 characters for find")?
+        .trim()
+        .to_lowercase();
+    let mut uses = std::collections::HashMap::<&str, usize>::new();
+    let mut out = json!({"revision":id,"parts":{},"materials":{}});
+    let mut total = 0;
+    for group in ["parts", "materials"] {
+        let Some(records) = scene[group].as_object() else {
+            continue;
+        };
+        for (key, record) in records {
+            if group == "parts" {
+                if let Some(m) = record["material"].as_str() {
+                    *uses.entry(m).or_default() += 1;
+                }
+            }
+            if !key.to_lowercase().contains(&query)
+                && !["shape", "material", "kind", "color"]
+                    .iter()
+                    .filter_map(|field| record[*field].as_str())
+                    .any(|s| s.to_lowercase().contains(&query))
+            {
+                continue;
+            }
+            total += 1;
+            if total <= offset || total - offset > 12 {
+                continue;
+            }
+            if group == "parts" {
+                let mut part = json!({});
+                for field in ["shape", "material", "parent"] {
+                    if let Some(value) = record.get(field) {
+                        part[field] = value.clone();
+                    }
+                }
+                out["parts"][key] = part;
+                if let Some(m) = record["material"].as_str() {
+                    out["materials"][m] = Value::Null;
+                }
+            } else {
+                out["materials"][key] = Value::Null;
+            }
+        }
+    }
+    for (key, summary) in out["materials"].as_object_mut().unwrap() {
+        let m = &scene["materials"][key.as_str()];
+        *summary = json!({"kind":m["kind"],"color":m["color"],"partCount":uses.get(key.as_str()).copied().unwrap_or_default()});
+    }
+    out["total"] = json!(total);
+    if total.saturating_sub(offset) > 12 {
+        out["next"] = json!(offset + 12);
+    }
+    Ok(out)
+}
+
 fn number(args: &Value, key: &str) -> Result<Option<i64>> {
     args.get(key)
         .map(|n| {
@@ -169,6 +230,12 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             result["revision"] = json!(id);
         }
         return Ok(result);
+    }
+    if args.get("find").is_some() && (name != "inspect" || args.get("select").is_some()) {
+        return Err("Use find only with inspect and without select".into());
+    }
+    if args.get("offset").is_some() && name == "inspect" && args.get("find").is_none() {
+        return Err("offset requires find".into());
     }
     let select = pointers(args)?;
     let db = open()?;
@@ -324,7 +391,20 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     }
     if name == "inspect" {
         let (id, source) = read(&db, rev)?;
-        let mut result = response(id, serde_json::from_str(&source)?, select);
+        let scene = serde_json::from_str(&source)?;
+        if let Some(query) = args.get("find") {
+            let offset = args
+                .get("offset")
+                .map(|v| {
+                    v.as_u64()
+                        .and_then(|n| usize::try_from(n).ok())
+                        .ok_or("Invalid offset")
+                })
+                .transpose()?
+                .unwrap_or_default();
+            return find_source(id, &scene, query, offset);
+        }
+        let mut result = response(id, scene, select);
         match scene::counts(&source) {
             Ok((objects, triangles)) => {
                 result["objects"] = json!(objects);

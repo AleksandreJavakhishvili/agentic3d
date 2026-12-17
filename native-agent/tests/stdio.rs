@@ -81,6 +81,15 @@ fn revisions_without_node() {
         let response: Value = serde_json::from_str(&run(&home, &[], &line.to_string())).unwrap();
         response["result"].clone()
     };
+    for args in [
+        json!({"find":" "}),
+        json!({"find":"x","select":[]}),
+        json!({"offset":1}),
+        json!({"find":"x","offset":-1}),
+        json!({"find":"x".repeat(81)}),
+    ] {
+        assert_eq!(mcp("inspect", args)["isError"], true);
+    }
     let first = cli("inspect", json!({}));
     assert_eq!(first["revision"], 1);
     let change = json!({"base":1,"label":" change color ","changes":{"materials":{"shell":{"color":"#123456"}}},"select":["/materials/shell/color","/parts/unknown"]});
@@ -1537,5 +1546,50 @@ fn sustained_push_shares_acceleration_and_stops_at_a_wall() {
             );
         }
     }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn discover_authored_parts_and_materials() {
+    let home = workspace();
+    let cli = |cmd: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[cmd, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/beacon-steps.json")).unwrap();
+    cli(
+        "replace",
+        json!({"base":1,"label":"Walk","scene":scene,"select":[]}),
+    );
+    let hood = cli("inspect", json!({"find":"HOOD"}));
+    assert_eq!(
+        hood,
+        json!({"revision":2,"total":1,"parts":{"hood":{"material":"coral","parent":"pip","shape":"sphere"}},"materials":{"coral":{"partCount":2,"kind":"matte","color":"#ff6547"}}})
+    );
+    assert_eq!(
+        cli("inspect", json!({"find":"#ff6547"}))["materials"],
+        hood["materials"]
+    );
+    assert_eq!(cli("inspect", json!({"find":"coral"}))["total"], 3);
+    let first = cli("inspect", json!({"find":"sphere"}));
+    assert_eq!(first["next"], 12);
+    assert_eq!(first["total"], 14);
+    let second = cli("inspect", json!({"find":"sphere","offset":first["next"]}));
+    assert_eq!(second["parts"].as_object().unwrap().len(), 2);
+    assert!(second.get("next").is_none());
+    for key in second["parts"].as_object().unwrap().keys() {
+        assert!(first["parts"].get(key).is_none());
+    }
+    let scene: Value = serde_json::from_str(include_str!("../../examples/allegra.json")).unwrap();
+    cli(
+        "replace",
+        json!({"base":2,"label":"Ring","scene":scene,"select":[]}),
+    );
+    assert_eq!(
+        cli("inspect", json!({"find":"glass"}))["materials"]["stone"]["partCount"],
+        0
+    );
+    assert_eq!(cli("inspect", json!({"find":"hood"}))["total"], 0);
+    assert_eq!(cli("inspect", json!({"find":"hood","revision":2})), hood);
     fs::remove_dir_all(home).unwrap();
 }

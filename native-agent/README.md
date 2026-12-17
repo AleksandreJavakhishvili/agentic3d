@@ -459,7 +459,11 @@ printf '{"base":1,"label":"Copper vane","scene":%s,"select":[]}' "$(cat examples
 
 At one second the vane has turned 90 degrees and the camera span is 19.5 mm. The CLI and MCP share these commands.
 
-- `sample` accepts nonnegative playback seconds. Omit `select` for the scene with its animation intact. Set `freeze:true` to remove tracks from the sampled scene, up to 60 seconds. The returned scene can be saved with `replace`.
+- `sample` accepts nonnegative playback seconds. For an unfamiliar project, try `"$agent" inspect '{"find":"hood"}'`. Search matches substrings of part IDs, shapes, material references, material IDs, kinds and colors, ignoring case. Use 1–80 characters. Results contain up to 12 direct matches plus the materials used by matching parts. Pass the returned `next` as `offset` with the same query and revision to continue. The `total` counts direct matches only. Search skips geometry evaluation. It reads authored records, so a generated ring can have zero explicit parts and many visible stones.
+
+Check `partCount` before recoloring. In Beacon Steps, `hood` and `gem` both reference `coral`. Search for `coral` to see both. For a hood-only change, copy the material under a new ID and assign it to the hood in the same edit. Use `select` separately when you know the path.
+
+Omit `select` for the scene with its animation intact. Set `freeze:true` to remove tracks from the sampled scene, up to 60 seconds. The returned scene can be saved with `replace`.
 - `render` samples the same clock at time zero by default. It applies part position and rotation, camera eye, target, span, aperture and focus distance, light position and power, and exposure. Use `changes` to preview a replacement animation. An `edit` with `"animation":null` removes it from the next revision.
 - `export_glb` defaults to the authored rest pose. Supply `time` for a single pose or `motion` for one entire clip. Only part transforms travel with the GLB. Camera, lights, exposure and player looping settings stay in the project. The exporter preserves parent pivots independently of mesh dimensions.
 - The source sampler handles step, linear, smoothstep, smootherstep, uniform cubic B-spline position controls, loops and composed timing delays. The GLB keeps step keys and approximates curved motion with linear samples and quaternion interpolation. The sampling rate defaults to 30 and accepts 1–240 fps. The exporter retains authored key times, adds samples for large rotations and rejects colliding float32 timestamps or more than a million samples across tracks.

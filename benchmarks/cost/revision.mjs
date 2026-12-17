@@ -12,21 +12,47 @@ const bin = join(
   process.platform === 'win32' ? 'agentic3d.exe' : 'agentic3d',
 )
 const example = (name) => JSON.parse(readFileSync(join(cwd, 'examples', name + '.json')))
-async function revise(name, material, color, selected) {
+// Start with a part ID or material kind, without access to the fixture.
+async function discover(call, target, search) {
+  const { part, kind } = target
+  if (search || kind) {
+    const result = await call('inspect', search ? { find: part ?? kind } : { select: ['/materials'] })
+    const materials = search ? result.materials : result.fields['/materials'].value
+    const matches = part
+      ? [result.parts[part].material]
+      : Object.keys(materials).filter((key) => materials[key].kind === kind)
+    assert.equal(matches.length, 1)
+    const material = matches[0]
+    return { material, revision: result.revision, color: materials[material].color }
+  }
+  const pointer = '/parts/' + part + '/material'
+  const result = await call('inspect', { select: [pointer] })
+  const material = result.fields[pointer].value
+  const path = colorPath(material)
+  const detail = await call('inspect', { revision: result.revision, select: [path] })
+  return { material, revision: detail.revision, color: detail.fields[path].value }
+}
+
+const colorPath = (material) => '/materials/' + material + '/color'
+async function revise(name, expected, color, mode, target) {
   const scene = example(name)
-  const path = '/materials/' + material + '/color'
-  const projection = selected ? { select: [path] } : {}
-  const value = (result) =>
-    selected ? result.fields[path].value : result.scene.materials[material].color
   return withMcp(
     [],
     async (client) => {
       const { call, messages } = recordCalls(client)
       const initial = await call('replace', { base: 1, label: scene.name, scene, select: [] })
-      const before = await call('inspect', projection)
+      const lookup = target && (await discover(call, target, mode === 'Find'))
+      const material = lookup ? lookup.material : expected
+      assert.equal(material, expected)
+      const path = colorPath(material)
+      const projection = mode === 'Full' ? {} : { select: [path] }
+      const value = (result) =>
+        mode === 'Full' ? result.scene.materials[material].color : result.fields[path].value
+      const before = lookup || (await call('inspect', projection))
+      const original = lookup ? lookup.color : value(before)
       assert.equal(before.revision, initial.revision)
-      assert.equal(value(before), scene.materials[material].color)
-      assert.notEqual(value(before), color)
+      assert.equal(original, scene.materials[material].color)
+      assert.notEqual(original, color)
       const edited = await call('edit', {
         base: before.revision,
         label: 'Recolor',
@@ -57,7 +83,7 @@ async function revise(name, material, color, selected) {
         label: 'Undo',
         ...projection,
       })
-      assert.equal(value(restored), value(before))
+      assert.equal(value(restored), original)
       assert.equal(restored.revision, edited.revision + 1)
       return {
         digest: createHash('sha256').update(readFileSync(asset)).digest('hex'),
@@ -69,15 +95,18 @@ async function revise(name, material, color, selected) {
 }
 
 const report = {}
-for (const [name, material, color] of [
-  ['allegra', 'stone', '#c5e5ff'],
-  ['beacon-steps', 'coral', '#ff9a44'],
-  ['porter', 'cargo', '#db524e'],
+for (const [name, material, color, target] of [
+  ['allegra', 'stone', '#c5e5ff', { kind: 'glass' }],
+  ['beacon-steps', 'coral', '#ff9a44', { part: 'hood' }],
+  ['porter', 'cargo', '#db524e', { part: 'crate' }],
 ]) {
-  const full = await revise(name, material, color, false)
-  const selected = await revise(name, material, color, true)
-  assert.equal(full.digest, selected.digest)
-  report[name + 'Full'] = full.messages
-  report[name + 'Selected'] = selected.messages
+  let digest
+  for (const mode of ['Full', 'Selected', 'Lookup', 'Find']) {
+    const discoverFirst = mode === 'Lookup' || mode === 'Find'
+    const result = await revise(name, material, color, mode, discoverFirst ? target : undefined)
+    digest ??= result.digest
+    assert.equal(result.digest, digest)
+    report[name + mode] = result.messages
+  }
 }
 console.log(JSON.stringify(report))
