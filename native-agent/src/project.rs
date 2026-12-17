@@ -121,15 +121,15 @@ fn child_pointer(path: &str, key: &str) -> String {
 // Never emit a partial report. Named entries are identified by path so
 // adding a dense mesh cannot inflate a comparison by its serialized size.
 #[derive(Default)]
-struct Differences {
+struct Differences<const LIMIT: usize> {
     fields: serde_json::Map<String, Value>,
     added: Vec<String>,
     removed: Vec<String>,
 }
 
-impl Differences {
+impl<const LIMIT: usize> Differences<LIMIT> {
     fn check(&self, path: &str) -> Option<()> {
-        (path.len() <= 240 && self.fields.len() + self.added.len() + self.removed.len() < 8)
+        (path.len() <= 240 && self.fields.len() + self.added.len() + self.removed.len() < LIMIT)
             .then_some(())
     }
     fn visit(&mut self, a: &Value, b: &Value, path: &str, definitions: &[String]) -> Option<()> {
@@ -184,7 +184,7 @@ impl Differences {
 }
 
 fn scalar_diff(before: &Value, after: &Value) -> Option<Value> {
-    let mut diff = Differences::default();
+    let mut diff = Differences::<8>::default();
     diff.visit(before, after, "", &[])?;
     (diff.added.is_empty() && diff.removed.is_empty()).then_some(Value::Object(diff.fields))
 }
@@ -243,14 +243,20 @@ fn source_diff(before: &Value, after: &Value) -> Value {
                 }
             }
         }
-        let mut diff = Differences::default();
+        let mut diff = Differences::<32>::default();
         diff.visit(before, after, "", &additions)?;
+        let count = diff.fields.len() + diff.added.len() + diff.removed.len();
         let mut report = json!({"complete":true,"fields":diff.fields,"newDefinitions":definitions});
         if !diff.added.is_empty() {
             report["added"] = json!(diff.added)
         }
         if !diff.removed.is_empty() {
             report["removed"] = json!(diff.removed)
+        }
+        // Preserve existing reports. Only expand compact comparisons, and
+        // account for JSON escaping and all definition metadata in the budget.
+        if count > 8 && serde_json::to_vec(&report).ok()?.len() > 1024 {
+            return None;
         }
         Some(report)
     }
@@ -1199,13 +1205,33 @@ mod receipt_tests {
             8
         );
         many["extra"] = json!(1);
-        let expected = json!({"complete":false,"changedRoots":["/0","/1","/2","/3","/4","/5","/6","/7","/extra"]});
-        assert_eq!(source_diff(&json!({}), &many), expected);
-        assert_eq!(source_diff(&many, &json!({})), expected);
-        for n in 8..16 {
+        for (before, after, section) in [
+            (json!({}), many.clone(), "added"),
+            (many.clone(), json!({}), "removed"),
+        ] {
+            let report = source_diff(&before, &after);
+            assert_eq!(report["complete"], true);
+            assert_eq!(report[section].as_array().unwrap().len(), 9);
+        }
+        for n in 8..32 {
             many[n.to_string()] = json!(n);
         }
         assert_eq!(source_diff(&many, &json!({})), json!({"complete":false}));
+    }
+
+    #[test]
+    fn expanded_reports_are_bounded_by_count_and_serialized_size() {
+        let compare = |count, value: &str| {
+            source_diff(&json!({"x":vec![0;count]}), &json!({"x":vec![value;count]}))
+        };
+        let short = compare(32, "a");
+        assert_eq!(short["fields"].as_object().unwrap().len(), 32);
+        assert_eq!(short["fields"]["/x/31"], json!([0, "a"]));
+        let fallback = json!({"complete":false,"changedRoots":["/x"]});
+        assert_eq!(compare(33, "a"), fallback);
+        let escaped = "\"".repeat(72);
+        assert_eq!(compare(9, &escaped), fallback);
+        assert_eq!(compare(8, &escaped)["complete"], true);
     }
 
     #[test]
