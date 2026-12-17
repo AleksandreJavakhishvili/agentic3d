@@ -6,7 +6,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { loadGlb } from './load-verified-glb.mjs'
-import { AnimationMixer, Matrix4, LoopOnce } from 'three'
+import { verifyPose } from './verify-pose.mjs'
+import { AnimationMixer, LoopOnce } from 'three'
 import { evaluate } from '../src/scene.ts'
 import { sampleScene } from '../src/animation.ts'
 
@@ -19,7 +20,6 @@ const run = (tool, args = {}) =>
       env: { ...process.env, AGENTIC3D_HOME: home, PATH: '' },
     }),
   )
-const root = new Matrix4().makeRotationX(-Math.PI / 2).scale({ x: 0.001, y: 0.001, z: 0.001 })
 const load = (args, asset = run('export_glb', args).asset) => loadGlb(asset)
 function compare(actual, expected, path = '') {
   if (typeof expected === 'number') {
@@ -31,14 +31,7 @@ function compare(actual, expected, path = '') {
 }
 let worst = 0
 function pose(gltf, scene, t) {
-  gltf.scene.updateMatrixWorld(true)
-  for (const [name, object] of Object.entries(evaluate(scene).model.objects)) {
-    const expected = root.clone().multiply(new Matrix4().fromArray(object.matrix))
-    const actual = gltf.scene.getObjectByName(name).matrixWorld
-    const err = Math.max(...actual.elements.map((x, i) => Math.abs(x - expected.elements[i])))
-    assert(err < 0.00001, name + ' at ' + t + ' error ' + err)
-    worst = Math.max(worst, err)
-  }
+  worst = Math.max(worst, verifyPose(gltf, scene, t))
 }
 try {
   const scene = JSON.parse(readFileSync('examples/animation.json'))

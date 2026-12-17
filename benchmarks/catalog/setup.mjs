@@ -76,7 +76,7 @@ export function draft(fixture, task) {
   draft.camera.span = 75
   return draft
 }
-function prepare(mode, fixture, task) {
+export function prepare(mode, fixture, task) {
   const compare = ['baseline', 'copy'].includes(mode)
   const executable = ['baseline', 'prior'].includes(mode)
     ? process.env.AGENTIC3D_BASELINE

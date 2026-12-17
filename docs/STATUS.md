@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Beacon hop](../benchmarks/hop/README.md) tested an unannounced character revision. Two of two agents using native animated bundles delivered both clips, compared with one of two using separate exports. Every successful GLB passed 61 playback checks per clip. A blind reviewer rated the grainy eight-sample stills 2/5. Guided denoising lowered RGB error on a separate render of the revised pose.
+
 [Batch repair](../benchmarks/catalog/README.md#recovering-a-batch-edit) exercised 12 displaced settings. Listing affected sections alone saved no calls. Rust now includes up to 32 changes when the expanded scene comparison fits in 1 KiB. Across two matched rounds median tokens fell 47.1% and median time fell 43.1%. All eight agents delivered matching exports with verified geometry and world transforms.
 
 [Pendant repair](../benchmarks/catalog/README.md#repairing-a-pendant) repeated the missing-part benchmark on jewelry. All eight agents delivered identical exports. Four of four updated agents and three of four previous agents stayed within ten calls. Median total tokens fell 51.5% and elapsed time fell 48.6%. Aggregate uncached input was effectively unchanged. In a separate follow-up, [Rust comparisons](../native-agent/README.md#compare-saved-scenes) now identify changed top-level sections when full detail exceeds the budget.
