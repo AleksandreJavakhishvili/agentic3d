@@ -1,4 +1,4 @@
-// Measure delivery from an existing revision, keeping the actual MCP image payload.
+// Measure delivery from an existing revision or an edit, keeping the actual MCP image payload.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -9,11 +9,12 @@ import { cwd, normalize, recordCalls, withMcp } from './client.mjs'
 
 const readJson = (path) => JSON.parse(readFileSync(path))
 const example = (name) => readJson(join(cwd, 'examples', name + '.json'))
+const color = '#c5e5ff'
 const settings = { width: 128, height: 96, samples: 4, denoise: 'guided', sampler: 'progressive' }
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 
 function checkRender(messages, shot, inline) {
-  const { content } = JSON.parse(messages[1])
+  const { content } = JSON.parse(messages.at(-1))
   assert.equal(content.length, inline ? 2 : 1)
   assert.equal(content[0].type, 'text')
   if (inline) {
@@ -23,7 +24,7 @@ function checkRender(messages, shot, inline) {
   }
 }
 
-async function verifyBundle(call, shot, original, pose) {
+async function verifyFiles(shot, original, pose) {
   const { revision, manifest, renderId } = shot
   assert.deepEqual(shot, { revision, manifest, renderId })
   assert.ok(renderId)
@@ -54,11 +55,17 @@ async function verifyBundle(call, shot, original, pose) {
   assert.equal(sha256['model.glb'], digest(original.exported.asset))
   assert.equal(sha256['render.png'], digest(original.shot.png))
   await loadGlb(model)
+  return { scene: readJson(scene), request, sha256 }
+}
+
+async function verifyBundle(call, shot, original, pose) {
+  const { revision } = shot
+  const { scene, request, sha256 } = await verifyFiles(shot, original, pose)
 
   const reopened = await call('replace', {
     base: revision,
     label: 'Reopen',
-    scene: readJson(scene),
+    scene,
     select: [],
   })
   assert.notEqual(reopened.revision, revision)
@@ -72,19 +79,67 @@ async function verifyBundle(call, shot, original, pose) {
   assert.equal(digest(exported.asset), sha256['model.glb'])
 }
 
+async function measureEdits(client, name, material, changes, pose) {
+  const { call } = recordCalls(client)
+  const scene = example(name)
+  const saved = await call('replace', { base: 1, label: scene.name, scene })
+  const expected = structuredClone(saved.scene)
+  assert.notEqual(expected.materials[material].color, color)
+  expected.materials[material].color = color
+  const deliver = { ...settings, ...pose }
+  let base = saved.revision
+  let reference
+  for (const mode of ['EditThenBundle', 'EditDeliver']) {
+    const measured = recordCalls(client)
+    const edit = { base, label: 'Recolor', changes }
+    let shot
+    if (mode === 'EditThenBundle') {
+      const { revision } = await measured.call('edit', { ...edit, select: [] })
+      assert.equal(revision, base + 1)
+      shot = await measured.call('render', { revision, ...deliver, bundle: true })
+      reference = {
+        shot: await call('render', { revision, ...deliver, inline: false }),
+        exported: await call('export_glb', { revision, ...pose }),
+      }
+    } else {
+      shot = await measured.call('edit', { ...edit, deliver })
+      assert.deepEqual(shot.besideManifest, ['model.glb', 'render.png', 'scene.json'])
+      delete shot.besideManifest // already counted in measured.messages
+    }
+    assert.equal(shot.revision, base + 1)
+    checkRender(measured.messages, shot, false)
+    const bundle = await verifyFiles(shot, reference, pose)
+    assert.deepEqual(bundle.scene, expected)
+    assert.deepEqual((await call('inspect', { revision: shot.revision })).scene, expected)
+    report[name + mode] = normalize(measured.messages)
+
+    const restored = await call('restore', {
+      base: shot.revision,
+      revision: saved.revision,
+      label: 'Undo',
+    })
+    assert.equal(restored.revision, shot.revision + 1)
+    assert.deepEqual(restored.scene, saved.scene)
+    base = restored.revision
+  }
+}
+
 const report = {}
-for (const [name, pose] of [
-  ['allegra', { changes: { materials: { stone: { color: '#c5e5ff' } } } }],
-  ['animation', { time: 1.25 }],
-  ['porter', { replay: example('replays/porter') }],
+for (const [name, material, pose] of [
+  ['allegra', 'stone', {}],
+  ['animation', 'copper', { time: 1.25 }],
+  ['porter', 'cargo', { replay: example('replays/porter') }],
 ]) {
+  const changes = { materials: { [material]: { color } } }
+  await withMcp([], (client) => measureEdits(client, name, material, changes, pose), binary)
+  const preview = name === 'allegra' ? { changes } : pose
   await withMcp(
     [],
     async (client) => {
       const { call } = recordCalls(client)
       const scene = example(name)
       const { revision } = await call('replace', { base: 1, label: scene.name, scene, select: [] })
-      const frame = { revision, ...pose }
+      const frame = { revision, ...preview }
       const render = { ...frame, ...settings }
       let original
       for (const [mode, options] of [

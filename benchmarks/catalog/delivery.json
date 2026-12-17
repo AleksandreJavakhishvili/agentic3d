@@ -1,0 +1,98 @@
+[
+  {
+    "catalog": "prior",
+    "elapsedMs": 24273,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 78852,
+    "cached": 75454,
+    "uncached": 3398,
+    "output": 426,
+    "total": 79278,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 6,
+    "inspections": 2,
+    "errors": 0,
+    "fused": false,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 19472,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 55870,
+    "cached": 52619,
+    "uncached": 3251,
+    "output": 415,
+    "total": 56285,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 4,
+    "inspections": 2,
+    "errors": 0,
+    "fused": true,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 20041,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 55939,
+    "cached": 52649,
+    "uncached": 3290,
+    "output": 431,
+    "total": 56370,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 4,
+    "inspections": 2,
+    "errors": 0,
+    "fused": true,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "prior",
+    "elapsedMs": 22789,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 67346,
+    "cached": 64032,
+    "uncached": 3314,
+    "output": 491,
+    "total": 67837,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 5,
+    "inspections": 1,
+    "errors": 0,
+    "fused": false,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  }
+]

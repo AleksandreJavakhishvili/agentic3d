@@ -80,3 +80,18 @@ The first index advertised MCP invoke in CLI help. Both indexed agents attempted
 Across the final two sessions per mode, uncached input fell from 9,705 to 6,730 tokens (30.7%). Output grew from 837 to 889. Total model tokens including cached input fell 0.7%, with one pair improving and one regressing. Summed elapsed time rose 0.4%. No consistent speed or billing advantage is established. These are single-edit CLI results. The [MCP experiment](../cost/README.md#tool-listing-plus-revision) counts serialized exchanges separately.
 
 To reproduce the second round, use the same release GPU build, model and effort across four homes from `node benchmarks/catalog/setup.mjs index`. Use the brief above, then run `node benchmarks/catalog/check.mjs --index` followed by the four home and log pairs. The first round records a development build before the CLI fix.
+
+## Save and deliver
+
+The same hood brief makes no mention of the [delivery option](../../native-agent/README.md#save-and-deliver-in-one-call). Four fresh agents per round used indexed CLI help and the same model and effort. Each row sums two sessions per build. Agents ran concurrently in prior, updated, updated, prior launch order. Both rounds include all attempts.
+
+| Round | Prior tokens | Updated tokens | Prior seconds | Updated seconds | Prior calls | Updated calls |
+|---|---:|---:|---:|---:|---:|---:|
+| [Manifest path only](delivery-initial.json) | 135,806 | 227,590 | 46.108 | 61.000 | 11 | 17 |
+| [Named files in help and receipt](delivery.json) | 147,115 | 112,655 | 47.062 | 39.513 | 11 | 8 |
+
+Both initial agents used deliver, looked up their outputs and exported the GLB again. Both extra GLBs matched the original. The final receipt lists the exact files beside the manifest. Each updated agent called help, inspected twice, and delivered with one edit. Neither issued a separate export or render. All eight scenes, PNGs and GLBs passed the same regeneration and undo checks. The checker also verifies the delivery hashes and editable files.
+
+In the final round both pairs improved on elapsed time and total model tokens. Aggregate total tokens including cached input fell 23.4% and elapsed time fell 16.0%. Uncached input only fell from 6,712 to 6,541 tokens. Output fell from 917 to 846 tokens. These two pairs do not establish a general speed advantage or billed cost reduction. Compilation, fixture preparation, orchestration and verification are excluded.
+
+To repeat the final round, build the release GPU binary from 3563d82 separately, point AGENTIC3D_BASELINE at that executable and build the updated binary. Run `node benchmarks/catalog/setup.mjs delivery`, launch the four agents with the brief above, then pass `--delivery` and the four home and log pairs to `node benchmarks/catalog/check.mjs`. The first row records the development version before the receipt change.

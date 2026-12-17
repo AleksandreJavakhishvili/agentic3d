@@ -33,6 +33,7 @@ export async function brief(mode) {
   return { fixture: JSON.parse(JSON.stringify(fixture)), part, shared, newId, color }
 }
 export function order(mode) {
+  if (mode === 'delivery') return ['prior', 'delivery', 'delivery', 'prior']
   if (mode === 'index') return ['compact', 'index', 'index', 'compact']
   if (mode === 'finish' || mode === 'glass') return ['baseline', 'copy', 'copy', 'baseline']
   if (!['scoped', 'compact'].includes(mode)) throw Error('Choose scoped or compact')
@@ -40,7 +41,7 @@ export function order(mode) {
 }
 function prepare(mode, fixture) {
   const compare = ['baseline', 'copy'].includes(mode)
-  const executable = mode === 'baseline' ? process.env.AGENTIC3D_BASELINE : binary
+  const executable = ['baseline', 'prior'].includes(mode) ? process.env.AGENTIC3D_BASELINE : binary
   if (!executable) throw Error('Set AGENTIC3D_BASELINE to the original binary')
   const scoped = mode === 'scoped'
   const home = mkdtempSync(join(tmpdir(), 'catalog-'))
@@ -52,7 +53,7 @@ function prepare(mode, fixture) {
 set -eu
 export AGENTIC3D_HOME="$(cd "$(dirname "$0")" && pwd)"
 case "$1" in
-  help) set -- help ${compare || mode === 'compact' ? '--compact' : mode === 'index' ? '--index' : names.join(' ')} ;;
+  help) set -- help ${compare || mode === 'compact' ? '--compact' : ['index', 'prior', 'delivery'].includes(mode) ? '--index' : names.join(' ')} ;;
   ${scoped ? names.join('|') : '*'}) ;;
   *) echo 'Unknown tool' >&2; exit 1 ;;
 esac

@@ -195,7 +195,7 @@ fn tools() -> Vec<Value> {
         add(
             name,
             description,
-            json!({"base":rev,"label":label,"select":select,(field):schema}),
+            json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema()}),
             &["base", "label", field],
         );
     }

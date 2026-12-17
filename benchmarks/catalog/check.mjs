@@ -17,7 +17,7 @@ function only(home, dir, file) {
   return join(root, entries[0], file)
 }
 
-async function verify(home) {
+async function verify(home, fused) {
   const { fixture, part, shared, newId, color } = await brief(mode)
   assert.deepEqual(run(home, 'inspect', { revision: 2 }).scene, fixture)
   const expected = structuredClone(fixture)
@@ -26,7 +26,15 @@ async function verify(home) {
   const current = run(home, 'inspect', {})
   assert.equal(current.revision, 3)
   assert.deepEqual(current.scene, expected)
-  const asset = only(home, 'exports', 'model.glb')
+  const asset = only(home, fused ? 'renders' : 'exports', 'model.glb')
+  if (fused) {
+    assert.deepEqual(JSON.parse(readFileSync(only(home, 'renders', 'scene.json'))), expected)
+    const manifest = JSON.parse(readFileSync(only(home, 'renders', 'delivery.json')))
+    assert.equal(manifest.revision, 3)
+    for (const file of ['scene.json', 'render.png', 'model.glb']) {
+      assert.equal(manifest.sha256[file], digest(only(home, 'renders', file)))
+    }
+  }
   const png = only(home, 'renders', 'render.png')
   const shot = JSON.parse(readFileSync(only(home, 'renders', 'shot.json')))
   assert.equal(shot.revision, 3)
@@ -62,7 +70,7 @@ async function verify(home) {
 }
 
 const args = process.argv.slice(2)
-const mode = ['--index', '--compact', '--finish', '--glass'].includes(args[0])
+const mode = ['--delivery', '--index', '--compact', '--finish', '--glass'].includes(args[0])
   ? args.shift().slice(2)
   : 'scoped'
 assert.equal(args.length, 8)
@@ -98,13 +106,30 @@ for (const catalog of order(mode)) {
       wrapper.includes('set -- help --compact'),
       ['compact', 'baseline', 'copy'].includes(catalog),
     )
-    assert.equal(wrapper.includes('set -- help --index'), catalog === 'index')
+    assert.equal(
+      wrapper.includes('set -- help --index'),
+      ['prior', 'delivery', 'index'].includes(catalog),
+    )
     assert.equal(commands[0], 'help 0')
-    assert.equal(commands.filter((c) => c === 'render 0').length, 1)
+    const fused = mode === 'delivery' && !commands.includes('render 0')
+    if (mode === 'delivery') {
+      row.fused = fused
+      row.redundantExport = fused && commands.includes('export_glb 0')
+    }
+    assert.equal(commands.filter((c) => c === 'render 0').length, fused ? 0 : 1)
     assert.equal(commands.filter((c) => c === 'edit 0').length, 1)
-    assert.equal(commands.filter((c) => c === 'export_glb 0').length, 1)
+    assert.equal(
+      commands.filter((c) => c === 'export_glb 0').length,
+      fused && !row.redundantExport ? 0 : 1,
+    )
+    if (row.redundantExport) {
+      assert.equal(
+        digest(only(home, 'exports', 'model.glb')),
+        digest(only(home, 'renders', 'model.glb')),
+      )
+    }
     assert.ok(commands.length <= 10 && data.elapsedMs <= 180000)
-    row.artifacts = await verify(home)
+    row.artifacts = await verify(home, fused)
     row.passed = true
   } catch (error) {
     row.passed = false

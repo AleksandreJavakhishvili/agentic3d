@@ -34,6 +34,21 @@ Use `--compact` immediately after `mcp` or `help` to keep the tool names, top-le
 
 Compact MCP sessions include `describe`. Give it a tool name to recover the complete definition or add an argument name for just that field. Scope restrictions also apply to lookups. Omit the tool list to keep all tools available. [Measured costs](../benchmarks/cost/README.md#tool-listing-plus-revision) include the additional lookups.
 
+### Save and deliver in one call
+
+Use `deliver` on `edit`, `replace` or `restore` to save one revision and generate a complete review package. In the initial lamp project, first inspect the stem and use the returned revision as the base.
+
+```sh
+"$agent" inspect '{"find":"stem"}'
+"$agent" edit '{"base":1,"label":"Teal stem","changes":{"parts":{"stem":{"material":{"copyAs":"lagoon","color":"#127c83"}}}},"deliver":{"width":320,"height":240,"samples":4}}'
+```
+
+The receipt gives the revision, render ID, manifest path and filenames beside it. The folder already contains `scene.json`, `render.png` and `model.glb`. Add `select` to get fields from the saved scene. Omit it for a compact receipt. The PNG stays on disk.
+
+Pass an empty object for render defaults. The same render options apply for label, dimensions, samples, sampleSeed, backend, toneMapping, sampler, adaptive, denoise, product and either time or replay. The GLB represents the displayed pose. Animation and replay inputs stay editable in the project. Use a separate render for temporary scene changes, exposure studies or grounding.
+
+File generation precedes the database write lock. The new revision and gallery link commit together. A stale base, invalid render or failed write leaves history unchanged. Competing saves can spend CPU rendering before a conflict is detected. A process killed before commit can leave unlisted files in the renders directory. Scoped MCP sessions exposing these write tools also permit their delivery option.
+
 ### Index all commands
 
 Run `agentic3d help --index` for a short CLI signature list. A trailing `!` marks required arguments and `|` groups alternatives. Call commands directly.

@@ -203,6 +203,39 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
     ))
 }
 
+pub const DELIVERY_HINT: &str =
+    "deliver:{width,height,samples} also renders and exports. Find model.glb, render.png and scene.json beside the returned manifest.";
+const DELIVERY_KEYS: &[&str] = &[
+    "width",
+    "height",
+    "samples",
+    "sampleSeed",
+    "backend",
+    "toneMapping",
+    "sampler",
+    "adaptive",
+    "denoise",
+    "time",
+    "replay",
+    "product",
+    "label",
+];
+
+pub fn delivery_schema() -> Value {
+    json!({"type":"object","description":DELIVERY_HINT,"propertyNames":{"enum":DELIVERY_KEYS}})
+}
+
+pub fn delivery_options(value: &Value) -> Result<Value, String> {
+    for key in value.as_object().ok_or("Expected deliver options")?.keys() {
+        if !DELIVERY_KEYS.contains(&key.as_str()) {
+            return Err(format!("Unknown deliver option {key}"));
+        }
+    }
+    let mut args = value.clone();
+    args["bundle"] = json!(true);
+    Ok(args)
+}
+
 pub fn run(
     revision: i64,
     mut source: Value,
@@ -210,6 +243,7 @@ pub fn run(
     replay: Option<Value>,
     project: Option<Vec<u8>>,
     ground: Option<Value>,
+    staged: bool,
 ) -> Result<Value, String> {
     let start = Instant::now();
     if args.get("product").is_some() && project.is_none() {
@@ -366,7 +400,15 @@ pub fn run(
         receipt["revision"] = json!(revision);
 
         let snapshot = if study { source.clone() } else { source.take() };
-        let result = publish(revision, snapshot, receipt, bytes, delivery.take(), args);
+        let result = publish(
+            revision,
+            snapshot,
+            receipt,
+            bytes,
+            delivery.take(),
+            args,
+            staged,
+        );
         let (shot, dir) = match result {
             Ok(pair) => pair,
             Err(e) => {
@@ -397,8 +439,14 @@ fn publish(
     bytes: Vec<u8>,
     delivery: Option<Delivery>,
     args: &Value,
+    staged: bool,
 ) -> Result<(Value, std::path::PathBuf), String> {
-    let dir = crate::output_dir("renders", &format!("r{revision}")).map_err(|e| e.to_string())?;
+    let prefix = if staged {
+        format!("r{revision}-save")
+    } else {
+        format!("r{revision}")
+    };
+    let dir = crate::output_dir("renders", &prefix).map_err(|e| e.to_string())?;
     let png = dir.join("render.png");
     let mut shot = receipt.clone();
     shot["id"] = json!(dir.file_name().unwrap().to_string_lossy());
@@ -428,6 +476,9 @@ fn publish(
     }
     if args["bundle"] == true {
         receipt = json!({"revision":revision,"manifest":manifest});
+        if staged {
+            receipt["besideManifest"] = json!(["model.glb", "render.png", "scene.json"]);
+        }
     }
     receipt["renderId"] = shot["id"].take();
     if args["bundle"] != true || args["inline"] == true {
@@ -436,7 +487,11 @@ fn publish(
     Ok((receipt, dir))
 }
 
-pub fn list(revision: i64, include_scene: bool) -> Result<Value, Box<dyn std::error::Error>> {
+pub fn list(
+    revision: i64,
+    include_scene: bool,
+    committed: Option<&str>,
+) -> Result<Value, Box<dyn std::error::Error>> {
     let prefix = format!("r{revision}-");
     let entries = match fs::read_dir(crate::home()?.join("renders")) {
         Ok(entries) => entries,
@@ -449,6 +504,11 @@ pub fn list(revision: i64, include_scene: bool) -> Result<Value, Box<dyn std::er
         let name = entry.file_name();
         let Some(id) = name.to_str() else { continue };
         if !id.starts_with(&prefix) || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        // A concurrent save can stage files for the same proposed revision.
+        // Only the winning transaction's render ID belongs in the gallery.
+        if id[prefix.len()..].starts_with("save-") && committed != Some(id) {
             continue;
         }
         let data = match fs::read(entry.path().join("shot.json")) {

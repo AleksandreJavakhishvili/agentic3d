@@ -1735,6 +1735,154 @@ fn discover_authored_parts_and_materials() {
 }
 
 #[test]
+fn edit_restore_and_replace_deliver_the_saved_revision() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let deliver = json!({"width":64,"height":64,"samples":1});
+    let check = |receipt: Value, revision: u64, expected_scene: &Value, fields: Option<Value>| {
+        let gallery = call("renders", json!({}));
+        assert_eq!(gallery.as_array().unwrap().len(), 1);
+        let shot = &gallery[0];
+        assert_eq!(shot["revision"], revision);
+        let dir = Path::new(shot["png"].as_str().unwrap()).parent().unwrap();
+        let mut expected = json!({
+            "revision":revision, "manifest":dir.join("delivery.json"), "renderId":shot["id"],"besideManifest":["model.glb","render.png","scene.json"]
+        });
+        if let Some(fields) = fields {
+            expected["fields"] = fields;
+        }
+        assert_eq!(receipt, expected);
+        let read = |name: &str| -> Value {
+            serde_json::from_slice(&fs::read(dir.join(name)).unwrap()).unwrap()
+        };
+        assert_eq!(read("delivery.json")["revision"], revision);
+        let saved = call("inspect", json!({}));
+        assert_eq!(saved["revision"], revision);
+        assert_eq!(&saved["scene"], expected_scene);
+        assert_eq!(read("scene.json"), saved["scene"]);
+
+        let mut request = deliver.clone();
+        request["revision"] = json!(revision);
+        request["bundle"] = json!(true);
+        let bundle = call("render", request);
+        let reference = Path::new(bundle["manifest"].as_str().unwrap())
+            .parent()
+            .unwrap();
+        assert_ne!(dir, reference);
+        for name in ["render.png", "model.glb"] {
+            assert_eq!(
+                fs::read(dir.join(name)).unwrap(),
+                fs::read(reference.join(name)).unwrap(),
+                "{name} at revision {revision}"
+            );
+        }
+    };
+
+    let original = call("inspect", json!({}))["scene"].clone();
+    let mut edited = original.clone();
+    edited["materials"]["shell"]["color"] = json!("#123456");
+    let edit = call(
+        "edit",
+        json!({"base":1,"label":"Recolor","deliver":deliver,
+            "changes":{"materials":{"shell":{"color":"#123456"}}}}),
+    );
+    check(edit, 2, &edited, None);
+    let undo = call(
+        "restore",
+        json!({"base":2,"revision":1,"label":"Undo","deliver":deliver,"select":[]}),
+    );
+    check(undo, 3, &original, Some(json!({})));
+
+    let scene: Value = serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
+    let replace = call(
+        "replace",
+        json!({"base":3,"label":"Vane","scene":scene,"deliver":deliver,"select":["/name"]}),
+    );
+    check(
+        replace,
+        4,
+        &scene,
+        Some(json!({"/name":{"value":scene["name"]}})),
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn invalid_delivery_and_stale_base_publish_nothing_and_keep_history() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}));
+    call(
+        "edit",
+        json!({"base":1,"label":"Rename","changes":{"name":"Saved"}}),
+    );
+    let saved = call("inspect", json!({}));
+    let history = call("history", json!({}));
+    let deliver = json!({"width":64,"height":64,"samples":1});
+    for (name, mut args) in [
+        ("edit", json!({"changes":{"name":"Rejected"}})),
+        ("replace", json!({"scene":original["scene"]})),
+        ("restore", json!({"revision":1})),
+    ] {
+        args["base"] = json!(2);
+        args["label"] = json!("Rejected");
+        let mut requests = Vec::new();
+        for (key, value) in [
+            ("width", json!(0)),
+            ("height", json!(0)),
+            ("samples", json!(0)),
+            ("changes", json!({"name":"Preview"})),
+            ("revision", json!(1)),
+            ("bundle", json!(true)),
+            ("ground", json!({"planeZ":0})),
+            ("meters", json!([{}])),
+            ("inline", json!(true)),
+            ("exposure", json!(1)),
+            ("unknown", json!(true)),
+        ] {
+            args["deliver"] = deliver.clone();
+            args["deliver"][key] = value;
+            requests.push(mcp_call(name, args.clone()));
+        }
+        for bad in [json!(null), json!(true)] {
+            args["deliver"] = bad;
+            requests.push(mcp_call(name, args.clone()));
+        }
+        let results = mcp_results(&home, &[], requests.clone());
+        for (request, result) in requests.iter().zip(results) {
+            assert_eq!(result["isError"], true, "{request}");
+        }
+        args["base"] = json!(1);
+        args["deliver"] = deliver.clone();
+        let stale = &mcp_results(&home, &[], vec![mcp_call(name, args)])[0];
+        assert_eq!(stale["isError"], true, "{name}");
+        assert!(
+            stale["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .contains("conflict"),
+            "{stale}"
+        );
+        assert_eq!(call("inspect", json!({})), saved);
+        assert_eq!(call("history", json!({})), history);
+        for entry in fs::read_dir(&home).unwrap() {
+            let path = entry.unwrap().path();
+            if path != home.join("studio.sqlite") {
+                assert!(
+                    path.is_dir() && fs::read_dir(&path).unwrap().next().is_none(),
+                    "Unexpected output after rejected {name}: {path:?}"
+                );
+            }
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn bundle_keeps_authored_animation_and_pins_the_pose() {
     use sha2::{Digest, Sha256};
     let home = workspace();
@@ -2144,5 +2292,47 @@ fn cad_exports_are_repeatable_and_failed_shells_leave_no_files() {
     }
     assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 2);
     assert_eq!(step, read(&call("export_cad", args)));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn concurrent_edit_wins_while_delivery_is_staged() {
+    use std::time::{Duration, Instant};
+    let home = workspace();
+    run(&home, &["inspect"], "");
+    let db = rusqlite::Connection::open(home.join("studio.sqlite")).unwrap();
+    // Hold an uncommitted winning edit. The renderer can read the original
+    // head and finish its files but cannot commit until we release the lock.
+    db.execute_batch("BEGIN IMMEDIATE; INSERT INTO revisions(label,scene) SELECT 'Winner',scene FROM revisions WHERE revision=1").unwrap();
+    let child=Command::new(env!("CARGO_BIN_EXE_agentic3d"))
+        .env("AGENTIC3D_HOME",&home)
+        .args(["edit",r#"{"base":1,"label":"Loser","changes":{"name":"Rejected"},"deliver":{"width":64,"height":64,"samples":1}}"#])
+        .stderr(Stdio::piped()).stdout(Stdio::piped()).spawn().unwrap();
+    let renders = home.join("renders");
+    let start = Instant::now();
+    while !fs::read_dir(&renders)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|e| e.path().join("shot.json").exists())
+    {
+        assert!(
+            start.elapsed() < Duration::from_secs(10),
+            "no staged render"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    db.execute_batch("COMMIT").unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8(output.stderr)
+        .unwrap()
+        .contains("Revision conflict"));
+    assert_eq!(fs::read_dir(&renders).unwrap().count(), 0);
+    assert_eq!(run(&home, &["renders"], "").trim(), "[]");
+    let history: Value = serde_json::from_str(&run(&home, &["history"], "")).unwrap();
+    assert_eq!(history[0]["label"], "Winner");
+    assert_eq!(history.as_array().unwrap().len(), 2);
+    drop(db);
     fs::remove_dir_all(home).unwrap();
 }

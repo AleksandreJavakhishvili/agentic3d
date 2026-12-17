@@ -275,6 +275,62 @@ fn preview(mut scene: Value, args: &Value) -> Result<Value> {
     Ok(scene)
 }
 
+fn pose(name: &str, scene: &mut Value, args: &Value) -> Result<Option<Value>> {
+    let replay = if let Some(recording) = args.get("replay") {
+        if ["time", "motion", "freeze"]
+            .iter()
+            .any(|key| args.get(key).is_some())
+        {
+            return Err("Replay cannot be combined with time, motion or freeze".into());
+        }
+        Some(scene::physics::replay::freeze(scene, recording)?)
+    } else {
+        if name == "sample" && args.get("time").is_none() {
+            return Err("Expected time or replay".into());
+        }
+        if !matches!(name, "export_glb" | "export_cad") || args.get("time").is_some() {
+            scene::sample(scene, args)?;
+        }
+        None
+    };
+    Ok(replay)
+}
+
+const CONFLICT: &str = "Revision conflict. Inspect the latest revision before editing.";
+
+// File generation happens before the short write transaction. A save becomes
+// visible to gallery readers together with its exact revision, even if another
+// process prepared files against the same base.
+fn commit(
+    db: &Connection,
+    base: i64,
+    label: &str,
+    source: &str,
+    delivery: Option<&Value>,
+) -> Result<i64> {
+    let tx = db.unchecked_transaction()?;
+    let changes=tx.execute(
+        "INSERT INTO revisions(label,scene) SELECT ?,? WHERE (SELECT max(revision) FROM revisions)=?",
+        params![label,source,base],
+    )?;
+    if changes == 0 {
+        return Err(CONFLICT.into());
+    }
+    let id = tx.last_insert_rowid();
+    if let Some(receipt) = delivery {
+        if receipt["revision"] != id {
+            return Err(CONFLICT.into());
+        }
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS revision_deliveries(revision INTEGER PRIMARY KEY, render_id TEXT NOT NULL)")?;
+        tx.execute(
+            "INSERT INTO revision_deliveries VALUES(?,?)",
+            params![id, receipt["renderId"].as_str().ok_or("Missing render ID")?],
+        )?;
+    }
+    tx.commit()?;
+    Ok(id)
+}
+
 pub fn run(name: &str, args: &Value) -> Result<Value> {
     let rev = number(args, "revision")?;
     if matches!(name, "replay_game" | "export_game" | "time_action") {
@@ -310,7 +366,17 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             .map(|v| v.as_bool().ok_or("Expected boolean includeScene"))
             .transpose()?
             .unwrap_or(false);
-        return scene::render::list(id, include);
+        let committed: Option<String> = if db.table_exists(None, "revision_deliveries")? {
+            db.query_row(
+                "SELECT render_id FROM revision_deliveries WHERE revision=?",
+                [id],
+                |row| row.get(0),
+            )
+            .optional()?
+        } else {
+            None
+        };
+        return scene::render::list(id, include, committed.as_deref());
     }
     if matches!(
         name,
@@ -346,23 +412,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         } else {
             None
         };
-        let replay = if let Some(recording) = args.get("replay") {
-            if ["time", "motion", "freeze"]
-                .iter()
-                .any(|key| args.get(key).is_some())
-            {
-                return Err("Replay cannot be combined with time, motion or freeze".into());
-            }
-            Some(scene::physics::replay::freeze(&mut scene, recording)?)
-        } else {
-            if name == "sample" && args.get("time").is_none() {
-                return Err("Expected time or replay".into());
-            }
-            if !matches!(name, "export_glb" | "export_cad") || args.get("time").is_some() {
-                scene::sample(&mut scene, args)?;
-            }
-            None
-        };
+        let replay = pose(name, &mut scene, args)?;
         if name == "sample" {
             scene::counts(&scene.to_string())?;
             return Ok(if select.is_some() {
@@ -421,7 +471,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             return Ok(receipt);
         }
         return Ok(scene::render::run(
-            id, scene, args, replay, project, ground,
+            id, scene, args, replay, project, ground, false,
         )?);
     }
     if name == "audit_meshes" {
@@ -539,14 +589,37 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         return Err("Scene exceeds 32 MB".into());
     }
     scene::counts(&source)?;
-    let changes=db.execute(
-        "INSERT INTO revisions(label,scene) SELECT ?,? WHERE (SELECT max(revision) FROM revisions)=?",
-        params![label,source,base],
-    )?;
-    if changes == 0 {
-        return Err("Revision conflict. Inspect the latest revision before editing.".into());
+    if let Some(options) = args.get("deliver") {
+        let options = scene::render::delivery_options(options)?;
+        let latest: i64 =
+            db.query_row("SELECT max(revision) FROM revisions", [], |row| row.get(0))?;
+        if latest != base {
+            return Err(CONFLICT.into());
+        }
+        let fields = select.map(|paths| selected_fields(&scene, paths));
+        let replay = pose("render", &mut scene, &options)?;
+        let mut receipt = scene::render::run(
+            base + 1,
+            scene,
+            &options,
+            replay,
+            Some(source.as_bytes().to_vec()),
+            None,
+            true,
+        )?;
+        if let Err(e) = commit(&db, base, label, &source, Some(&receipt)) {
+            // Derive the directory from the internal render ID, never user input.
+            if let Some(id) = receipt["renderId"].as_str() {
+                let _ = fs::remove_dir_all(home()?.join("renders").join(id));
+            }
+            return Err(e);
+        }
+        if let Some(fields) = fields {
+            receipt["fields"] = fields
+        }
+        return Ok(receipt);
     }
-    let revision = db.last_insert_rowid();
+    let revision = commit(&db, base, label, &source, None)?;
     if let Some((name, triangles)) = imported {
         return Ok(json!({"revision":revision,"name":name,"triangles":triangles}));
     }

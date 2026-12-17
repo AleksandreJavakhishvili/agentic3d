@@ -1,5 +1,25 @@
 {
   "encoding": "o200k_base",
+  "allegraEditThenBundle": {
+    "total": 123,
+    "requests": [
+      35,
+      38
+    ],
+    "responses": [
+      21,
+      29
+    ]
+  },
+  "allegraEditDeliver": {
+    "total": 105,
+    "requests": [
+      58
+    ],
+    "responses": [
+      47
+    ]
+  },
   "allegraSeparate": {
     "total": 17734,
     "requests": [
@@ -31,6 +51,26 @@
       29
     ]
   },
+  "animationEditThenBundle": {
+    "total": 130,
+    "requests": [
+      36,
+      44
+    ],
+    "responses": [
+      21,
+      29
+    ]
+  },
+  "animationEditDeliver": {
+    "total": 112,
+    "requests": [
+      65
+    ],
+    "responses": [
+      47
+    ]
+  },
   "animationSeparate": {
     "total": 16775,
     "requests": [
@@ -60,6 +100,26 @@
     ],
     "responses": [
       29
+    ]
+  },
+  "porterEditThenBundle": {
+    "total": 155,
+    "requests": [
+      35,
+      70
+    ],
+    "responses": [
+      21,
+      29
+    ]
+  },
+  "porterEditDeliver": {
+    "total": 136,
+    "requests": [
+      89
+    ],
+    "responses": [
+      47
     ]
   },
   "porterSeparate": {

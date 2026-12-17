@@ -39,14 +39,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 6,626 | 2,395 | 955 | 1,820 | 1,076 | 725 |
-| Beacon Steps | 7,033 | 2,936 | 1,503 | 3,245 | 1,752 | 1,293 |
-| Harbor Porter | 6,954 | 2,857 | 1,424 | 3,166 | 1,673 | 1,214 |
-| Total | 20,613 | 8,188 | 3,882 | 8,231 | 4,501 | 3,232 |
+| Allegra | 6,843 | 2,506 | 985 | 2,037 | 1,187 | 755 |
+| Beacon Steps | 7,250 | 3,047 | 1,533 | 3,462 | 1,863 | 1,323 |
+| Harbor Porter | 7,171 | 2,968 | 1,454 | 3,383 | 1,784 | 1,244 |
+| Total | 21,264 | 8,521 | 3,972 | 8,882 | 4,834 | 3,322 |
 
-[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 52.6%. Listing responses fell from 1,938 to 470 tokens. Each wrapped operation added seven tokens in this sample, so around 210 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.4%. Listing responses fell from 2,049 to 500 tokens. Each wrapped operation added seven tokens in this sample, so around 221 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 60.3% with all tools available and 45.3% within the scoped set. The all-tool listing response alone fell from 6,364 to 1,938 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 59.9% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,581 to 2,049 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 
@@ -62,6 +62,19 @@ The [bundle benchmark](bundle.mjs) starts from a saved project, requests a guide
 [Per-call counts](bundle.json) use o200k_base on serialized MCP requests and results, normalizing paths, render IDs and elapsed times. The first column counts base64 as text. Most clients handle image inputs separately, so this column cannot predict model usage or charges. With inline images disabled on both sides, combining delivery saves 69.8% of message tokens and three calls. This excludes tool discovery, project setup, image review, verification and agent reasoning. The bundle option alone costs 28 tokens per full listing in the revision study.
 
 Every bundle must match the separate PNG and GLB byte for byte. The verifier reads each digest, independently validates and loads the GLB, reimports the editable scene and checks both regenerated files. The original replay must win. Reproduce with `uv run --script benchmarks/cost/discovery.py bundle` after the release build above.
+
+## Edit and deliver together
+
+The same [script](bundle.mjs) also compares one saved material edit plus a separate bundled render with [deliver on the edit](../../native-agent/README.md#save-and-deliver-in-one-call). Both workflows suppress scene echoes and inline images. Verification checks the entire edited scene, the PNG and GLB against independent calls, and undo on all three projects.
+
+| Workflow | Edit then bundle | Edit with deliver |
+|---|---:|---:|
+| Allegra | 123 | 105 |
+| Vane at 1.25 seconds | 130 | 112 |
+| Porter winning replay | 155 | 136 |
+| Total | 408 | 353 |
+
+Normalized serialized traffic fell 13.5% and six calls became three. The combined receipt also lists filenames next to the manifest. The study excludes initialization, verification, undo and tool discovery. Adding deliver to three commands grew the all-tool listing by 217 tokens, compact by 111 and indexed by 30. For a single edit these increases exceed the measured per-edit message savings. See [fresh CLI trials](../catalog/README.md#save-and-deliver) for model usage.
 
 ## Earlier studies
 

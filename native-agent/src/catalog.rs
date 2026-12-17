@@ -55,6 +55,9 @@ impl Catalog {
                 {
                     summarize(field);
                     // A string array alone led agents to send bare part IDs.
+                    if key == "deliver" {
+                        field["description"] = json!(crate::scene::render::DELIVERY_HINT);
+                    }
                     if key == "select" {
                         field["description"] =
                             json!("JSON pointers like /parts/arm or [] for metadata only.");
@@ -125,6 +128,13 @@ impl Catalog {
         {
             description
                 .push_str("select takes JSON pointers like /parts/arm or [] for metadata only. ");
+        }
+        if operations
+            .iter()
+            .any(|op| op["inputSchema"]["properties"].get("deliver").is_some())
+        {
+            description.push_str(crate::scene::render::DELIVERY_HINT);
+            description.push(' ');
         }
         if names.contains(&"edit") {
             description.push_str("edit merges changes. For a local finish use changes.parts.ID.material={copyAs:newName,color:hex}.");
