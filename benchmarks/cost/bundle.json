@@ -1,0 +1,96 @@
+{
+  "encoding": "o200k_base",
+  "allegraSeparate": {
+    "total": 17734,
+    "requests": [
+      50,
+      30
+    ],
+    "responses": [
+      17616,
+      38
+    ]
+  },
+  "allegraNoInline": {
+    "total": 275,
+    "requests": [
+      54,
+      30
+    ],
+    "responses": [
+      153,
+      38
+    ]
+  },
+  "allegraBundle": {
+    "total": 83,
+    "requests": [
+      54
+    ],
+    "responses": [
+      29
+    ]
+  },
+  "animationSeparate": {
+    "total": 16775,
+    "requests": [
+      40,
+      19
+    ],
+    "responses": [
+      16679,
+      37
+    ]
+  },
+  "animationNoInline": {
+    "total": 237,
+    "requests": [
+      44,
+      19
+    ],
+    "responses": [
+      137,
+      37
+    ]
+  },
+  "animationBundle": {
+    "total": 73,
+    "requests": [
+      44
+    ],
+    "responses": [
+      29
+    ]
+  },
+  "porterSeparate": {
+    "total": 19601,
+    "requests": [
+      66,
+      45
+    ],
+    "responses": [
+      19432,
+      58
+    ]
+  },
+  "porterNoInline": {
+    "total": 331,
+    "requests": [
+      70,
+      45
+    ],
+    "responses": [
+      158,
+      58
+    ]
+  },
+  "porterBundle": {
+    "total": 99,
+    "requests": [
+      70
+    ],
+    "responses": [
+      29
+    ]
+  }
+}

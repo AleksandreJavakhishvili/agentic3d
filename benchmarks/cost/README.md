@@ -39,12 +39,27 @@ The [native server](../../native-agent/README.md#limit-the-tools-for-a-session) 
 
 | Fresh MCP session | Full catalog | Scoped catalog |
 |---|---:|---:|
-| Allegra | 5,474 | 1,666 |
-| Beacon Steps | 5,881 | 3,091 |
-| Harbor Porter | 5,802 | 3,012 |
-| Total | 17,157 | 7,769 |
+| Allegra | 5,502 | 1,666 |
+| Beacon Steps | 5,909 | 3,091 |
+| Harbor Porter | 5,830 | 3,012 |
+| Total | 17,241 | 7,769 |
 
-This 54.7% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
+This 54.9% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
+
+## Native delivery in one call
+
+The [bundle benchmark](bundle.mjs) starts from a saved project, requests a guided 128×96 PNG at four samples and exports the same pose as GLB. The last column also saves editable source, effective settings and SHA-256 checksums. It returns a manifest path and identifiers. Use this mode when local files are the deliverable. A remote agent that needs visual feedback still has to obtain the image.
+
+| Workflow | Separate with inline PNG | Separate without inline PNG | Bundle without inline PNG |
+|---|---:|---:|---:|
+| Allegra with a temporary stone color | 17,734 | 275 | 83 |
+| Vane at 1.25 seconds | 16,775 | 237 | 73 |
+| Porter winning replay | 19,601 | 331 | 99 |
+| Total | 54,110 | 843 | 255 |
+
+[Per-call counts](bundle.json) use o200k_base on serialized MCP requests and results, normalizing paths, render IDs and elapsed times. The first column counts base64 as text. Most clients handle image inputs separately, so this column cannot predict model usage or charges. With inline images disabled on both sides, combining delivery saves 69.8% of message tokens and three calls. This excludes tool discovery, project setup, image review, verification and agent reasoning. The added render schema costs 28 tokens per full listing in the revision study.
+
+Every bundle must match the separate PNG and GLB byte for byte. The verifier reads each digest, independently validates and loads the GLB, reimports the editable scene and checks both regenerated files. The original replay must win. Reproduce with `uv run --script benchmarks/cost/discovery.py bundle` after the release build above.
 
 ## Earlier studies
 

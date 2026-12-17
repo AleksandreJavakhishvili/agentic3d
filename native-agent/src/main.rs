@@ -143,7 +143,7 @@ fn tools() -> Vec<Value> {
     );
     let mut render = scene::render::schema(&rev, &changes);
     render["replay"] = replay;
-    add("render","Trace a sampled scene with the native CPU renderer. Optional changes affect only the saved shot.",render,&[]);
+    add("render","CPU still with optional temporary changes. Set bundle for editable scene, PNG, static GLB and manifest. MCP inline image defaults off for bundles, on otherwise.",render,&[]);
     add(
         "renders",
         "List saved PNGs and metrics for a revision, optionally including exact scene snapshots.",
@@ -250,7 +250,9 @@ fn rpc(line: &[u8], available: &[Value]) -> Option<Value> {
         "tools/call" => match call(params, available) {
             Ok(v) => {
                 let mut content = vec![json!({"type":"text","text":v.to_string()})];
-                if params["name"] == "render" || params["name"] == "export_game" {
+                if (params["name"] == "render" && params["arguments"]["inline"] != false)
+                    || params["name"] == "export_game"
+                {
                     if let Some(path) = v["png"].as_str() {
                         if fs::metadata(path).is_ok_and(|m| m.len() < 3_000_000) {
                             if let Ok(bytes) = fs::read(path) {

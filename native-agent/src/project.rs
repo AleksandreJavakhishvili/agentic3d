@@ -268,6 +268,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 Some(args),
             )?);
         }
+        // Preserve authoring data before animation sampling or replay strips it.
+        let project = if name == "render" && args["bundle"] == true {
+            let json = serde_json::to_vec(&scene)?;
+            if json.len() > MAX_SOURCE {
+                return Err("Scene exceeds 32 MB".into());
+            }
+            Some(json)
+        } else {
+            None
+        };
         let replay = if let Some(recording) = args.get("replay") {
             if ["time", "motion", "freeze"]
                 .iter()
@@ -339,7 +349,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             receipt["revision"] = json!(id);
             return Ok(receipt);
         }
-        return Ok(scene::render::run(id, scene, args, replay)?);
+        return Ok(scene::render::run(id, scene, args, replay, project)?);
     }
     if name == "audit_meshes" {
         let (id, mut source) = read(&db, rev)?;

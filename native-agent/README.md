@@ -500,6 +500,31 @@ printf '{"base":1,"label":"Band","scene":%s,"select":[]}' "$(cat examples/allegr
 
 The CLI and MCP tool `generators` return the parameter schemas. Use `eternity-band` with materials `metal` and `stone`, or `torus` with `surface` and a tube radius smaller than the main radius. Generated names are reserved. The band repeats round brilliants across three rows. For individual cuts, add a named shape such as `"shapes":{"gem":{"kind":"diamond","cut":"pear"}}` and reference it from a part with `"shape":"procedural","asset":"gem"`. Available cuts are round, oval, pear, cushion, princess and emerald. All accept the band's table ratio and crown and pavilion angles.
 
+## Deliver an editable project
+
+Set `bundle:true` on `render` for one local delivery. This example uses a fresh workspace and the default lamp. The shell uses jq to read JSON replies.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+manifest=$("$agent" render '{"revision":1,"bundle":true,"width":640,"height":480,"samples":32,"sampler":"progressive","denoise":"guided"}' | jq -r .manifest)
+folder=$(dirname "$manifest")
+jq . "$manifest"
+```
+
+Copy `delivery.json`, `scene.json`, `model.glb` and `render.png` together. The version 1 manifest contains the source revision, a reusable render request, instance and mesh counts, and SHA-256 digests of the other three files. The gallery uses the additional `shot.json` locally. The editable source includes temporary changes and retains any animation or game logic. The GLB captures the sampled pose. Supply `time` or `replay` as for an ordinary still. For motion tracks use `export_glb` with `motion`. This operation leaves history unchanged.
+
+Reopen in another workspace and reproduce the delivery with the same build. Compare hashes locally without embedding the image in an agent response.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+revision=$(jq '{base:1,label:"Reopen",scene:.,select:[]}' "$folder/scene.json" | "$agent" replace - | jq .revision)
+copy=$(jq --argjson revision "$revision" '.request + {revision:$revision,bundle:true}' "$manifest" | "$agent" render - | jq -r .manifest)
+jq -es '.[0].sha256 == .[1].sha256' "$manifest" "$copy"
+```
+
+The compact reply identifies the manifest, revision and render ID. Use `inline:true` to also get the PNG path and an MCP image below the usual size limit. For regular renders, `inline:false` suppresses only the MCP image. Agents need access to the host filesystem to read the saved files.
+
 ## Render a saved revision
 
 ![Copper and opal lamp rendered by the native CPU backend](lamp.png)
@@ -513,7 +538,7 @@ agent=native-agent/target/release/agentic3d
 "$agent" renders '{"revision":1,"includeScene":true}'
 ```
 
-The `render` tool reads a revision, applies optional temporary `changes` and writes a PNG and a scene snapshot under `renders/r<revision>-…`. The receipt includes the file path, display luminance, clipping fractions and sample counts. MCP also returns the image inline for PNGs smaller than 3 MB. Both hosts read the same gallery through `renders`. A render leaves the revision history untouched.
+The `render` tool reads a revision, applies optional temporary `changes` and writes a PNG and a scene snapshot under `renders/r<revision>-…`. The receipt includes the file path, display luminance, clipping fractions and sample counts. By default ordinary MCP renders include the image for PNGs smaller than 3 MB. Both hosts read the same gallery through `renders`. A render leaves the revision history untouched.
 
 For fast previews on the native CPU host, try the following setting.
 

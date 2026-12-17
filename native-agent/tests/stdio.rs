@@ -1613,3 +1613,93 @@ fn discover_authored_parts_and_materials() {
     assert_eq!(cli("inspect", json!({"find":"hood","revision":2})), hood);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn bundle_keeps_authored_animation_and_pins_the_pose() {
+    use sha2::{Digest, Sha256};
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let source: Value =
+        serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
+    call(
+        "replace",
+        json!({"base":1,"label":"Vane","scene":source,"select":[]}),
+    );
+    call(
+        "edit",
+        json!({"base":2,"label":"New title","changes":{"name":"Updated"}}),
+    );
+    let mut request = json!({"revision":2,"time":1.25,"width":80,"height":64,"samples":2,
+        "bundle":true,"changes":{"exposure":0.7}});
+    let receipt = call("render", request.clone());
+    assert_eq!(receipt["revision"], 2);
+    assert!(receipt.get("png").is_none());
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let dir = path.parent().unwrap();
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let mut expected = source.clone();
+    expected["exposure"] = json!(0.7);
+    let editable: Value =
+        serde_json::from_slice(&fs::read(dir.join("scene.json")).unwrap()).unwrap();
+    assert_eq!(editable, expected);
+    assert_eq!(manifest["request"]["time"], 1.25);
+    for field in ["revision", "bundle", "changes", "inline"] {
+        assert!(manifest["request"].get(field).is_none());
+    }
+    for name in ["scene.json", "render.png", "model.glb"] {
+        let data = fs::read(dir.join(name)).unwrap();
+        assert_eq!(
+            manifest["sha256"][name],
+            format!("{:x}", Sha256::digest(&data))
+        );
+    }
+    request["bundle"] = json!(false);
+    let shot = call("render", request);
+    let model = call("export_glb", json!({"revision":2,"time":1.25}));
+    for (name, path) in [("render.png", &shot["png"]), ("model.glb", &model["asset"])] {
+        assert_eq!(
+            fs::read(dir.join(name)).unwrap(),
+            fs::read(path.as_str().unwrap()).unwrap()
+        );
+    }
+    assert_eq!(call("inspect", json!({"revision":2}))["scene"], source);
+    assert_eq!(call("inspect", json!({"select":[]}))["revision"], 3);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn bundle_mcp_images_are_opt_in_and_bad_options_publish_nothing() {
+    let home = workspace();
+    let mcp = |args: Value| {
+        let line = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"render","arguments":args}});
+        let result: Value = serde_json::from_str(&run(&home, &[], &line.to_string())).unwrap();
+        result["result"].clone()
+    };
+    for bad in [
+        json!({"bundle":"true"}),
+        json!({"inline":0}),
+        json!({"bundle":true,"samples":0}),
+    ] {
+        assert_eq!(mcp(bad)["isError"], true);
+    }
+    assert!(!home.join("renders").exists());
+    for (bundle, inline, images) in [
+        (true, None, 0),
+        (true, Some(true), 1),
+        (false, Some(false), 0),
+    ] {
+        let mut args = json!({"bundle":bundle,"samples":1,"width":64,"height":64});
+        if let Some(show) = inline {
+            args["inline"] = json!(show);
+        }
+        let result = mcp(args);
+        assert_ne!(result["isError"], true);
+        assert_eq!(result["content"].as_array().unwrap().len(), 1 + images);
+        let receipt: Value =
+            serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(receipt.get("manifest").is_some(), bundle);
+    }
+    fs::remove_dir_all(home).unwrap();
+}

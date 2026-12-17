@@ -6,6 +6,7 @@ use super::{
 };
 use crate::display::Guide;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     fs,
@@ -31,8 +32,12 @@ fn vec4(v: Vector, w: f64) -> [u32; 4] {
     [word(v[0]), word(v[1]), word(v[2]), word(w)]
 }
 
-fn encode(scene: &Scene, source: &Value, options: &Settings) -> Result<Vec<u32>, String> {
-    let mut frame = evaluate(scene, Some(source))?;
+fn encode(
+    scene: &Scene,
+    source: &Value,
+    mut frame: super::Frame<'_>,
+    options: &Settings,
+) -> Result<Vec<u32>, String> {
     let vertices: usize = frame
         .instances
         .iter()
@@ -144,6 +149,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
     "sampler":{"enum":["random","progressive"],"default":"random"},
     "adaptive":{"type":"boolean","default":false},
+    "bundle":{"type":"boolean"},"inline":{"type":"boolean"},
     "denoise":{"enum":[false,true,"guided"],"default":false}
     })
 }
@@ -158,6 +164,11 @@ struct Settings {
 }
 
 fn settings(args: &Value) -> Result<(Settings, Value), String> {
+    for key in ["bundle", "inline"] {
+        if args.get(key).is_some_and(|v| !v.is_boolean()) {
+            return Err(format!("Invalid render option {key}"));
+        }
+    }
     let fields = schema(&Value::Null, &Value::Null);
     let mut v = json!({});
     for (key, field) in fields.as_object().unwrap() {
@@ -201,14 +212,36 @@ pub fn run(
     source: Value,
     args: &Value,
     replay: Option<Value>,
+    project: Option<Vec<u8>>,
 ) -> Result<Value, String> {
     let start = Instant::now();
     let (options, mut receipt) = settings(args)?;
+    let frame_json = source.to_string();
+    if project.is_some() && frame_json.len() > crate::MAX_SOURCE {
+        return Err("Scene exceeds 32 MB".into());
+    }
+    let scene = parse(&frame_json)?;
+    drop(frame_json);
+    let frame = evaluate(&scene, Some(&source))?;
+    // Encode the GLB before tracing fills missing normals in the shared meshes.
+    let delivery = if let Some(editable) = project {
+        let mut request = receipt.clone();
+        for key in ["replay", "time", "freeze"] {
+            if let Some(v) = args.get(key) {
+                request[key] = v.clone();
+            }
+        }
+        let (glb, instances, meshes) = super::glb::export_frame(&scene, &frame, None)?;
+        let manifest = json!({"version":1,"revision":revision,"request":request,
+            "instances":instances,"meshes":meshes});
+        Some((editable, glb, manifest))
+    } else {
+        None
+    };
     if let Some(info) = replay {
         receipt["replay"] = info;
     }
-    let scene = parse(&source.to_string())?;
-    let packet = encode(&scene, &source, &options)?;
+    let packet = encode(&scene, &source, frame, &options)?;
     let mut pixels = vec![[0f32; 4]; (options.width * options.height) as usize];
     let mut guides = (receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
     let mut error = [0u8; 256];
@@ -250,6 +283,7 @@ pub fn run(
     receipt["threads"] = json!(threads);
     receipt["elapsedMs"] = json!(start.elapsed().as_secs_f64() * 1000.);
     receipt["revision"] = json!(revision);
+    drop(guides);
     let dir = crate::output_dir("renders", &format!("r{revision}")).map_err(|e| e.to_string())?;
     let png = dir.join("render.png");
     let mut shot = receipt.clone();
@@ -260,15 +294,31 @@ pub fn run(
         .as_millis());
     shot["scene"] = source;
     let pending = dir.join("pending.json");
-    if let Err(e) = fs::write(&png, bytes)
-        .and_then(|_| fs::write(&pending, shot.to_string()))
-        .and_then(|_| fs::rename(&pending, dir.join("shot.json")))
-    {
+    let manifest = dir.join("delivery.json");
+    // The gallery reads shot.json only after every requested file is complete.
+    let publish = || -> std::io::Result<()> {
+        fs::write(&png, &bytes)?;
+        if let Some((editable, glb, mut metadata)) = delivery {
+            let hash = |bytes: &[u8]| format!("{:x}", Sha256::digest(bytes));
+            metadata["sha256"] = json!({"scene.json":hash(&editable),"render.png":hash(&bytes),"model.glb":hash(&glb)});
+            fs::write(dir.join("scene.json"), editable)?;
+            fs::write(dir.join("model.glb"), glb)?;
+            fs::write(&manifest, metadata.to_string())?;
+        }
+        fs::write(&pending, shot.to_string())?;
+        fs::rename(&pending, dir.join("shot.json"))
+    };
+    if let Err(e) = publish() {
         let _ = fs::remove_dir_all(&dir);
         return Err(e.to_string());
     }
+    if args["bundle"] == true {
+        receipt = json!({"revision":revision,"manifest":manifest});
+    }
     receipt["renderId"] = shot["id"].take();
-    receipt["png"] = json!(png);
+    if args["bundle"] != true || args["inline"] == true {
+        receipt["png"] = json!(png);
+    }
     Ok(receipt)
 }
 

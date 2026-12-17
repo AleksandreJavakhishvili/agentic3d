@@ -100,6 +100,14 @@ pub fn export(source: &str, playback: Option<Motion>) -> Result<(Vec<u8>, usize,
     }
     let scene = parse(source)?;
     let frame = evaluate(&scene, None)?;
+    export_frame(&scene, &frame, playback)
+}
+
+pub(super) fn export_frame(
+    scene: &super::Scene,
+    frame: &super::Frame<'_>,
+    playback: Option<Motion>,
+) -> Result<(Vec<u8>, usize, usize), String> {
     let title = scene.name.trim();
     let mut buffer = Buffer::default();
     let mut geometries = BTreeMap::new();
@@ -115,7 +123,12 @@ pub fn export(source: &str, playback: Option<Motion>) -> Result<(Vec<u8>, usize,
         json!({"name":title,"scale":[0.001,0.001,0.001],"rotation":[-q,0,0,q],
         "children":(1..=frame.instances.len()).collect::<Vec<_>>()}),
     );
-    for part in &frame.instances {
+    // The tracer needs authored order. Keep generated geometry first and
+    // order named parts canonically for reproducible standalone GLBs.
+    let mut ordered: Vec<_> = frame.instances.iter().collect();
+    let generated = ordered.len() - scene.parts.len();
+    ordered[generated..].sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    for part in ordered {
         let name = &part.name;
         let pose = &part.pose;
         let key = (part.mesh, part.material);
@@ -154,7 +167,7 @@ pub fn export(source: &str, playback: Option<Motion>) -> Result<(Vec<u8>, usize,
     let mut doc = json!({"asset":{"version":"2.0","generator":"Agentic3D"},"scene":0,
         "scenes":[{"name":title,"nodes":[0]}]});
     if let Some(playback) = playback {
-        motion::encode(&scene, playback, &mut nodes, &mut buffer, &mut doc)?;
+        motion::encode(scene, playback, &mut nodes, &mut buffer, &mut doc)?;
     }
     doc["nodes"] = Value::Array(nodes);
     doc["meshes"] = Value::Array(meshes);
