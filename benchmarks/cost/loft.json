@@ -1,0 +1,21 @@
+{
+  "encoding": "o200k_base",
+  "explicit": {
+    "total": 151,
+    "requests": [
+      130
+    ],
+    "responses": [
+      21
+    ]
+  },
+  "derived": {
+    "total": 132,
+    "requests": [
+      111
+    ],
+    "responses": [
+      21
+    ]
+  }
+}

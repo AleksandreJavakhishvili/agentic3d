@@ -58,6 +58,10 @@ Timing covers the winner-only request through receipt of the path. [Counts](rigs
 
 The first ring pair matched in every RGB channel. The lamp winners scored 99.987 and 99.978 with mean absolute channel difference 0.011 and peak 30 on a 0–255 scale. These preview results do not establish a visual preference. The native search supports final-quality checks below. Extra camera-fill refinement remains available in the full host.
 
+## Derive loft placement
+
+[One scripted housing edit](loft.mjs) used [132 serialized tokens instead of 151](loft.json) with derived placement, a 12.6% reduction. The request fell from 130 to 111 tokens. Each response used 21. Both saved the same placement, exported one 40-triangle solid in faceted STEP and STL, and produced identical STL data after the header. The measurement excludes setup and verification. It covers one MCP exchange and does not predict total agent usage. Reproduce with `uv run --script benchmarks/cost/discovery.py loft` after building the release CLI.
+
 ## Derive sweep placement
 
 Run `uv run --script benchmarks/cost/discovery.py bands` after a release build. The [serialized counts](bands.json) cover one MCP replacement with `select:[]` per input. Each reply used 21 tokens. The shorter request omits only position and dimensions on sweep bands whose original transforms came from the authored path.

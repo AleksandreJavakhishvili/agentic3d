@@ -7,9 +7,14 @@ fn text(pixels: &mut [u32], x: usize, y: usize, scale: usize, color: u32, messag
         if left + 8 * scale > WIDTH || y + 8 * scale > HEIGHT {
             break;
         }
-        let glyph = BASIC_FONTS
-            .get(ch)
-            .unwrap_or_else(|| BASIC_FONTS.get('?').unwrap());
+        let glyph = match ch {
+            '•' => [0, 0, 0x18, 0x3c, 0x3c, 0x18, 0, 0],
+            '·' => [0, 0, 0, 0x18, 0x18, 0, 0, 0],
+            '–' | '—' => BASIC_FONTS.get('-').unwrap(),
+            _ => BASIC_FONTS
+                .get(ch)
+                .unwrap_or_else(|| BASIC_FONTS.get('?').unwrap()),
+        };
         for (j, bits) in glyph.iter().enumerate() {
             for k in 0..8 {
                 if bits & (1 << k) == 0 {

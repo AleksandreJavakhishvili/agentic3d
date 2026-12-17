@@ -297,6 +297,14 @@ The player maps horizontal input to steering, vertical input to throttle and hel
 
 After a release build, run `node --import tsx tools/native-vehicle-parity.mjs` for eight comparisons against the SDK. Node runs the comparison harness. The Rust replay command runs with an empty executable search path.
 
+Run `node --import tsx tools/native-vehicle-parity.mjs --solara` to test the detailed [Solara coupe](../examples/solara.ts). The same controls take the coupe through both gates at tick 264. The check also compares the world transforms of both loft panels and each wheel and rim. To export a playable copy, use the [browser player build](#save-a-playable-revision) and set `AGENTIC3D_WEB_PLAYER` as described above. The SDK constructs the initial fixture once. Its saved JSON and exported HTML run independently.
+
+```sh
+node --import tsx --input-type=module -e 'import {solara} from "./examples/solara.ts"; console.log(JSON.stringify(solara()))' |
+  jq --slurpfile tape examples/replays/canal-sprint.json '{scene:.,winningInputs:$tape[0].inputs}' |
+  native-agent/target/release/agentic3d export_game -
+```
+
 ### Measure impacts and trigger game rules
 
 Use `impactLog` in `simulate` or `trace.impactLog` in `replay_game`. It records solved impulses even between sampled poses. Set `pair` to two distinct body names in either order. Use inclusive `minClosingMmS`, `maxClosingMmS`, `minNormalImpulseKgMmS` and `maxNormalImpulseKgMmS` bounds. Pages have their own `offset` and `limit` (1–1000, default 100), with `total` and `nextOffset` in the response.
@@ -1001,6 +1009,30 @@ Set `sweepSpans` to a half-open range of path intervals. The example below uses 
 ```
 
 Use this object as `edit.changes` with the default lamp materials. Mesh contact surfaces collide only with the selected triangles. STEP and STL require all spans exactly once in one world pose. Filtering out a band by material rejects the incomplete shell. See the [desk lamp check](../benchmarks/cost/README.md#derive-sweep-placement).
+
+### Loft a solid through sections
+
+A loft connects convex XY profiles along increasing Z. Use 2–64 sections with the same 3–32 points per section, counterclockwise and aligned from one section to the next. Omit the repeated closing point. This edit creates a housing 12 mm wide, 8 mm deep and 9 mm tall.
+
+```json
+{
+  "shapes": {
+    "taper": {
+      "kind": "loft",
+      "rounding": 1,
+      "sections": [
+        {"z":0,"profile":[[-6,-4],[6,-4],[6,4],[-6,4]]},
+        {"z":9,"profile":[[-4,-2],[4,-2],[4,2],[-4,2]]}
+      ]
+    }
+  },
+  "parts": {"housing":{"shape":"procedural","asset":"taper","material":"base"}}
+}
+```
+
+Use the object as `edit.changes` with the default lamp materials. Omitting both placement fields stores the sampled bounds as position and dimensions for a new part or prefab child. Later edits preserve the stored transform. For rounded panels the sampled outline can lie inside the control points.
+
+Set `rounding` from 1–12 for perimeter sampling and `steps` from 1–16 for intervals between sections. Both default to 4. A value of 1 preserves corners or directly connects adjacent stations, respectively. Optional `creaseAngle` controls smoothing in degrees from 0 to 180. The generator limits the unsplit mesh to 65,536 vertices including cap centers. [See the measured edit and CAD checks](../benchmarks/cost/README.md#derive-loft-placement).
 
 ### Revolved and rounded shapes
 

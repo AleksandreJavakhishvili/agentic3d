@@ -1,5 +1,6 @@
 //! Source-space indexed geometry. Validate at the same precision as GLB.
 pub(super) mod lathe;
+pub(super) mod loft;
 pub(super) mod obj;
 pub(super) mod sweep;
 
@@ -58,6 +59,12 @@ fn triple(v: &[f64], i: u32) -> Vector {
     [v[k], v[k + 1], v[k + 2]]
 }
 impl Asset {
+    pub(super) fn placement(&self) -> Result<(Vector, Vector), String> {
+        let bounds = self.bounds()?;
+        let center = std::array::from_fn(|i| bounds.min[i] + 0.5 * bounds.extent[i]);
+        Ok((center, bounds.extent))
+    }
+
     fn bounds(&self) -> Result<Bounds, String> {
         let n = self.positions.len();
         if !(9..=3 * MAX_VERTICES).contains(&n)

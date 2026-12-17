@@ -748,9 +748,8 @@ mod boxes;
 mod crossing;
 mod geometry;
 mod groom;
-mod loft;
 #[cfg(any(feature = "node", target_arch = "wasm32", test))]
-use agentic3d_geometry::plate;
+use agentic3d_geometry::{loft, plate};
 mod pair_reference;
 mod rolling_reference;
 #[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]

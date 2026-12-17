@@ -1,3 +1,4 @@
+pub mod loft;
 pub mod plate;
 pub mod band;
 pub mod cuts;

@@ -1,4 +1,4 @@
-// From studio: node --import tsx tools/native-vehicle-parity.mjs [--sdk-only]
+// From studio: node --import tsx tools/native-vehicle-parity.mjs [--sdk-only] [--solara]
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -10,7 +10,10 @@ import { evaluate } from '../src/scene.ts'
 
 const sdkOnly = process.argv.includes('--sdk-only')
 const bin = 'native-agent/target/release/agentic3d' + (process.platform === 'win32' ? '.exe' : '')
-const scene = JSON.parse(readFileSync('examples/canal-sprint.json', 'utf8'))
+const coupe = process.argv.includes('--solara')
+const scene = coupe
+  ? (await import('../examples/solara.ts')).solara()
+  : JSON.parse(readFileSync('examples/canal-sprint.json', 'utf8'))
 const { inputs } = recording.parse(
   JSON.parse(readFileSync('examples/replays/canal-sprint.json', 'utf8')),
 )
@@ -30,6 +33,7 @@ const cases = {
 // Absolute tolerances in the public report's units. Keep controls and contact IDs exact.
 const tolerances = {
   centerMm: 1e-6,
+  transform: 1e-6,
   compressionMm: 1e-7,
   steerDeg: 1e-8,
   rollRad: 1e-6,
@@ -79,7 +83,8 @@ try {
     assert.ok(center.length === 3 && center.every(Number.isFinite))
     for (const wheel of vehicle.wheels)
       for (const field of Object.keys(tolerances))
-        if (field !== 'centerMm') assert.ok(Number.isFinite(wheel[field]), name + ' SDK ' + field)
+        if (field !== 'centerMm' && field !== 'transform')
+          assert.ok(Number.isFinite(wheel[field]), name + ' SDK ' + field)
     if (name === 'winning') {
       assert.equal(result.status, 'won')
       assert.equal(result.score, scene.game.goal)
@@ -96,13 +101,41 @@ try {
     assert.equal(vehicle.steer, last.x, name)
     console.log('SDK', name, result.ticks, result.status, result.score, center)
     if (sdkOnly) continue
-    const actual = JSON.parse(
-      execFileSync(bin, ['replay_game', '-'], {
-        input: JSON.stringify({ scene, inputs }),
-        env: { ...process.env, AGENTIC3D_HOME: home, PATH: '' },
-      }),
-    )
-    compare(name, actual, result, center)
+    const run = (options = {}) =>
+      JSON.parse(
+        execFileSync(bin, ['replay_game', '-'], {
+          input: JSON.stringify({ scene, inputs, ...options }),
+          env: { ...process.env, AGENTIC3D_HOME: home, PATH: '' },
+        }),
+      )
+    compare(name, run(), result, center)
+    // Compare the entire world matrix, including orientation and scale, for
+    // both loft panels, all wheel roots and one attached rim per wheel.
+    if (coupe) {
+      const watch = [
+        'part4',
+        'part5',
+        'part31',
+        'part32',
+        'part56',
+        'part57',
+        'part105',
+        'part106',
+        'part130',
+        'part131',
+      ]
+      const trace = run({ trace: { watch, sampleTicks: [result.ticks] } })
+      const last = trace.samples.at(-1)
+      assert.equal(last.tick, result.ticks)
+      for (const id of watch) {
+        assert.equal(last.objects[id].visible, true)
+        const matrix = last.objects[id].matrix
+        assert.equal(matrix.length, 16)
+        matrix.forEach((v, i) =>
+          measure('transform', v, result.transforms[id][i], name + '.' + id + '[' + i + ']'),
+        )
+      }
+    }
   }
 } finally {
   if (home) rmSync(home, { recursive: true, force: true })

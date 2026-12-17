@@ -45,6 +45,8 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
                     .unwrap()
                     .entry("segments")
                     .or_insert(json!(super::asset::lathe::segments()));
+            } else if shape["kind"] == "loft" {
+                super::asset::loft::defaults(shape);
             } else if shape["kind"] == "extrude" {
                 super::extrude::defaults(shape);
             } else if shape["kind"] == "plate" {
@@ -60,12 +62,12 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
             }
         }
     }
-    sweep_placements(scene)
+    procedural_placements(scene)
 }
 
 // Expand omitted transforms into ordinary project fields at the authoring
 // boundary. A slice always uses the full sweep's bounds, including caps.
-fn sweep_placements(scene: &mut Value) -> Result<(), String> {
+fn procedural_placements(scene: &mut Value) -> Result<(), String> {
     fn pending(part: &Value) -> Option<&str> {
         if part["shape"] == "procedural"
             && part.get("position").is_none()
@@ -93,12 +95,16 @@ fn sweep_placements(scene: &mut Value) -> Result<(), String> {
             if placements.contains_key(asset) {
                 continue;
             }
-            if let Some(value) = shapes.get(asset).filter(|v| v["kind"] == "sweep") {
-                if let Profile::Sweep(sweep) =
-                    Profile::deserialize(value).map_err(|e| e.to_string())?
-                {
-                    placements.insert(asset.to_owned(), sweep.placement()?);
-                }
+            if let Some(value) = shapes
+                .get(asset)
+                .filter(|v| v["kind"] == "sweep" || v["kind"] == "loft")
+            {
+                let source = match Profile::deserialize(value).map_err(|e| e.to_string())? {
+                    Profile::Sweep(s) => s.asset()?,
+                    Profile::Loft(s) => s.asset()?,
+                    _ => continue,
+                };
+                placements.insert(asset.to_owned(), source.placement()?);
             }
         }
     }
@@ -194,6 +200,7 @@ pub(crate) fn describe_generators() -> Value {
 pub(super) enum Profile {
     Diamond(Diamond),
     Sweep(super::asset::sweep::Sweep),
+    Loft(super::asset::loft::Loft),
     Lathe(super::asset::lathe::Lathe),
     Extrude(super::extrude::Extrude),
     Plate(super::plate::Plate),
@@ -211,6 +218,7 @@ impl Profile {
         match self {
             Self::Diamond(d) => d.geometry(),
             Self::Sweep(p) => p.geometry(),
+            Self::Loft(p) => p.geometry(),
             Self::Lathe(p) => p.geometry(),
             Self::Extrude(p) => p.geometry(),
             Self::Plate(p) => p.geometry(),

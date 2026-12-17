@@ -1,3 +1,4 @@
+import { tsImport } from 'tsx/esm/api'
 import { extrusionCatch, meshCatch } from '../verification/mesh-catch.mjs'
 import { tiltingPlatform, landingHeight } from '../verification/tilting-platform.mjs'
 import { turningBridge } from '../verification/turning-bridge.mjs'
@@ -71,13 +72,15 @@ try {
   }
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
-  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay', 'lantern-run', 'signal-run', 'beacon-steps', 'skywell', 'tide-dial', 'porter', 'switchline', 'canal-sprint']) {
-    const file = 'examples/' + name + '.json'
-    const scene = read(file)
-    const { inputs } = read('examples/replays/' + name + '.json')
+  for (const name of ['orchard', 'tempo', 'prism-lock', 'glide-relay', 'lantern-run', 'signal-run', 'beacon-steps', 'skywell', 'tide-dial', 'porter', 'switchline', 'canal-sprint', 'solara']) {
+    const scene = name === 'solara'
+      ? (await tsImport('../examples/solara.ts', import.meta.url)).solara()
+      : read('examples/' + name + '.json')
+    const route = name === 'solara' ? 'canal-sprint' : name
+    const { inputs } = read('examples/replays/' + route + '.json')
     const expected = JSON.parse(
       execFileSync(cli, ['replay_game', '-'], {
-        input: JSON.stringify({ scene: read(file), inputs }),
+        input: JSON.stringify({ scene, inputs }),
       }),
     )
     let source = { scene }

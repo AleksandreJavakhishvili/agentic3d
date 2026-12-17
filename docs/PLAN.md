@@ -6,7 +6,7 @@
 
 [Native saved projects](../native-agent/README.md#start-from-a-saved-project) support scoped discovery, digest checks and a first edit in the import transaction.
 
-[Offline Rust game packaging](DESKTOP.md#offline-rust-games-in-the-browser) shares the native session, replay validation, CPU viewport and GPU draw data with WebAssembly. Nine recorded games check platform parity, including [Signal Run](../examples/signal-run.json) with [nonblocking primitive sensors](../native-agent/README.md#inspect-a-shape-sensor). Hardware testing covers WebGPU and recovery after device loss. [Live recordings](DESKTOP.md#record-and-rewind-a-game) transfer between the Rust player, WebAssembly and headless replay. Broader sandbox support remains open.
+[Offline Rust game packaging](DESKTOP.md#offline-rust-games-in-the-browser) shares the native session, replay validation, CPU viewport and GPU draw data with WebAssembly. Thirteen recorded games check platform parity, including [Signal Run](../examples/signal-run.json) with [nonblocking primitive sensors](../native-agent/README.md#inspect-a-shape-sensor). Hardware testing covers WebGPU and recovery after device loss. [Live recordings](DESKTOP.md#record-and-rewind-a-game) transfer between the Rust player, WebAssembly and headless replay. Broader sandbox support remains open.
 
 [Original objective and follow-up](GOAL.md) · [Evidence and limits](STATUS.md)
 
@@ -38,7 +38,7 @@ Native and WebAssembly builds share Rust mesh clipping, support hulls, signed lo
 
 ## Vehicle and interactive scene progress
 
-[Canal Sprint](../native-agent/README.md#drive-a-vehicle) exercises the Rust game session from input through wheel poses and replay telemetry. Next, port the loft generator so the same session can load the Solara coupe body. Verify cross-section geometry, attached rims and the two-gate replay before counting the coupe as supported.
+[Canal Sprint](../native-agent/README.md#drive-a-vehicle) exercises the Rust game session from input through wheel poses and replay telemetry. [Lofts](../native-agent/README.md#loft-a-solid-through-sections) now use a shared geometry kernel. Solara exercises both body panels, four tire and rim pairs and the two-gate route. The SDK still constructs the initial Solara fixture. A useful next comparison is the cost of an agent editing a panel and delivering a verified playable revision from saved JSON.
 
 The shared Rust wheel solver prepares contacts, predicts motion and reduces body loads. Agent-authored art can be attached with automatic wheel mounts and sag compensation. [Range 72](RANGE.md) exercises a separate SI vehicle controller and a reusable Rust solver for multi-region deformation. Off-center impulse, angular response, simultaneous energy limits and all four chassis faces have regression tests. The contact-based SDK and Range 72 account for translation and spin of moving targets using paired velocity samples. Next compare contact histories across vehicle controllers and quantify errors from full-step sampling in multi-impact cases. Keep visual mesh fidelity and mechanical validation separate. Ringside demonstrates pointer-driven camera depth on another assembly.
 

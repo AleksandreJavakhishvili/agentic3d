@@ -219,7 +219,7 @@ impl Sweep {
         Ok((rings, closed, twist))
     }
 
-    fn asset(&self) -> Result<Asset, String> {
+    pub(in crate::scene) fn asset(&self) -> Result<Asset, String> {
         let (rings, closed, twist) = self.sections()?;
         let n = self.segments;
         let mut positions = Vec::new();
@@ -266,11 +266,6 @@ impl Sweep {
             normals: None,
             reference: None,
         })
-    }
-
-    pub(in crate::scene) fn placement(&self) -> Result<(Vector, Vector), String> {
-        let bounds = self.asset()?.bounds()?;
-        Ok((add(bounds.min, bounds.extent, 0.5), bounds.extent))
     }
 
     pub(in crate::scene) fn geometry(&self) -> Result<Geometry, String> {
