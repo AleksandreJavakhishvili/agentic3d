@@ -10,6 +10,24 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
+## Submit generated scenes
+
+Pass large requests through stdin. With Python, this keeps the entire scene out of an exception when a command fails.
+
+```python
+import json, subprocess
+
+def replace(agent, scene, base):
+    request = {"base": base, "label": "Design", "scene": scene, "deliver": {"preview": True}}
+    result = subprocess.run([agent, "replace", "-"], input=json.dumps(request),
+                            text=True, capture_output=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip())
+    return json.loads(result.stdout)
+```
+
+A procedural part uses the bare key. For a profile stored at `shapes.rim`, write `"shape":"procedural","asset":"rim"`. The same rule applies to mesh keys under `assets`.
+
 ## Quick preview
 
 ```sh

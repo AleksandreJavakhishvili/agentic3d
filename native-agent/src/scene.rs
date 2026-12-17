@@ -307,6 +307,30 @@ fn validate_surfaces(materials: &Names<Material>, lights: &Names<Light>) -> Resu
     }
     Ok(())
 }
+// Return one actionable correction without echoing the input or listing every asset.
+fn part_asset<'a, T>(
+    part: &str,
+    asset: Option<&str>,
+    collection: &str,
+    records: &'a Names<T>,
+) -> Result<&'a T, String> {
+    if let Some(key) = asset {
+        if let Some(value) = records.get(key) {
+            return Ok(value);
+        }
+        if let Some(short) = key
+            .strip_prefix(collection)
+            .and_then(|suffix| suffix.strip_prefix('.'))
+            .filter(|s| records.contains_key(*s))
+        {
+            return Err(format!(
+                r#"parts.{part}.asset: use "{short}" instead of "{key}""#
+            ));
+        }
+    }
+    Err(format!("parts.{part}.asset must be a key in {collection}"))
+}
+
 impl Scene {
     fn validate(&self) -> Result<(), String> {
         if let Some(Object(clip)) = &self.animation {
@@ -350,19 +374,9 @@ impl Scene {
                 return Err(format!("Expected sweep for {name}"));
             }
             if p.shape == Shape::Mesh {
-                if !p
-                    .asset
-                    .as_ref()
-                    .is_some_and(|key| self.assets.contains_key(key))
-                {
-                    return Err(format!("Missing mesh asset for {name}"));
-                }
+                part_asset(name, p.asset.as_deref(), "assets", &self.assets)?;
             } else if p.shape == Shape::Procedural {
-                let profile = p
-                    .asset
-                    .as_ref()
-                    .and_then(|key| self.shapes.get(key))
-                    .ok_or_else(|| format!("Missing procedural asset for {name}"))?;
+                let profile = part_asset(name, p.asset.as_deref(), "shapes", &self.shapes)?;
                 if let Some([from, to]) = p.sweep_spans {
                     if !matches!(profile,generators::Profile::Sweep(s) if from<to && to<=s.spans())
                     {
@@ -782,6 +796,26 @@ mod tests {
             "materials":{"clay":{"kind":"matte","color":"#cccccc","roughness":0.5}},
             "parts":{"base":{"shape":"box","material":"clay","position":[1,2,3],"dimensions":[8,6,4]}}
         })
+    }
+
+    #[test]
+    fn bad_asset_paths_suggest_only_existing_keys() {
+        let records = Names::from([("rim".into(), 42)]);
+        for collection in ["assets", "shapes"] {
+            let resolve = |key| part_asset("wheel", key, collection, &records);
+            assert_eq!(resolve(Some("rim")), Ok(&42));
+            let path = format!("{collection}.rim");
+            assert_eq!(
+                resolve(Some(&path)).unwrap_err(),
+                format!(r#"parts.wheel.asset: use "rim" instead of "{path}""#)
+            );
+            for key in [None, Some("unknown"), Some("other.rim")] {
+                assert_eq!(
+                    resolve(key).unwrap_err(),
+                    format!("parts.wheel.asset must be a key in {collection}")
+                );
+            }
+        }
     }
 
     fn unpack(bytes: &[u8]) -> Value {

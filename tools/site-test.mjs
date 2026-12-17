@@ -10,14 +10,14 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
   assert.equal(await page.locator('#sculta tbody tr').count(), 5)
-  assert.equal(await page.locator('#compare table').count(), 5)
+  assert.equal(await page.locator('#compare table').count(), 6)
   for (const width of [320, 390, 820, 1360]) {
     await page.setViewportSize({ width, height: 840 })
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       String(width),
     )
-    for (const id of ['squat', 'portrait', 'songbird', 'gesture']) {
+    for (const id of ['squat', 'portrait', 'songbird', 'rover', 'gesture']) {
       const button = page.locator(`[aria-controls="${id}"]`)
       await button.click()
       assert.equal(await button.getAttribute('aria-pressed'), 'true')

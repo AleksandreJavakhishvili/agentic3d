@@ -1,6 +1,6 @@
 # Agentic3D implementation plan
 
-[Songbird comparison](../benchmarks/songbird/README.md) exposed rough enamel, uneven brass highlights and segmented winding keys. Closed lathe outlines now cover hollow parts. [Reflection detail](../benchmarks/gloss/README.md) improved highlight and edge error. [Matte reconstruction](../benchmarks/matte/README.md) reduced seed variation but reviewers preferred the earlier character detail. Next check if authored detail survives in complete fresh authoring sessions and measure delivery cost.
+[Songbird comparison](../benchmarks/songbird/README.md) exposed rough enamel, uneven brass highlights and segmented winding keys. Closed lathe outlines now cover hollow parts. [Reflection detail](../benchmarks/gloss/README.md) improved highlight and edge error. [Matte reconstruction](../benchmarks/matte/README.md) reduced seed variation but reviewers preferred the earlier character detail. [Rover authoring](../benchmarks/rover/README.md) preserved every original triangle stream, but lost both blind pairs. Next measure compact authoring of conforming surface details and reduce studio backdrop grain.
 
 [Combined preview delivery](../benchmarks/combine/README.md) covers approved finish and lighting choices from two previews.
 

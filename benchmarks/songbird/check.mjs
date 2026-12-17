@@ -6,7 +6,7 @@ import { PNG } from 'pngjs'
 import { usage } from '../../tools/agent-cost.mjs'
 import validator from 'gltf-validator'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
-import { Box3 } from 'three'
+import { Box3, Vector3 } from 'three'
 const hash = (bytes) => createHash('sha256').update(bytes).digest('hex')
 async function inspect(home, stage, ext) {
   const prefix = join(home, stage)
@@ -23,6 +23,7 @@ async function inspect(home, stage, ext) {
   }
   const glb = prefix + '.glb'
   const shapes = new Map()
+  const surfaces = new Map()
   if (existsSync(glb)) {
     const bytes = readFileSync(glb)
     const { issues } = await validator.validateBytes(bytes)
@@ -30,7 +31,7 @@ async function inspect(home, stage, ext) {
     row.errors = issues.numErrors
     row.warnings = issues.numWarnings
     if (!row.errors) {
-      const { scene } = await loadGlb(glb)
+      const { scene } = await loadGlb(glb, { geometryOnly: true })
       scene.updateMatrixWorld()
       let triangles = 0
       scene.traverse((obj) => {
@@ -38,6 +39,21 @@ async function inspect(home, stage, ext) {
         const { position } = obj.geometry.attributes
         const count = obj.geometry.index?.count ?? position.count
         triangles += count / 3
+        // Hash world-space triangle streams independently of node and material names.
+        // Changes to vertex order can conservatively report a changed mesh.
+        const digest = createHash('sha256')
+        const vertex = new Vector3()
+        const encoded = Buffer.alloc(24)
+        for (let i = 0; i < count; i++) {
+          vertex
+            .fromBufferAttribute(position, obj.geometry.index?.getX(i) ?? i)
+            .applyMatrix4(obj.matrixWorld)
+          for (let axis = 0; axis < 3; axis++)
+            encoded.writeDoubleLE(vertex.getComponent(axis) || 0, 8 * axis)
+          digest.update(encoded)
+        }
+        const signature = digest.digest('hex')
+        surfaces.set(signature, (surfaces.get(signature) ?? 0) + 1)
         const box = new Box3().setFromObject(obj)
         const key = JSON.stringify([box.min, box.max, count])
         shapes.set(key, (shapes.get(key) ?? 0) + 1)
@@ -46,7 +62,7 @@ async function inspect(home, stage, ext) {
       row.meshes = [...shapes.values()].reduce((a, b) => a + b, 0)
     }
   }
-  return { row, shapes }
+  return { row, shapes, surfaces }
 }
 const args = process.argv.slice(2)
 const results = []
@@ -81,6 +97,10 @@ while (args.length) {
     engine,
     ...session,
     retainedBoundsAndCounts: kept,
+    retainedTriangleStreams: [...first.surfaces].reduce(
+      (n, [k, count]) => n + Math.min(count, revised.surfaces.get(k) ?? 0),
+      0,
+    ),
     first: first.row,
     revised: revised.row,
   })

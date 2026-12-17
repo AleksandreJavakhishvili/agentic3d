@@ -1,0 +1,4489 @@
+{
+  "version": 1,
+  "name": "Pip",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "Porcelain": {
+      "kind": "matte",
+      "color": "#fff0cf",
+      "roughness": 0.26
+    },
+    "CreamTrim": {
+      "kind": "matte",
+      "color": "#d5be98",
+      "roughness": 0.32
+    },
+    "Lacquer": {
+      "kind": "matte",
+      "color": "#ed4939",
+      "roughness": 0.215
+    },
+    "Bezel": {
+      "kind": "matte",
+      "color": "#852b26",
+      "roughness": 0.29
+    },
+    "Glass": {
+      "kind": "matte",
+      "color": "#101e29",
+      "roughness": 0.145
+    },
+    "Mint": {
+      "kind": "matte",
+      "color": "#75ffdb",
+      "roughness": 0.18
+    },
+    "Glow": {
+      "kind": "matte",
+      "color": "#effffa",
+      "roughness": 0.22
+    },
+    "Tire": {
+      "kind": "matte",
+      "color": "#282a30",
+      "roughness": 0.52
+    },
+    "WheelInset": {
+      "kind": "matte",
+      "color": "#16191e",
+      "roughness": 0.38
+    },
+    "Graphite": {
+      "kind": "matte",
+      "color": "#38404a",
+      "roughness": 0.27
+    },
+    "Brass": {
+      "kind": "metal",
+      "color": "#e5a54b",
+      "roughness": 0.255
+    },
+    "Champagne": {
+      "kind": "metal",
+      "color": "#ffce78",
+      "roughness": 0.23
+    },
+    "Studio": {
+      "kind": "matte",
+      "color": "#e4e8eb",
+      "roughness": 0.78
+    },
+    "Cobalt": {
+      "kind": "matte",
+      "color": "#123DA9",
+      "roughness": 0.215
+    }
+  },
+  "shapes": {
+    "round0": {
+      "kind": "roundedBox",
+      "size": [
+        62,
+        97,
+        20
+      ],
+      "radius": 9,
+      "segments": 7
+    },
+    "round1": {
+      "kind": "roundedBox",
+      "size": [
+        74,
+        108,
+        36
+      ],
+      "radius": 13,
+      "segments": 7
+    },
+    "round2": {
+      "kind": "roundedBox",
+      "size": [
+        55,
+        77,
+        4
+      ],
+      "radius": 1.95,
+      "segments": 7
+    },
+    "round3": {
+      "kind": "roundedBox",
+      "size": [
+        54,
+        76,
+        4
+      ],
+      "radius": 1.98,
+      "segments": 7
+    },
+    "round4": {
+      "kind": "roundedBox",
+      "size": [
+        2,
+        4.9,
+        14
+      ],
+      "radius": 0.99,
+      "segments": 7
+    },
+    "round5": {
+      "kind": "roundedBox",
+      "size": [
+        1.3,
+        3.3,
+        12
+      ],
+      "radius": 0.64,
+      "segments": 7
+    },
+    "round6": {
+      "kind": "roundedBox",
+      "size": [
+        50,
+        5,
+        14
+      ],
+      "radius": 2.49,
+      "segments": 7
+    },
+    "round7": {
+      "kind": "roundedBox",
+      "size": [
+        47,
+        5,
+        11.5
+      ],
+      "radius": 2.45,
+      "segments": 7
+    },
+    "rubber": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -11
+        ],
+        [
+          16,
+          -11
+        ],
+        [
+          18,
+          -10.7
+        ],
+        [
+          20,
+          -9.7
+        ],
+        [
+          21.4,
+          -8
+        ],
+        [
+          22,
+          -6
+        ],
+        [
+          22,
+          6
+        ],
+        [
+          21.4,
+          8
+        ],
+        [
+          20,
+          9.7
+        ],
+        [
+          18,
+          10.7
+        ],
+        [
+          16,
+          11
+        ],
+        [
+          0,
+          11
+        ]
+      ]
+    },
+    "round9": {
+      "kind": "roundedBox",
+      "size": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "radius": 1.35,
+      "segments": 3
+    },
+    "round10": {
+      "kind": "roundedBox",
+      "size": [
+        79,
+        44,
+        49
+      ],
+      "radius": 13,
+      "segments": 10
+    },
+    "round11": {
+      "kind": "roundedBox",
+      "size": [
+        68,
+        20,
+        39
+      ],
+      "radius": 8.3,
+      "segments": 10
+    },
+    "round12": {
+      "kind": "roundedBox",
+      "size": [
+        65,
+        20,
+        36
+      ],
+      "radius": 8,
+      "segments": 10
+    },
+    "round13": {
+      "kind": "roundedBox",
+      "size": [
+        10.5,
+        11,
+        19
+      ],
+      "radius": 5.2,
+      "segments": 10
+    }
+  },
+  "parts": {
+    "Seamless": {
+      "shape": "box",
+      "material": "Studio",
+      "position": [
+        0,
+        0,
+        -1
+      ],
+      "dimensions": [
+        1800,
+        1800,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Belly": {
+      "shape": "procedural",
+      "material": "Graphite",
+      "position": [
+        0,
+        0,
+        26
+      ],
+      "dimensions": [
+        62,
+        97,
+        20
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round0"
+    },
+    "Hull": {
+      "shape": "procedural",
+      "material": "Porcelain",
+      "position": [
+        0,
+        0,
+        41
+      ],
+      "dimensions": [
+        74,
+        108,
+        36
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round1"
+    },
+    "Deck": {
+      "shape": "procedural",
+      "material": "CreamTrim",
+      "position": [
+        0,
+        -4,
+        58
+      ],
+      "dimensions": [
+        55,
+        77,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round2"
+    },
+    "DeckCap": {
+      "shape": "procedural",
+      "material": "Porcelain",
+      "position": [
+        0,
+        -4,
+        59
+      ],
+      "dimensions": [
+        54,
+        76,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round3"
+    },
+    "VentRim0": {
+      "shape": "procedural",
+      "material": "CreamTrim",
+      "position": [
+        36.3,
+        -7,
+        44
+      ],
+      "dimensions": [
+        2,
+        4.9,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round4"
+    },
+    "Vent0": {
+      "shape": "procedural",
+      "material": "WheelInset",
+      "position": [
+        36.8,
+        -7,
+        44
+      ],
+      "dimensions": [
+        1.3,
+        3.3,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round5"
+    },
+    "VentRim1": {
+      "shape": "procedural",
+      "material": "CreamTrim",
+      "position": [
+        36.3,
+        0,
+        44
+      ],
+      "dimensions": [
+        2,
+        4.9,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round4"
+    },
+    "Vent1": {
+      "shape": "procedural",
+      "material": "WheelInset",
+      "position": [
+        36.8,
+        0,
+        44
+      ],
+      "dimensions": [
+        1.3,
+        3.3,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round5"
+    },
+    "VentRim2": {
+      "shape": "procedural",
+      "material": "CreamTrim",
+      "position": [
+        36.3,
+        7,
+        44
+      ],
+      "dimensions": [
+        2,
+        4.9,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round4"
+    },
+    "Vent2": {
+      "shape": "procedural",
+      "material": "WheelInset",
+      "position": [
+        36.8,
+        7,
+        44
+      ],
+      "dimensions": [
+        1.3,
+        3.3,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round5"
+    },
+    "FrontRecess": {
+      "shape": "procedural",
+      "material": "CreamTrim",
+      "position": [
+        0,
+        -52,
+        41
+      ],
+      "dimensions": [
+        50,
+        5,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round6"
+    },
+    "FrontGrille": {
+      "shape": "procedural",
+      "material": "Graphite",
+      "position": [
+        0,
+        -52.7,
+        41
+      ],
+      "dimensions": [
+        47,
+        5,
+        11.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round7"
+    },
+    "LampRing-17": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        -17,
+        -55,
+        41
+      ],
+      "dimensions": [
+        8,
+        8,
+        1.8
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "Lamp-17": {
+      "shape": "cylinder",
+      "material": "Glow",
+      "position": [
+        -17,
+        -56,
+        41
+      ],
+      "dimensions": [
+        6,
+        6,
+        1
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "LampRing17": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        17,
+        -55,
+        41
+      ],
+      "dimensions": [
+        8,
+        8,
+        1.8
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "Lamp17": {
+      "shape": "cylinder",
+      "material": "Glow",
+      "position": [
+        17,
+        -56,
+        41
+      ],
+      "dimensions": [
+        6,
+        6,
+        1
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ]
+    },
+    "ForeAxle": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        0,
+        -35,
+        24
+      ],
+      "dimensions": [
+        17,
+        17,
+        96
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightTire": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        44,
+        44,
+        22
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "asset": "rubber"
+    },
+    "ForeRightTread00": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -35.0,
+        46.3
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread01": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -42.62704919616241,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread02": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -49.334163696009824,
+        41.08279108155321
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread03": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -54.31236650439298,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread04": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -56.96121289217224,
+        27.872354361972548
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread05": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -56.96121289217224,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread06": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -54.31236650439298,
+        12.850000000000003
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread07": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -49.33416369600983,
+        6.917208918446793
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread08": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -42.62704919616242,
+        3.0448545564742453
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread09": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -35.0,
+        1.6999999999999993
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread10": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -27.37295080383759,
+        3.0448545564742417
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread11": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -20.665836303990176,
+        6.917208918446789
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread12": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -15.687633495607024,
+        12.849999999999989
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread13": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -13.038787107827762,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread14": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -13.038787107827758,
+        27.87235436197254
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread15": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -15.68763349560702,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread16": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -20.66583630399017,
+        41.082791081553204
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightTread17": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        -27.37295080383759,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeRightWell": {
+      "shape": "cylinder",
+      "material": "WheelInset",
+      "position": [
+        59.4,
+        -35,
+        24
+      ],
+      "dimensions": [
+        32,
+        32,
+        1.2
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightRim": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        60.1,
+        -35,
+        24
+      ],
+      "dimensions": [
+        27.5,
+        27.5,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightRing": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        60.9,
+        -35,
+        24
+      ],
+      "dimensions": [
+        25,
+        25,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightHub": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        61.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        22.7,
+        22.7,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightSocket": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        62.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightButton": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        63.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        7,
+        7,
+        1.7
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightStud0": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        -35.0,
+        32.0
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightStud1": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        -27.39154786963877,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightStud2": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        -30.297717981660213,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightStud3": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        -39.70228201833979,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeRightStud4": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        -42.60845213036123,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "ForeLeftTire": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        44,
+        44,
+        22
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "asset": "rubber"
+    },
+    "ForeLeftTread00": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -35.0,
+        46.3
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread01": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -42.62704919616241,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread02": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -49.334163696009824,
+        41.08279108155321
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread03": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -54.31236650439298,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread04": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -56.96121289217224,
+        27.872354361972548
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread05": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -56.96121289217224,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread06": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -54.31236650439298,
+        12.850000000000003
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread07": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -49.33416369600983,
+        6.917208918446793
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread08": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -42.62704919616242,
+        3.0448545564742453
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread09": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -35.0,
+        1.6999999999999993
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread10": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -27.37295080383759,
+        3.0448545564742417
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread11": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -20.665836303990176,
+        6.917208918446789
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread12": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -15.687633495607024,
+        12.849999999999989
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread13": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -13.038787107827762,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread14": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -13.038787107827758,
+        27.87235436197254
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread15": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -15.68763349560702,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread16": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -20.66583630399017,
+        41.082791081553204
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftTread17": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        -27.37295080383759,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "ForeLeftWell": {
+      "shape": "cylinder",
+      "material": "WheelInset",
+      "position": [
+        -59.4,
+        -35,
+        24
+      ],
+      "dimensions": [
+        32,
+        32,
+        1.2
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftRim": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        -60.1,
+        -35,
+        24
+      ],
+      "dimensions": [
+        27.5,
+        27.5,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftRing": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -60.9,
+        -35,
+        24
+      ],
+      "dimensions": [
+        25,
+        25,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftHub": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        -61.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        22.7,
+        22.7,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftSocket": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        -62.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftButton": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -63.5,
+        -35,
+        24
+      ],
+      "dimensions": [
+        7,
+        7,
+        1.7
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftStud0": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        -35.0,
+        32.0
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftStud1": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        -27.39154786963877,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftStud2": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        -30.297717981660213,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftStud3": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        -39.70228201833979,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "ForeLeftStud4": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        -42.60845213036123,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftAxle": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        0,
+        35,
+        24
+      ],
+      "dimensions": [
+        17,
+        17,
+        96
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightTire": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        44,
+        44,
+        22
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "asset": "rubber"
+    },
+    "AftRightTread00": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        35.0,
+        46.3
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread01": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        27.372950803837586,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread02": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        20.665836303990176,
+        41.08279108155321
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread03": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        15.68763349560702,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread04": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        13.038787107827762,
+        27.872354361972548
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread05": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        13.038787107827762,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread06": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        15.687633495607017,
+        12.850000000000003
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread07": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        20.66583630399017,
+        6.917208918446793
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread08": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        27.372950803837583,
+        3.0448545564742453
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread09": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        35.0,
+        1.6999999999999993
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread10": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        42.62704919616241,
+        3.0448545564742417
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread11": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        49.334163696009824,
+        6.917208918446789
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread12": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        54.312366504392976,
+        12.849999999999989
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread13": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        56.96121289217224,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread14": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        56.96121289217224,
+        27.87235436197254
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread15": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        54.31236650439298,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread16": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        49.33416369600983,
+        41.082791081553204
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightTread17": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        48.5,
+        42.62704919616241,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftRightWell": {
+      "shape": "cylinder",
+      "material": "WheelInset",
+      "position": [
+        59.4,
+        35,
+        24
+      ],
+      "dimensions": [
+        32,
+        32,
+        1.2
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightRim": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        60.1,
+        35,
+        24
+      ],
+      "dimensions": [
+        27.5,
+        27.5,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightRing": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        60.9,
+        35,
+        24
+      ],
+      "dimensions": [
+        25,
+        25,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightHub": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        61.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        22.7,
+        22.7,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightSocket": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        62.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightButton": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        63.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        7,
+        7,
+        1.7
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightStud0": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        35.0,
+        32.0
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightStud1": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        42.60845213036123,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightStud2": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        39.70228201833979,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightStud3": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        30.297717981660217,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftRightStud4": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        62.4,
+        27.39154786963877,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ]
+    },
+    "AftLeftTire": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        44,
+        44,
+        22
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "asset": "rubber"
+    },
+    "AftLeftTread00": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        35.0,
+        46.3
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread01": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        27.372950803837586,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread02": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        20.665836303990176,
+        41.08279108155321
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread03": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        15.68763349560702,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread04": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        13.038787107827762,
+        27.872354361972548
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread05": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        13.038787107827762,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread06": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        15.687633495607017,
+        12.850000000000003
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread07": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        20.66583630399017,
+        6.917208918446793
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread08": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        27.372950803837583,
+        3.0448545564742453
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread09": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        35.0,
+        1.6999999999999993
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread10": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        42.62704919616241,
+        3.0448545564742417
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread11": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        49.334163696009824,
+        6.917208918446789
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread12": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        54.312366504392976,
+        12.849999999999989
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread13": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        56.96121289217224,
+        20.127645638027452
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread14": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        56.96121289217224,
+        27.87235436197254
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread15": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        54.31236650439298,
+        35.150000000000006
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread16": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        49.33416369600983,
+        41.082791081553204
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftTread17": {
+      "shape": "procedural",
+      "material": "Tire",
+      "position": [
+        -48.5,
+        42.62704919616241,
+        44.95514544352576
+      ],
+      "dimensions": [
+        18.6,
+        5.4,
+        3.4
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "asset": "round9"
+    },
+    "AftLeftWell": {
+      "shape": "cylinder",
+      "material": "WheelInset",
+      "position": [
+        -59.4,
+        35,
+        24
+      ],
+      "dimensions": [
+        32,
+        32,
+        1.2
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftRim": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        -60.1,
+        35,
+        24
+      ],
+      "dimensions": [
+        27.5,
+        27.5,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftRing": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -60.9,
+        35,
+        24
+      ],
+      "dimensions": [
+        25,
+        25,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftHub": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        -61.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        22.7,
+        22.7,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftSocket": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        -62.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftButton": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -63.5,
+        35,
+        24
+      ],
+      "dimensions": [
+        7,
+        7,
+        1.7
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftStud0": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        35.0,
+        32.0
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftStud1": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        42.60845213036123,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftStud2": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        39.70228201833979,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftStud3": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        30.297717981660217,
+        17.52786404500042
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "AftLeftStud4": {
+      "shape": "cylinder",
+      "material": "Champagne",
+      "position": [
+        -62.4,
+        27.39154786963877,
+        26.47213595499958
+      ],
+      "dimensions": [
+        2,
+        2,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ]
+    },
+    "Base": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        0,
+        -9,
+        61
+      ],
+      "dimensions": [
+        35,
+        35,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Swivel": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        0,
+        -9,
+        64
+      ],
+      "dimensions": [
+        29,
+        29,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Neck": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        0,
+        -9,
+        68
+      ],
+      "dimensions": [
+        23,
+        23,
+        6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Helmet": {
+      "shape": "procedural",
+      "material": "Cobalt",
+      "position": [
+        0.0,
+        -9.0,
+        93
+      ],
+      "dimensions": [
+        79,
+        44,
+        49
+      ],
+      "rotation": [
+        0,
+        0,
+        17
+      ],
+      "asset": "round10"
+    },
+    "Inset": {
+      "shape": "procedural",
+      "material": "Bezel",
+      "position": [
+        4.093203866118315,
+        -22.388266583482498,
+        93
+      ],
+      "dimensions": [
+        68,
+        20,
+        39
+      ],
+      "rotation": [
+        0,
+        0,
+        17
+      ],
+      "asset": "round11"
+    },
+    "Visor": {
+      "shape": "procedural",
+      "material": "Glass",
+      "position": [
+        4.385575570841052,
+        -23.34457133944553,
+        93
+      ],
+      "dimensions": [
+        65,
+        20,
+        36
+      ],
+      "rotation": [
+        0,
+        0,
+        17
+      ],
+      "asset": "round12"
+    },
+    "Eye-14": {
+      "shape": "procedural",
+      "material": "Mint",
+      "position": [
+        -7.13151210241593,
+        -33.55812564372727,
+        93.5
+      ],
+      "dimensions": [
+        10.5,
+        11,
+        19
+      ],
+      "rotation": [
+        0,
+        0,
+        17
+      ],
+      "asset": "round13"
+    },
+    "Spark-14": {
+      "shape": "sphere",
+      "material": "Glow",
+      "position": [
+        -6.742907016654375,
+        -38.24949922587997,
+        97
+      ],
+      "dimensions": [
+        4.7,
+        4.7,
+        4.7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Eye14": {
+      "shape": "procedural",
+      "material": "Mint",
+      "position": [
+        19.645021064549063,
+        -25.37171791149064,
+        93.5
+      ],
+      "dimensions": [
+        10.5,
+        11,
+        19
+      ],
+      "rotation": [
+        0,
+        0,
+        17
+      ],
+      "asset": "round13"
+    },
+    "Spark14": {
+      "shape": "sphere",
+      "material": "Glow",
+      "position": [
+        20.033626150310617,
+        -30.063091493643338,
+        97
+      ],
+      "dimensions": [
+        4.7,
+        4.7,
+        4.7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "AerialMount": {
+      "shape": "cylinder",
+      "material": "Bezel",
+      "position": [
+        20.53315086353613,
+        2.506072988438123,
+        117
+      ],
+      "dimensions": [
+        12,
+        12,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "AerialFoot": {
+      "shape": "cylinder",
+      "material": "Brass",
+      "position": [
+        20.53315086353613,
+        2.506072988438123,
+        119
+      ],
+      "dimensions": [
+        9,
+        9,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Aerial": {
+      "shape": "cylinder",
+      "material": "Graphite",
+      "position": [
+        20.53315086353613,
+        2.506072988438123,
+        130
+      ],
+      "dimensions": [
+        2.8,
+        2.8,
+        21
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "Beacon": {
+      "shape": "sphere",
+      "material": "Lacquer",
+      "position": [
+        20.53315086353613,
+        2.506072988438123,
+        141
+      ],
+      "dimensions": [
+        12,
+        12,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "LeftStripe": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -5.737828535778212,
+        -10.754230228336422,
+        117.5
+      ],
+      "rotation": [
+        0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        18.04,
+        0.24
+      ]
+    },
+    "LeftFrontStripe00": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -2.973836063790197,
+        -19.794842242808876,
+        117.49208075124824
+      ],
+      "rotation": [
+        2.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe01": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -2.709188048304628,
+        -20.66046689723648,
+        117.42878463978755
+      ],
+      "rotation": [
+        6.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe02": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -2.4464756148293794,
+        -21.519760548177338,
+        117.3025007891587
+      ],
+      "rotation": [
+        10.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe03": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -2.186978671932581,
+        -22.368536803339957,
+        117.11384444158796
+      ],
+      "rotation": [
+        14.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe04": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -1.9319614626354848,
+        -23.202660510127885,
+        116.863734711837
+      ],
+      "rotation": [
+        18.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe05": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -1.682666405147546,
+        -24.01806790168746,
+        116.55339010936824
+      ],
+      "rotation": [
+        22.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe06": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -1.4403080399297936,
+        -24.810786395171483,
+        116.18432260188916
+      ],
+      "rotation": [
+        26.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe07": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -1.2060671125757922,
+        -25.57695394576347,
+        115.7583302491977
+      ],
+      "rotation": [
+        30.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe08": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -0.9810848213377934,
+        -26.31283786217184,
+        115.27748844321555
+      ],
+      "rotation": [
+        34.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe09": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -0.7664572573235695,
+        -27.014852991926638,
+        114.74413979688738
+      ],
+      "rotation": [
+        38.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe10": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -0.5632300644507087,
+        -27.679579187882016,
+        114.16088273120613
+      ],
+      "rotation": [
+        42.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe11": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -0.37239334517456246,
+        -28.303777970829323,
+        113.53055881596697
+      ],
+      "rotation": [
+        46.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe12": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -0.19487683680860446,
+        -28.88440830704228,
+        112.85623892592501
+      ],
+      "rotation": [
+        50.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe13": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -0.03154538193769607,
+        -29.418641423887614,
+        112.14120827980216
+      ],
+      "rotation": [
+        54.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftFrontStripe14": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        0.1168052850080521,
+        -29.90387459132098,
+        111.38895043503166
+      ],
+      "rotation": [
+        58.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe00": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -8.501821007766228,
+        -1.7136182138639686,
+        117.49208075124824
+      ],
+      "rotation": [
+        -2.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe01": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -8.766469023251798,
+        -0.8479935594363646,
+        117.42878463978755
+      ],
+      "rotation": [
+        -6.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe02": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -9.029181456727045,
+        0.011300091504493182,
+        117.3025007891587
+      ],
+      "rotation": [
+        -10.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe03": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -9.288678399623844,
+        0.8600763466671157,
+        117.11384444158796
+      ],
+      "rotation": [
+        -14.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe04": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -9.54369560892094,
+        1.6942000534550399,
+        116.863734711837
+      ],
+      "rotation": [
+        -18.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe05": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -9.79299066640888,
+        2.509607445014618,
+        116.55339010936824
+      ],
+      "rotation": [
+        -22.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe06": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -10.03534903162663,
+        3.3023259384986385,
+        116.18432260188916
+      ],
+      "rotation": [
+        -26.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe07": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -10.269589958980632,
+        4.068493489090628,
+        115.7583302491977
+      ],
+      "rotation": [
+        -30.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe08": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -10.494572250218631,
+        4.8043774054989985,
+        115.27748844321555
+      ],
+      "rotation": [
+        -34.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe09": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -10.709199814232855,
+        5.506392535253795,
+        114.74413979688738
+      ],
+      "rotation": [
+        -38.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe10": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -10.912427007105716,
+        6.171118731209173,
+        114.16088273120613
+      ],
+      "rotation": [
+        -42.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe11": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -11.103263726381861,
+        6.79531751415648,
+        113.53055881596697
+      ],
+      "rotation": [
+        -46.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe12": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -11.28078023474782,
+        7.375947850369435,
+        112.85623892592501
+      ],
+      "rotation": [
+        -50.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe13": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -11.44411168961873,
+        7.910180967214771,
+        112.14120827980216
+      ],
+      "rotation": [
+        -54.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "LeftBackStripe14": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -11.592462356564477,
+        8.395414134648139,
+        111.38895043503166
+      ],
+      "rotation": [
+        -58.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightStripe": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        5.737828535778212,
+        -7.245769771663579,
+        117.5
+      ],
+      "rotation": [
+        0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        18.04,
+        0.24
+      ]
+    },
+    "RightFrontStripe00": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        8.501821007766228,
+        -16.286381786136033,
+        117.49208075124824
+      ],
+      "rotation": [
+        2.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe01": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        8.766469023251798,
+        -17.152006440563635,
+        117.42878463978755
+      ],
+      "rotation": [
+        6.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe02": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        9.029181456727045,
+        -18.011300091504495,
+        117.3025007891587
+      ],
+      "rotation": [
+        10.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe03": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        9.288678399623844,
+        -18.860076346667118,
+        117.11384444158796
+      ],
+      "rotation": [
+        14.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe04": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        9.54369560892094,
+        -19.69420005345504,
+        116.863734711837
+      ],
+      "rotation": [
+        18.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe05": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        9.79299066640888,
+        -20.50960744501462,
+        116.55339010936824
+      ],
+      "rotation": [
+        22.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe06": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        10.03534903162663,
+        -21.30232593849864,
+        116.18432260188916
+      ],
+      "rotation": [
+        26.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe07": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        10.269589958980632,
+        -22.068493489090628,
+        115.7583302491977
+      ],
+      "rotation": [
+        30.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe08": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        10.494572250218631,
+        -22.804377405499,
+        115.27748844321555
+      ],
+      "rotation": [
+        34.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe09": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        10.709199814232855,
+        -23.506392535253795,
+        114.74413979688738
+      ],
+      "rotation": [
+        38.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe10": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        10.912427007105716,
+        -24.171118731209173,
+        114.16088273120613
+      ],
+      "rotation": [
+        42.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe11": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        11.103263726381861,
+        -24.79531751415648,
+        113.53055881596697
+      ],
+      "rotation": [
+        46.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe12": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        11.28078023474782,
+        -25.375947850369435,
+        112.85623892592501
+      ],
+      "rotation": [
+        50.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe13": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        11.44411168961873,
+        -25.91018096721477,
+        112.14120827980216
+      ],
+      "rotation": [
+        54.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightFrontStripe14": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        11.592462356564477,
+        -26.39541413464814,
+        111.38895043503166
+      ],
+      "rotation": [
+        58.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe00": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        2.973836063790197,
+        1.7948422428088735,
+        117.49208075124824
+      ],
+      "rotation": [
+        -2.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe01": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        2.709188048304628,
+        2.6604668972364776,
+        117.42878463978755
+      ],
+      "rotation": [
+        -6.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe02": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        2.4464756148293794,
+        3.5197605481773353,
+        117.3025007891587
+      ],
+      "rotation": [
+        -10.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe03": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        2.186978671932581,
+        4.368536803339958,
+        117.11384444158796
+      ],
+      "rotation": [
+        -14.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe04": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        1.9319614626354848,
+        5.202660510127882,
+        116.863734711837
+      ],
+      "rotation": [
+        -18.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe05": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        1.682666405147546,
+        6.01806790168746,
+        116.55339010936824
+      ],
+      "rotation": [
+        -22.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe06": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        1.4403080399297936,
+        6.810786395171481,
+        116.18432260188916
+      ],
+      "rotation": [
+        -26.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe07": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        1.2060671125757922,
+        7.57695394576347,
+        115.7583302491977
+      ],
+      "rotation": [
+        -30.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe08": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        0.9810848213377934,
+        8.31283786217184,
+        115.27748844321555
+      ],
+      "rotation": [
+        -34.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe09": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        0.7664572573235695,
+        9.014852991926638,
+        114.74413979688738
+      ],
+      "rotation": [
+        -38.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe10": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        0.5632300644507087,
+        9.679579187882016,
+        114.16088273120613
+      ],
+      "rotation": [
+        -42.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe11": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        0.37239334517456246,
+        10.303777970829323,
+        113.53055881596697
+      ],
+      "rotation": [
+        -46.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe12": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        0.19487683680860446,
+        10.884408307042278,
+        112.85623892592501
+      ],
+      "rotation": [
+        -50.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe13": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        0.03154538193769607,
+        11.418641423887614,
+        112.14120827980216
+      ],
+      "rotation": [
+        -54.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    },
+    "RightBackStripe14": {
+      "shape": "box",
+      "material": "Porcelain",
+      "position": [
+        -0.1168052850080521,
+        11.903874591320982,
+        111.38895043503166
+      ],
+      "rotation": [
+        -58.0,
+        0,
+        17
+      ],
+      "dimensions": [
+        4,
+        0.932940006785441,
+        0.24
+      ]
+    }
+  },
+  "camera": {
+    "eye": [
+      224,
+      -241,
+      138
+    ],
+    "target": [
+      0,
+      0,
+      63
+    ],
+    "span": 193
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -130,
+        -180,
+        280
+      ],
+      "size": 165,
+      "power": 300000,
+      "color": "#fff6ed"
+    },
+    "fill": {
+      "position": [
+        200,
+        -65,
+        165
+      ],
+      "size": 140,
+      "power": 158000,
+      "color": "#e4eeff"
+    },
+    "rim": {
+      "position": [
+        30,
+        160,
+        225
+      ],
+      "size": 120,
+      "power": 245000,
+      "color": "#fff6ea"
+    }
+  },
+  "exposure": 0.65
+}

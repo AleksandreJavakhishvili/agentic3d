@@ -1,0 +1,4379 @@
+{
+  "version": 1,
+  "name": "Pip",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "porcelain": {
+      "kind": "matte",
+      "color": "#FFF0D3",
+      "roughness": 0.26
+    },
+    "creamTrim": {
+      "kind": "matte",
+      "color": "#D8C6AA",
+      "roughness": 0.32
+    },
+    "coral": {
+      "kind": "matte",
+      "color": "#F34939",
+      "roughness": 0.23
+    },
+    "redTrim": {
+      "kind": "matte",
+      "color": "#AC3026",
+      "roughness": 0.32
+    },
+    "rubber": {
+      "kind": "matte",
+      "color": "#262932",
+      "roughness": 0.52
+    },
+    "graphite": {
+      "kind": "metal",
+      "color": "#393E49",
+      "roughness": 0.29
+    },
+    "seal": {
+      "kind": "matte",
+      "color": "#131A24",
+      "roughness": 0.38
+    },
+    "glass": {
+      "kind": "matte",
+      "color": "#091625",
+      "roughness": 0.14
+    },
+    "brass": {
+      "kind": "metal",
+      "color": "#E8A54A",
+      "roughness": 0.24
+    },
+    "gold": {
+      "kind": "metal",
+      "color": "#FFCE73",
+      "roughness": 0.28
+    },
+    "mint": {
+      "kind": "matte",
+      "color": "#9CFFDF",
+      "roughness": 0.18
+    },
+    "spark": {
+      "kind": "matte",
+      "color": "#EEFFFA",
+      "roughness": 0.16
+    },
+    "jade": {
+      "kind": "matte",
+      "color": "#268F89",
+      "roughness": 0.25
+    },
+    "floor": {
+      "kind": "matte",
+      "color": "#FCFDFF",
+      "roughness": 0.78
+    }
+  },
+  "shapes": {
+    "Underbody": {
+      "kind": "roundedBox",
+      "size": [
+        78,
+        116,
+        22
+      ],
+      "radius": 10,
+      "segments": 8
+    },
+    "LowerTrim": {
+      "kind": "roundedBox",
+      "size": [
+        89,
+        123,
+        17
+      ],
+      "radius": 8,
+      "segments": 8
+    },
+    "Hull": {
+      "kind": "roundedBox",
+      "size": [
+        92,
+        126,
+        38
+      ],
+      "radius": 14,
+      "segments": 8
+    },
+    "FrontBumper": {
+      "kind": "roundedBox",
+      "size": [
+        66,
+        12,
+        12
+      ],
+      "radius": 5,
+      "segments": 8
+    },
+    "BumperInlay": {
+      "kind": "roundedBox",
+      "size": [
+        42,
+        3,
+        4
+      ],
+      "radius": 1.45,
+      "segments": 8
+    },
+    "LeftVent0Lip": {
+      "kind": "roundedBox",
+      "size": [
+        2,
+        5.3,
+        16
+      ],
+      "radius": 0.96,
+      "segments": 8
+    },
+    "LeftVent0": {
+      "kind": "roundedBox",
+      "size": [
+        1,
+        3.5,
+        13.8
+      ],
+      "radius": 0.49,
+      "segments": 8
+    },
+    "LeftVent1Lip": {
+      "kind": "roundedBox",
+      "size": [
+        2,
+        5.3,
+        16
+      ],
+      "radius": 0.96,
+      "segments": 8
+    },
+    "LeftVent1": {
+      "kind": "roundedBox",
+      "size": [
+        1,
+        3.5,
+        13.8
+      ],
+      "radius": 0.49,
+      "segments": 8
+    },
+    "LeftVent2Lip": {
+      "kind": "roundedBox",
+      "size": [
+        2,
+        5.3,
+        16
+      ],
+      "radius": 0.96,
+      "segments": 8
+    },
+    "LeftVent2": {
+      "kind": "roundedBox",
+      "size": [
+        1,
+        3.5,
+        13.8
+      ],
+      "radius": 0.49,
+      "segments": 8
+    },
+    "LeftFrontTire": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -14
+        ],
+        [
+          19,
+          -14
+        ],
+        [
+          21,
+          -13.6
+        ],
+        [
+          23,
+          -12.4
+        ],
+        [
+          24.3,
+          -10
+        ],
+        [
+          24.6,
+          -8
+        ],
+        [
+          24.6,
+          8
+        ],
+        [
+          24.3,
+          10
+        ],
+        [
+          23,
+          12.4
+        ],
+        [
+          21,
+          13.6
+        ],
+        [
+          19,
+          14
+        ],
+        [
+          0,
+          14
+        ]
+      ],
+      "segments": 80
+    },
+    "LeftFrontTread00": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread01": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread02": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread03": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread04": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread05": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread06": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread07": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread08": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread09": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread10": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread11": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread12": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread13": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread14": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread15": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread16": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftFrontTread17": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTire": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -14
+        ],
+        [
+          19,
+          -14
+        ],
+        [
+          21,
+          -13.6
+        ],
+        [
+          23,
+          -12.4
+        ],
+        [
+          24.3,
+          -10
+        ],
+        [
+          24.6,
+          -8
+        ],
+        [
+          24.6,
+          8
+        ],
+        [
+          24.3,
+          10
+        ],
+        [
+          23,
+          12.4
+        ],
+        [
+          21,
+          13.6
+        ],
+        [
+          19,
+          14
+        ],
+        [
+          0,
+          14
+        ]
+      ],
+      "segments": 80
+    },
+    "LeftRearTread00": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread01": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread02": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread03": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread04": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread05": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread06": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread07": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread08": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread09": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread10": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread11": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread12": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread13": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread14": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread15": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread16": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "LeftRearTread17": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightVent0Lip": {
+      "kind": "roundedBox",
+      "size": [
+        2,
+        5.3,
+        16
+      ],
+      "radius": 0.96,
+      "segments": 8
+    },
+    "RightVent0": {
+      "kind": "roundedBox",
+      "size": [
+        1,
+        3.5,
+        13.8
+      ],
+      "radius": 0.49,
+      "segments": 8
+    },
+    "RightVent1Lip": {
+      "kind": "roundedBox",
+      "size": [
+        2,
+        5.3,
+        16
+      ],
+      "radius": 0.96,
+      "segments": 8
+    },
+    "RightVent1": {
+      "kind": "roundedBox",
+      "size": [
+        1,
+        3.5,
+        13.8
+      ],
+      "radius": 0.49,
+      "segments": 8
+    },
+    "RightVent2Lip": {
+      "kind": "roundedBox",
+      "size": [
+        2,
+        5.3,
+        16
+      ],
+      "radius": 0.96,
+      "segments": 8
+    },
+    "RightVent2": {
+      "kind": "roundedBox",
+      "size": [
+        1,
+        3.5,
+        13.8
+      ],
+      "radius": 0.49,
+      "segments": 8
+    },
+    "RightFrontTire": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -14
+        ],
+        [
+          19,
+          -14
+        ],
+        [
+          21,
+          -13.6
+        ],
+        [
+          23,
+          -12.4
+        ],
+        [
+          24.3,
+          -10
+        ],
+        [
+          24.6,
+          -8
+        ],
+        [
+          24.6,
+          8
+        ],
+        [
+          24.3,
+          10
+        ],
+        [
+          23,
+          12.4
+        ],
+        [
+          21,
+          13.6
+        ],
+        [
+          19,
+          14
+        ],
+        [
+          0,
+          14
+        ]
+      ],
+      "segments": 80
+    },
+    "RightFrontTread00": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread01": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread02": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread03": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread04": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread05": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread06": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread07": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread08": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread09": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread10": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread11": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread12": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread13": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread14": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread15": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread16": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightFrontTread17": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTire": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -14
+        ],
+        [
+          19,
+          -14
+        ],
+        [
+          21,
+          -13.6
+        ],
+        [
+          23,
+          -12.4
+        ],
+        [
+          24.3,
+          -10
+        ],
+        [
+          24.6,
+          -8
+        ],
+        [
+          24.6,
+          8
+        ],
+        [
+          24.3,
+          10
+        ],
+        [
+          23,
+          12.4
+        ],
+        [
+          21,
+          13.6
+        ],
+        [
+          19,
+          14
+        ],
+        [
+          0,
+          14
+        ]
+      ],
+      "segments": 80
+    },
+    "RightRearTread00": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread01": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread02": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread03": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread04": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread05": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread06": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread07": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread08": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread09": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread10": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread11": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread12": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread13": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread14": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread15": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread16": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "RightRearTread17": {
+      "kind": "roundedBox",
+      "size": [
+        24,
+        6.6,
+        4.6
+      ],
+      "radius": 1.6,
+      "segments": 8
+    },
+    "Helmet": {
+      "kind": "roundedBox",
+      "size": [
+        96,
+        58,
+        62
+      ],
+      "radius": 17,
+      "segments": 8
+    },
+    "VisorLip": {
+      "kind": "roundedBox",
+      "size": [
+        85,
+        28,
+        51
+      ],
+      "radius": 13.8,
+      "segments": 8
+    },
+    "VisorSeal": {
+      "kind": "roundedBox",
+      "size": [
+        82,
+        27,
+        48
+      ],
+      "radius": 13,
+      "segments": 8
+    },
+    "Visor": {
+      "kind": "roundedBox",
+      "size": [
+        79,
+        25,
+        45
+      ],
+      "radius": 12,
+      "segments": 8
+    },
+    "LeftEyeBorder": {
+      "kind": "roundedBox",
+      "size": [
+        13,
+        13,
+        23
+      ],
+      "radius": 6.45,
+      "segments": 8
+    },
+    "LeftEye": {
+      "kind": "roundedBox",
+      "size": [
+        11.6,
+        12,
+        21.6
+      ],
+      "radius": 5.7,
+      "segments": 8
+    },
+    "RightEyeBorder": {
+      "kind": "roundedBox",
+      "size": [
+        13,
+        13,
+        23
+      ],
+      "radius": 6.45,
+      "segments": 8
+    },
+    "RightEye": {
+      "kind": "roundedBox",
+      "size": [
+        11.6,
+        12,
+        21.6
+      ],
+      "radius": 5.7,
+      "segments": 8
+    }
+  },
+  "parts": {
+    "Studio": {
+      "material": "floor",
+      "position": [
+        0,
+        0,
+        -2
+      ],
+      "dimensions": [
+        1500,
+        1500,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "box"
+    },
+    "Underbody": {
+      "material": "graphite",
+      "position": [
+        0,
+        0,
+        33
+      ],
+      "dimensions": [
+        78,
+        116,
+        22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "Underbody"
+    },
+    "LowerTrim": {
+      "material": "creamTrim",
+      "position": [
+        0,
+        0,
+        38
+      ],
+      "dimensions": [
+        89,
+        123,
+        17
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LowerTrim"
+    },
+    "Hull": {
+      "material": "porcelain",
+      "position": [
+        0,
+        0,
+        53
+      ],
+      "dimensions": [
+        92,
+        126,
+        38
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "Hull"
+    },
+    "FrontBumper": {
+      "material": "graphite",
+      "position": [
+        0,
+        -60,
+        40
+      ],
+      "dimensions": [
+        66,
+        12,
+        12
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "FrontBumper"
+    },
+    "BumperInlay": {
+      "material": "brass",
+      "position": [
+        0,
+        -65,
+        40
+      ],
+      "dimensions": [
+        42,
+        3,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "BumperInlay"
+    },
+    "LeftVent0Lip": {
+      "material": "creamTrim",
+      "position": [
+        -45.85,
+        -8,
+        55
+      ],
+      "dimensions": [
+        2,
+        5.3,
+        16
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftVent0Lip"
+    },
+    "LeftVent0": {
+      "material": "seal",
+      "position": [
+        -46.48,
+        -8,
+        55.3
+      ],
+      "dimensions": [
+        1,
+        3.5,
+        13.8
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftVent0"
+    },
+    "LeftVent1Lip": {
+      "material": "creamTrim",
+      "position": [
+        -45.85,
+        0,
+        55
+      ],
+      "dimensions": [
+        2,
+        5.3,
+        16
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftVent1Lip"
+    },
+    "LeftVent1": {
+      "material": "seal",
+      "position": [
+        -46.48,
+        0,
+        55.3
+      ],
+      "dimensions": [
+        1,
+        3.5,
+        13.8
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftVent1"
+    },
+    "LeftVent2Lip": {
+      "material": "creamTrim",
+      "position": [
+        -45.85,
+        8,
+        55
+      ],
+      "dimensions": [
+        2,
+        5.3,
+        16
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftVent2Lip"
+    },
+    "LeftVent2": {
+      "material": "seal",
+      "position": [
+        -46.48,
+        8,
+        55.3
+      ],
+      "dimensions": [
+        1,
+        3.5,
+        13.8
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftVent2"
+    },
+    "LeftFrontAxle": {
+      "material": "graphite",
+      "position": [
+        -42.5,
+        -40,
+        27
+      ],
+      "dimensions": [
+        20,
+        20,
+        34
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftFrontTire": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -40,
+        27
+      ],
+      "dimensions": [
+        49.2,
+        49.2,
+        28
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTire"
+    },
+    "LeftFrontTread00": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -40.0,
+        51.7
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread00"
+    },
+    "LeftFrontTread01": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -48.44789754014402,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread01"
+    },
+    "LeftFrontTread02": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -55.87685395925752,
+        45.92129774503876
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread02"
+    },
+    "LeftFrontTread03": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -61.39082747347563,
+        39.35
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread03"
+    },
+    "LeftFrontTread04": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -64.32475149940154,
+        31.28910998837318
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread04"
+    },
+    "LeftFrontTread05": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -64.32475149940154,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread05"
+    },
+    "LeftFrontTread06": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -61.39082747347564,
+        14.650000000000004
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread06"
+    },
+    "LeftFrontTread07": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -55.876853959257524,
+        8.078702254961247
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread07"
+    },
+    "LeftFrontTread08": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -48.44789754014402,
+        3.789592266588066
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread08"
+    },
+    "LeftFrontTread09": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -40.0,
+        2.3000000000000007
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread09"
+    },
+    "LeftFrontTread10": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -31.552102459855984,
+        3.7895922665880626
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread10"
+    },
+    "LeftFrontTread11": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -24.12314604074249,
+        8.078702254961236
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread11"
+    },
+    "LeftFrontTread12": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -18.60917252652437,
+        14.64999999999999
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread12"
+    },
+    "LeftFrontTread13": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -15.675248500598464,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread13"
+    },
+    "LeftFrontTread14": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -15.67524850059846,
+        31.28910998837317
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread14"
+    },
+    "LeftFrontTread15": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -18.609172526524357,
+        39.34999999999998
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread15"
+    },
+    "LeftFrontTread16": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -24.123146040742473,
+        45.92129774503875
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread16"
+    },
+    "LeftFrontTread17": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        -31.552102459855988,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftFrontTread17"
+    },
+    "LeftFrontRim": {
+      "material": "graphite",
+      "position": [
+        -74.3,
+        -40,
+        27
+      ],
+      "dimensions": [
+        33.2,
+        33.2,
+        2
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftFrontSeat": {
+      "material": "seal",
+      "position": [
+        -75.2,
+        -40,
+        27
+      ],
+      "dimensions": [
+        28,
+        28,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftFrontHub": {
+      "material": "brass",
+      "position": [
+        -76.0,
+        -40,
+        27
+      ],
+      "dimensions": [
+        24.8,
+        24.8,
+        2.4
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftFrontRing": {
+      "material": "gold",
+      "position": [
+        -77.2,
+        -40,
+        27
+      ],
+      "dimensions": [
+        21.2,
+        21.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftFrontDish": {
+      "material": "brass",
+      "position": [
+        -77.5,
+        -40,
+        27
+      ],
+      "dimensions": [
+        19.2,
+        19.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftFrontPin": {
+      "material": "graphite",
+      "position": [
+        -78.0,
+        -40,
+        27
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftFrontCap": {
+      "material": "gold",
+      "position": [
+        -78.9,
+        -40,
+        27
+      ],
+      "dimensions": [
+        6.6,
+        6.6,
+        0.9
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearAxle": {
+      "material": "graphite",
+      "position": [
+        -42.5,
+        40,
+        27
+      ],
+      "dimensions": [
+        20,
+        20,
+        34
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearTire": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        40,
+        27
+      ],
+      "dimensions": [
+        49.2,
+        49.2,
+        28
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTire"
+    },
+    "LeftRearTread00": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        40.0,
+        51.7
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread00"
+    },
+    "LeftRearTread01": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        31.55210245985598,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread01"
+    },
+    "LeftRearTread02": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        24.123146040742483,
+        45.92129774503876
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread02"
+    },
+    "LeftRearTread03": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        18.609172526524368,
+        39.35
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread03"
+    },
+    "LeftRearTread04": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        15.675248500598464,
+        31.28910998837318
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread04"
+    },
+    "LeftRearTread05": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        15.675248500598464,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread05"
+    },
+    "LeftRearTread06": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        18.609172526524365,
+        14.650000000000004
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread06"
+    },
+    "LeftRearTread07": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        24.123146040742476,
+        8.078702254961247
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread07"
+    },
+    "LeftRearTread08": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        31.55210245985598,
+        3.789592266588066
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread08"
+    },
+    "LeftRearTread09": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        40.0,
+        2.3000000000000007
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread09"
+    },
+    "LeftRearTread10": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        48.44789754014401,
+        3.7895922665880626
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread10"
+    },
+    "LeftRearTread11": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        55.87685395925751,
+        8.078702254961236
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread11"
+    },
+    "LeftRearTread12": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        61.390827473475625,
+        14.64999999999999
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread12"
+    },
+    "LeftRearTread13": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        64.32475149940154,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread13"
+    },
+    "LeftRearTread14": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        64.32475149940154,
+        31.28910998837317
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread14"
+    },
+    "LeftRearTread15": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        61.39082747347564,
+        39.34999999999998
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread15"
+    },
+    "LeftRearTread16": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        55.87685395925753,
+        45.92129774503875
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread16"
+    },
+    "LeftRearTread17": {
+      "material": "rubber",
+      "position": [
+        -60.5,
+        48.44789754014401,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "LeftRearTread17"
+    },
+    "LeftRearRim": {
+      "material": "graphite",
+      "position": [
+        -74.3,
+        40,
+        27
+      ],
+      "dimensions": [
+        33.2,
+        33.2,
+        2
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearSeat": {
+      "material": "seal",
+      "position": [
+        -75.2,
+        40,
+        27
+      ],
+      "dimensions": [
+        28,
+        28,
+        1
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearHub": {
+      "material": "brass",
+      "position": [
+        -76.0,
+        40,
+        27
+      ],
+      "dimensions": [
+        24.8,
+        24.8,
+        2.4
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearRing": {
+      "material": "gold",
+      "position": [
+        -77.2,
+        40,
+        27
+      ],
+      "dimensions": [
+        21.2,
+        21.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearDish": {
+      "material": "brass",
+      "position": [
+        -77.5,
+        40,
+        27
+      ],
+      "dimensions": [
+        19.2,
+        19.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearPin": {
+      "material": "graphite",
+      "position": [
+        -78.0,
+        40,
+        27
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRearCap": {
+      "material": "gold",
+      "position": [
+        -78.9,
+        40,
+        27
+      ],
+      "dimensions": [
+        6.6,
+        6.6,
+        0.9
+      ],
+      "rotation": [
+        0,
+        -90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftSocket": {
+      "material": "creamTrim",
+      "position": [
+        -26,
+        -62,
+        55
+      ],
+      "dimensions": [
+        12,
+        12,
+        3
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftLight": {
+      "material": "brass",
+      "position": [
+        -26,
+        -64,
+        55
+      ],
+      "dimensions": [
+        9.2,
+        9.2,
+        2
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "LeftLens": {
+      "material": "spark",
+      "position": [
+        -26,
+        -65,
+        55
+      ],
+      "dimensions": [
+        7.0,
+        7.0,
+        1
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightVent0Lip": {
+      "material": "creamTrim",
+      "position": [
+        45.85,
+        -8,
+        55
+      ],
+      "dimensions": [
+        2,
+        5.3,
+        16
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightVent0Lip"
+    },
+    "RightVent0": {
+      "material": "seal",
+      "position": [
+        46.48,
+        -8,
+        55.3
+      ],
+      "dimensions": [
+        1,
+        3.5,
+        13.8
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightVent0"
+    },
+    "RightVent1Lip": {
+      "material": "creamTrim",
+      "position": [
+        45.85,
+        0,
+        55
+      ],
+      "dimensions": [
+        2,
+        5.3,
+        16
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightVent1Lip"
+    },
+    "RightVent1": {
+      "material": "seal",
+      "position": [
+        46.48,
+        0,
+        55.3
+      ],
+      "dimensions": [
+        1,
+        3.5,
+        13.8
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightVent1"
+    },
+    "RightVent2Lip": {
+      "material": "creamTrim",
+      "position": [
+        45.85,
+        8,
+        55
+      ],
+      "dimensions": [
+        2,
+        5.3,
+        16
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightVent2Lip"
+    },
+    "RightVent2": {
+      "material": "seal",
+      "position": [
+        46.48,
+        8,
+        55.3
+      ],
+      "dimensions": [
+        1,
+        3.5,
+        13.8
+      ],
+      "rotation": [
+        -12,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightVent2"
+    },
+    "RightFrontAxle": {
+      "material": "graphite",
+      "position": [
+        42.5,
+        -40,
+        27
+      ],
+      "dimensions": [
+        20,
+        20,
+        34
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightFrontTire": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -40,
+        27
+      ],
+      "dimensions": [
+        49.2,
+        49.2,
+        28
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTire"
+    },
+    "RightFrontTread00": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -40.0,
+        51.7
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread00"
+    },
+    "RightFrontTread01": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -48.44789754014402,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread01"
+    },
+    "RightFrontTread02": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -55.87685395925752,
+        45.92129774503876
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread02"
+    },
+    "RightFrontTread03": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -61.39082747347563,
+        39.35
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread03"
+    },
+    "RightFrontTread04": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -64.32475149940154,
+        31.28910998837318
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread04"
+    },
+    "RightFrontTread05": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -64.32475149940154,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread05"
+    },
+    "RightFrontTread06": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -61.39082747347564,
+        14.650000000000004
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread06"
+    },
+    "RightFrontTread07": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -55.876853959257524,
+        8.078702254961247
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread07"
+    },
+    "RightFrontTread08": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -48.44789754014402,
+        3.789592266588066
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread08"
+    },
+    "RightFrontTread09": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -40.0,
+        2.3000000000000007
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread09"
+    },
+    "RightFrontTread10": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -31.552102459855984,
+        3.7895922665880626
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread10"
+    },
+    "RightFrontTread11": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -24.12314604074249,
+        8.078702254961236
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread11"
+    },
+    "RightFrontTread12": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -18.60917252652437,
+        14.64999999999999
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread12"
+    },
+    "RightFrontTread13": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -15.675248500598464,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread13"
+    },
+    "RightFrontTread14": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -15.67524850059846,
+        31.28910998837317
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread14"
+    },
+    "RightFrontTread15": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -18.609172526524357,
+        39.34999999999998
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread15"
+    },
+    "RightFrontTread16": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -24.123146040742473,
+        45.92129774503875
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread16"
+    },
+    "RightFrontTread17": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        -31.552102459855988,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightFrontTread17"
+    },
+    "RightFrontRim": {
+      "material": "graphite",
+      "position": [
+        74.3,
+        -40,
+        27
+      ],
+      "dimensions": [
+        33.2,
+        33.2,
+        2
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightFrontSeat": {
+      "material": "seal",
+      "position": [
+        75.2,
+        -40,
+        27
+      ],
+      "dimensions": [
+        28,
+        28,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightFrontHub": {
+      "material": "brass",
+      "position": [
+        76.0,
+        -40,
+        27
+      ],
+      "dimensions": [
+        24.8,
+        24.8,
+        2.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightFrontRing": {
+      "material": "gold",
+      "position": [
+        77.2,
+        -40,
+        27
+      ],
+      "dimensions": [
+        21.2,
+        21.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightFrontDish": {
+      "material": "brass",
+      "position": [
+        77.5,
+        -40,
+        27
+      ],
+      "dimensions": [
+        19.2,
+        19.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightFrontPin": {
+      "material": "graphite",
+      "position": [
+        78.0,
+        -40,
+        27
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightFrontCap": {
+      "material": "gold",
+      "position": [
+        78.9,
+        -40,
+        27
+      ],
+      "dimensions": [
+        6.6,
+        6.6,
+        0.9
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearAxle": {
+      "material": "graphite",
+      "position": [
+        42.5,
+        40,
+        27
+      ],
+      "dimensions": [
+        20,
+        20,
+        34
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearTire": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        40,
+        27
+      ],
+      "dimensions": [
+        49.2,
+        49.2,
+        28
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTire"
+    },
+    "RightRearTread00": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        40.0,
+        51.7
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread00"
+    },
+    "RightRearTread01": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        31.55210245985598,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        20,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread01"
+    },
+    "RightRearTread02": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        24.123146040742483,
+        45.92129774503876
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        40,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread02"
+    },
+    "RightRearTread03": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        18.609172526524368,
+        39.35
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        60,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread03"
+    },
+    "RightRearTread04": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        15.675248500598464,
+        31.28910998837318
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        80,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread04"
+    },
+    "RightRearTread05": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        15.675248500598464,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        100,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread05"
+    },
+    "RightRearTread06": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        18.609172526524365,
+        14.650000000000004
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        120,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread06"
+    },
+    "RightRearTread07": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        24.123146040742476,
+        8.078702254961247
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        140,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread07"
+    },
+    "RightRearTread08": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        31.55210245985598,
+        3.789592266588066
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        160,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread08"
+    },
+    "RightRearTread09": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        40.0,
+        2.3000000000000007
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        180,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread09"
+    },
+    "RightRearTread10": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        48.44789754014401,
+        3.7895922665880626
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        200,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread10"
+    },
+    "RightRearTread11": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        55.87685395925751,
+        8.078702254961236
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        220,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread11"
+    },
+    "RightRearTread12": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        61.390827473475625,
+        14.64999999999999
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        240,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread12"
+    },
+    "RightRearTread13": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        64.32475149940154,
+        22.710890011626823
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        260,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread13"
+    },
+    "RightRearTread14": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        64.32475149940154,
+        31.28910998837317
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        280,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread14"
+    },
+    "RightRearTread15": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        61.39082747347564,
+        39.34999999999998
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        300,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread15"
+    },
+    "RightRearTread16": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        55.87685395925753,
+        45.92129774503875
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        320,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread16"
+    },
+    "RightRearTread17": {
+      "material": "rubber",
+      "position": [
+        60.5,
+        48.44789754014401,
+        50.21040773341194
+      ],
+      "dimensions": [
+        24,
+        6.6,
+        4.6
+      ],
+      "rotation": [
+        340,
+        0,
+        0
+      ],
+      "shape": "procedural",
+      "asset": "RightRearTread17"
+    },
+    "RightRearRim": {
+      "material": "graphite",
+      "position": [
+        74.3,
+        40,
+        27
+      ],
+      "dimensions": [
+        33.2,
+        33.2,
+        2
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearSeat": {
+      "material": "seal",
+      "position": [
+        75.2,
+        40,
+        27
+      ],
+      "dimensions": [
+        28,
+        28,
+        1
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearHub": {
+      "material": "brass",
+      "position": [
+        76.0,
+        40,
+        27
+      ],
+      "dimensions": [
+        24.8,
+        24.8,
+        2.4
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearRing": {
+      "material": "gold",
+      "position": [
+        77.2,
+        40,
+        27
+      ],
+      "dimensions": [
+        21.2,
+        21.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearDish": {
+      "material": "brass",
+      "position": [
+        77.5,
+        40,
+        27
+      ],
+      "dimensions": [
+        19.2,
+        19.2,
+        0.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearPin": {
+      "material": "graphite",
+      "position": [
+        78.0,
+        40,
+        27
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.6
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightRearCap": {
+      "material": "gold",
+      "position": [
+        78.9,
+        40,
+        27
+      ],
+      "dimensions": [
+        6.6,
+        6.6,
+        0.9
+      ],
+      "rotation": [
+        0,
+        90,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightSocket": {
+      "material": "creamTrim",
+      "position": [
+        26,
+        -62,
+        55
+      ],
+      "dimensions": [
+        12,
+        12,
+        3
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightLight": {
+      "material": "brass",
+      "position": [
+        26,
+        -64,
+        55
+      ],
+      "dimensions": [
+        9.2,
+        9.2,
+        2
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "RightLens": {
+      "material": "spark",
+      "position": [
+        26,
+        -65,
+        55
+      ],
+      "dimensions": [
+        7.0,
+        7.0,
+        1
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "Turntable": {
+      "material": "creamTrim",
+      "position": [
+        0,
+        -10,
+        72
+      ],
+      "dimensions": [
+        49,
+        49,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "NeckBase": {
+      "material": "graphite",
+      "position": [
+        0,
+        -10,
+        75
+      ],
+      "dimensions": [
+        40,
+        40,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "Pivot": {
+      "material": "brass",
+      "position": [
+        0,
+        -10,
+        81
+      ],
+      "dimensions": [
+        29,
+        29,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "Collar": {
+      "material": "seal",
+      "position": [
+        0,
+        -10,
+        85
+      ],
+      "dimensions": [
+        37,
+        37,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "Helmet": {
+      "material": "coral",
+      "position": [
+        0.0,
+        -10.0,
+        115
+      ],
+      "dimensions": [
+        96,
+        58,
+        62
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "Helmet"
+    },
+    "VisorLip": {
+      "material": "redTrim",
+      "position": [
+        3.824167923845705,
+        -26.564291101349,
+        115
+      ],
+      "dimensions": [
+        85,
+        28,
+        51
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "VisorLip"
+    },
+    "VisorSeal": {
+      "material": "seal",
+      "position": [
+        4.274070032533435,
+        -28.51303123091947,
+        115
+      ],
+      "dimensions": [
+        82,
+        27,
+        48
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "VisorSeal"
+    },
+    "Visor": {
+      "material": "glass",
+      "position": [
+        4.723972141221165,
+        -30.46177136048994,
+        115
+      ],
+      "dimensions": [
+        79,
+        25,
+        45
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "Visor"
+    },
+    "LeftPort": {
+      "material": "redTrim",
+      "position": [
+        -46.02034409924992,
+        -19.598329489376418,
+        115
+      ],
+      "dimensions": [
+        26,
+        26,
+        4
+      ],
+      "rotation": [
+        0,
+        -90,
+        13
+      ],
+      "shape": "cylinder"
+    },
+    "LeftCover": {
+      "material": "coral",
+      "position": [
+        -47.969084228820385,
+        -20.04823159806415,
+        115
+      ],
+      "dimensions": [
+        23,
+        23,
+        4
+      ],
+      "rotation": [
+        0,
+        -90,
+        13
+      ],
+      "shape": "cylinder"
+    },
+    "LeftRivet": {
+      "material": "brass",
+      "position": [
+        -49.91782435839086,
+        -20.49813370675188,
+        115
+      ],
+      "dimensions": [
+        10,
+        10,
+        2
+      ],
+      "rotation": [
+        0,
+        -90,
+        13
+      ],
+      "shape": "cylinder"
+    },
+    "LeftEyeBorder": {
+      "material": "jade",
+      "position": [
+        -10.378137106892712,
+        -40.61934470543967,
+        116
+      ],
+      "dimensions": [
+        13,
+        13,
+        23
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "LeftEyeBorder"
+    },
+    "LeftEye": {
+      "material": "mint",
+      "position": [
+        -9.680788838426729,
+        -43.6398919062739,
+        116
+      ],
+      "dimensions": [
+        11.6,
+        12,
+        21.6
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "LeftEye"
+    },
+    "LeftCatchlight": {
+      "material": "spark",
+      "position": [
+        -9.980055037757465,
+        -49.456285956021404,
+        121
+      ],
+      "dimensions": [
+        3.1,
+        3.1,
+        3.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "RightPort": {
+      "material": "redTrim",
+      "position": [
+        45.570441990562195,
+        1.5470696189468907,
+        115
+      ],
+      "dimensions": [
+        26,
+        26,
+        4
+      ],
+      "rotation": [
+        0,
+        90,
+        13
+      ],
+      "shape": "cylinder"
+    },
+    "RightCover": {
+      "material": "coral",
+      "position": [
+        47.51918212013266,
+        1.9969717276346213,
+        115
+      ],
+      "dimensions": [
+        23,
+        23,
+        4
+      ],
+      "rotation": [
+        0,
+        90,
+        13
+      ],
+      "shape": "cylinder"
+    },
+    "RightRivet": {
+      "material": "brass",
+      "position": [
+        49.467922249703136,
+        2.44687383632235,
+        115
+      ],
+      "dimensions": [
+        10,
+        10,
+        2
+      ],
+      "rotation": [
+        0,
+        90,
+        13
+      ],
+      "shape": "cylinder"
+    },
+    "RightEyeBorder": {
+      "material": "jade",
+      "position": [
+        22.750445095805286,
+        -32.97100885774827,
+        116
+      ],
+      "dimensions": [
+        13,
+        13,
+        23
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "RightEyeBorder"
+    },
+    "RightEye": {
+      "material": "mint",
+      "position": [
+        23.44779336427127,
+        -35.991556058582496,
+        116
+      ],
+      "dimensions": [
+        11.6,
+        12,
+        21.6
+      ],
+      "rotation": [
+        0,
+        0,
+        13
+      ],
+      "shape": "procedural",
+      "asset": "RightEye"
+    },
+    "RightCatchlight": {
+      "material": "spark",
+      "position": [
+        23.14852716494054,
+        -41.80795010833,
+        121
+      ],
+      "dimensions": [
+        3.1,
+        3.1,
+        3.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "AntennaBase": {
+      "material": "redTrim",
+      "position": [
+        -30.13090616093252,
+        -12.851051371175009,
+        145
+      ],
+      "dimensions": [
+        13,
+        13,
+        5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "AntennaFerrule": {
+      "material": "brass",
+      "position": [
+        -30.13090616093252,
+        -12.851051371175009,
+        148
+      ],
+      "dimensions": [
+        9,
+        9,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "Aerial": {
+      "material": "graphite",
+      "position": [
+        -30.13090616093252,
+        -12.851051371175009,
+        160
+      ],
+      "dimensions": [
+        3.3,
+        3.3,
+        23
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "Beacon": {
+      "material": "coral",
+      "position": [
+        -30.13090616093252,
+        -12.851051371175009,
+        173
+      ],
+      "dimensions": [
+        15.0,
+        15.0,
+        15.0
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    }
+  },
+  "camera": {
+    "eye": [
+      245,
+      -315,
+      186
+    ],
+    "target": [
+      0,
+      0,
+      81
+    ],
+    "span": 223
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -145,
+        -210,
+        310
+      ],
+      "size": 168,
+      "power": 260000,
+      "color": "#FFF5E9"
+    },
+    "fill": {
+      "position": [
+        245,
+        -100,
+        180
+      ],
+      "size": 155,
+      "power": 133000,
+      "color": "#E5F2FF"
+    },
+    "rim": {
+      "position": [
+        50,
+        180,
+        255
+      ],
+      "size": 130,
+      "power": 210000,
+      "color": "#FFF8EB"
+    }
+  },
+  "exposure": 0.78
+}

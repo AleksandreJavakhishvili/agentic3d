@@ -12,7 +12,7 @@ For assemblies, [rigid physics and continuous collisions](native-agent/README.md
 
 [Watch the paired animations and compare portraits](https://aleksandrejavakhishvili.github.io/agentic3d/#compare)
 
-Agentic3D did best on a targeted motion edit. Blender used fewer tokens for the robot revision, and both blind AI reviewers preferred its boxer portrait overall. The songbird row averages two pairs. Each other row covers one pair of fresh agents given the same creative brief with tool-specific launch instructions.
+Agentic3D did best on a targeted motion edit. Blender used fewer tokens for the robot revision, and both blind AI reviewers preferred its boxer portrait overall. The songbird and rover rows each average two pairs. Each other row covers one pair of fresh agents given the same creative brief with tool-specific launch instructions.
 
 | Task | Agentic3D time · tokens | Blender 4.5.3 time · tokens | What happened |
 |---|---:|---:|---|
@@ -20,6 +20,7 @@ Agentic3D did best on a targeted motion edit. Blender used fewer tokens for the 
 | [Revise a robot squat](benchmarks/sway/reduction/README.md) | 74.18 s · 149,373 | **73.31 s · 85,267** | Both passed with zero sampled foot drift and a 0.061 mm peak joint gap. |
 | [Model and render two boxers](benchmarks/faceoff/README.md) | 625.21 s · 1,792,534 | **587.86 s · 1,166,686** | Reviewers favored Blender’s anatomy and lighting, and Agentic3D’s glove construction and composition. |
 | [Create and revise a toy songbird](benchmarks/songbird/README.md) | 129.29 s · 227,666 | 155.84 s · 232,853 | Both blind reviewers preferred Blender at both stages. Agentic3D used 22% more uncached input and finished sooner in both pairs. |
+| [Build and repaint a moon rover](benchmarks/rover/README.md) | 103.50 s · 230,989 | 137.81 s · 178,408 | Both reviewers preferred Blender in both pairs. Agentic3D finished sooner and used 29.5% more tokens overall. |
 
 Times include the artists’ own checks. Total tokens include cached input and don’t establish billed cost. The conductor trial gave Agentic3D a native scene and a dedicated edit command, while Blender received a baked animation. The video includes a later material correction outside the timing. In separate character studies the reviewers preferred [Blender on the first brief](benchmarks/encore/README.md) and [Agentic3D on the repeat](benchmarks/encore/repeat/README.md).
 
