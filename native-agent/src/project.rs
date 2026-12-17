@@ -100,6 +100,7 @@ pub(crate) fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     copy_finishes(&mut scene, changes)?;
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
         match key.as_str() {
+            "set" => continue,
             "physics" | "animation" | "game" if value.is_null() => {
                 scene.as_object_mut().ok_or("Expected object")?.remove(key);
             }
@@ -142,7 +143,35 @@ pub(crate) fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
             _ => return Err(format!("Unsupported patch field {key}").into()),
         }
     }
+    // Resolve against the merged, private candidate. Numeric leaves cannot
+    // overlap or change the interpretation of any subsequent path.
+    if let Some(set) = changes.get("set") {
+        let updates = set
+            .as_object()
+            .filter(|o| (1..=32).contains(&o.len()))
+            .ok_or("Expected set with 1 to 32 numeric scene updates")?;
+        for (path, value) in updates {
+            if !valid_pointer(path)
+                || matches!(path.split('/').nth(1), Some("version" | "generator"))
+            {
+                return Err("Expected a writable scene JSON pointer in set".into());
+            }
+            let target = scene
+                .pointer_mut(path)
+                .filter(|v| v.is_number() && value.is_number())
+                .ok_or_else(|| {
+                    format!("Expected existing numeric field and numeric replacement at {path}")
+                })?;
+            *target = value.clone();
+        }
+    }
     Ok(scene)
+}
+
+fn valid_pointer(path: &str) -> bool {
+    path.starts_with('/')
+        && path.encode_utf16().count() <= 240
+        && path.split('~').skip(1).all(|s| s.starts_with(['0', '1']))
 }
 
 fn pointers(args: &Value) -> Result<Option<Vec<String>>> {
@@ -150,13 +179,7 @@ fn pointers(args: &Value) -> Result<Option<Vec<String>>> {
         return Ok(None);
     };
     let paths = serde_json::from_value::<Vec<String>>(value.clone())?;
-    if paths.len() > 32
-        || paths.iter().any(|p| {
-            !p.starts_with('/')
-                || p.encode_utf16().count() > 240
-                || p.split('~').skip(1).any(|s| !s.starts_with(['0', '1']))
-        })
-    {
+    if paths.len() > 32 || paths.iter().any(|p| !valid_pointer(p)) {
         return Err("Expected select with up to 32 JSON pointers like /parts/arm (240 characters each, escape ~ and / as ~0 and ~1), or [] for metadata only".into());
     }
     Ok(Some(paths))

@@ -963,6 +963,20 @@ Use `replace` with `base`, `label` and a complete `scene` to start a different s
 
 Omit `select` for the scene or use up to 32 JSON pointers. Large selected values above 512 bytes return a byte count and SHA-256 digest of the host’s compact JSON representation. Key order and numeric formatting can affect digests.
 
+### Edit individual numbers
+
+Use the same JSON pointer for inspection and editing. This example moves the camera vertically while preserving the other two coordinates.
+
+```sh
+"$agent" inspect '{"select":["/camera/eye/2"]}'
+# Use the revision returned by inspect as base. This example assumes revision 1.
+"$agent" edit '{"base":1,"label":"Raise camera","changes":{"set":{"/camera/eye/2":19}},"select":["/camera/eye/2"]}'
+```
+
+`changes.set` maps 1–32 paths to numbers. It runs after ordinary changes and before scene validation. Each path must resolve to an existing numeric value. Use zero-based array indices without leading zeros. The version and generator are read-only. A malformed path, missing field or invalid result rejects the whole edit. After a stale revision, inspect the affected array again because its order may have changed. SDK conflict review treats the containing array as one field.
+
+For an existing Solara project, `{"set":{"/shapes/part4/sections/2/z":10.8}}` changes one glass section without repeating its profile or neighboring sections. Use the same changes with `export_game` to preview from a revision or with `edit` and `deliver.winningInputs` to commit the verified game. [Measured example](../benchmarks/cost/README.md#revise-a-glass-panel).
+
 History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, advanced physics and skinned animation. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
 
 ## Indexed assets and OBJ

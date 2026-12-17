@@ -136,7 +136,10 @@ fn tools() -> Vec<Value> {
         "base":rev,"label":label,"name":{"type":"string","pattern":"^[A-Za-z][A-Za-z0-9_-]{0,63}$"},
         "text":{"type":"string","minLength":1,"maxLength":8000000}
     }),&["base","label","name","text"]);
-    let changes = json!({"type":"object","properties":{"assets":assets,"game":{"type":["object","null"]},"prefabs":{"type":"object"},"instances":{"type":"object"},"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
+    let set = json!({"type":"object","minProperties":1,"maxProperties":32,
+        "propertyNames":select["items"],"additionalProperties":{"type":"number"},
+        "description":"Existing numeric fields by scene JSON pointer, applied last. Example: {\"/camera/eye/2\":12}."});
+    let changes = json!({"type":"object","properties":{"set":set,"assets":assets,"game":{"type":["object","null"]},"prefabs":{"type":"object"},"instances":{"type":"object"},"physics":{"type":["object","null"]},"animation":{"type":["object","null"]},"parameters":{"type":"object"},"shapes":{"type":"object"},"parts":{"type":"object"},"lights":{"type":"object"},"materials":{"type":"object"},"camera":{"type":"object"},"environment":{"type":"object"},"name":{"type":"string"},"exposure":{"type":"number"}},"additionalProperties":false});
     let axis = json!({"type":"number","minimum":-1,"maximum":1});
     let inputs = json!({"type":"array","minItems":1,"maxItems":10000,"description":"1..10000 ticks total","items":{"type":"object","properties":{"ticks":{"type":"integer","minimum":1,"maximum":600},"x":axis,"y":axis,"action":{"type":"boolean"}},"required":["ticks","x","y"],"additionalProperties":false}});
     let replay = json!({"type":"object","description":"Freeze a sandbox at tick (default end). Exclusive with time, freeze and motion.","properties":{"inputs":inputs,"tick":{"type":"integer","minimum":0,"maximum":10000}},"required":["inputs"],"additionalProperties":false});
@@ -193,7 +196,7 @@ fn tools() -> Vec<Value> {
     for (name, description, field, schema) in [
         (
             "edit",
-            "Merge fields. Omit kind to patch an existing shape. To copy a finish and change only one part, use changes.parts.ID.material={copyAs:newName,color:hex}. Rejects existing names. Replace game, animation, physics or named prefabs whole. Null deletes a part or instance.",
+            "Merge fields. changes.set updates existing numbers by JSON pointer last. Omit kind to patch an existing shape. To copy a finish and change only one part, use changes.parts.ID.material={copyAs:newName,color:hex}. Rejects existing names. Replace game, animation, physics or named prefabs whole. Null deletes a part or instance.",
             "changes",
             changes,
         ),

@@ -4164,3 +4164,63 @@ fn finite_beams_score_switchline_and_detect_complete_crossings() {
     assert_eq!(play(&fast, tick)["score"], 1);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn numeric_pointer_updates_validate_before_commit_and_preserve_undo() {
+    let home = workspace();
+    let inspect = || serde_json::from_str::<Value>(&run(&home, &["inspect", "{}"], "")).unwrap();
+    let edit = |base: u32, changes: Value| {
+        let message = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"edit","arguments":{
+            "base":base,"label":"Adjust","changes":changes,"select":["/camera/eye/2","/camera/span"]
+        }}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &message.to_string())).unwrap();
+        reply["result"].clone()
+    };
+    let original = inspect();
+    let too_many: serde_json::Map<String, Value> = (0..33)
+        .map(|i| (format!("/camera/eye/{i}"), json!(1)))
+        .collect();
+    for invalid in [
+        json!({}),
+        json!([]),
+        json!(too_many),
+        json!({"/camera/eye/02":1}),
+        json!({"/camera/eye/+2":1}),
+        json!({"/camera/eye/3":1}),
+        json!({"/camera/eye":2}),
+        json!({"/name":1}),
+        json!({"/camera/span":-1}),
+        json!({"/version":1}),
+        json!({"/camera/span":"14"}),
+        json!({"/camera/span":null}),
+        json!({"/camera/eye/2":11,"/camera/bad~2":1}),
+        json!({"camera/span":1}),
+        json!({"/camera/eye/2":11,"/camera/missing":1}),
+    ] {
+        assert_eq!(
+            edit(1, json!({"set":invalid}))["isError"],
+            true,
+            "{invalid}"
+        );
+    }
+    assert_eq!(inspect(), original);
+    let changes = json!({"set":{"/camera/eye/2":19,"/camera/span":21},"camera":{"eye":[7,-30,11]}});
+    let reply = edit(1, changes.clone());
+    let saved: Value = serde_json::from_str(reply["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        saved,
+        json!({"revision":2,"fields":{"/camera/eye/2":{"value":19},"/camera/span":{"value":21}}})
+    );
+    let mut expected = original["scene"].clone();
+    expected["camera"]["eye"] = json!([7, -30, 19]);
+    expected["camera"]["span"] = json!(21);
+    assert_eq!(inspect()["scene"], expected);
+    assert_eq!(edit(1, changes)["isError"], true);
+    run(
+        &home,
+        &["restore", "-"],
+        r#"{"base":2,"revision":1,"label":"Undo"}"#,
+    );
+    assert_eq!(inspect()["scene"], original["scene"]);
+    fs::remove_dir_all(home).unwrap();
+}

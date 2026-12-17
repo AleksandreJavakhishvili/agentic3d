@@ -1,0 +1,29 @@
+{
+  "encoding": "o200k_base",
+  "sections": {
+    "total": 1853,
+    "requests": [
+      6,
+      65,
+      628
+    ],
+    "responses": [
+      432,
+      598,
+      124
+    ]
+  },
+  "set": {
+    "total": 772,
+    "requests": [
+      6,
+      33,
+      129
+    ],
+    "responses": [
+      432,
+      48,
+      124
+    ]
+  }
+}

@@ -1,5 +1,20 @@
 # Pip cost study
 
+## Revise a glass panel
+
+The [Solara test](panel.mjs) lowers the third glass section from 11.8 to 10.8 in source coordinates. Each scripted client knows the part ID, section count, target index and winning recording. Both inspect the saved revision and deliver the edit with the same indexed MCP scope. The first client requests the four sections individually in one call because the complete array exceeds the 512-byte selection limit. The second uses a single pointer to read and write the station height.
+
+| Serialized tokens | Replace sections | Update one number |
+|---|---:|---:|
+| Scoped discovery | 438 | 438 |
+| Inspection | 663 | 81 |
+| Edit and playable delivery | 752 | 253 |
+| Total | 1,853 | 772 |
+
+The [counts](panel.json) use o200k_base and normalized receipt paths. This saved 1,081 tokens (58.3%) across three exchanges. Both outputs contain the same project, replay, HTML and final PNG. The test checks that the changed frame differs from the original, that a temporary preview agrees with the committed revision, that the replay wins with score 2 at tick 264 and that undo restores the original. Setup and independent checks are excluded. This measures scripted messages and leaves actual model usage, discovery of the correct part and elapsed time unmeasured.
+
+Build the release native host and [WebAssembly player](../../native-agent/README.md#save-a-playable-revision) with web export enabled, then run `uv run --script benchmarks/cost/discovery.py panel`.
+
 ## Playable game revisions
 
 The [MCP benchmark](game.mjs) recolors a material in a saved game. Each arm knows the patch and winning inputs. Separate calls save the edit and then invoke export_game. The combined call requires a winning package before the revision can commit. Both return file paths without inline images.

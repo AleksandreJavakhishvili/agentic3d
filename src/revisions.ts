@@ -1,3 +1,4 @@
+import { child, pointerParts, readPath, scenePointer } from './scene-pointer.js'
 import { samples } from './heightfield.js'
 import { isDeepStrictEqual as equal } from 'node:util'
 import { z } from 'zod'
@@ -17,12 +18,7 @@ function hasEntry(value: unknown, name: string): value is Record<string, unknown
   return object(value) && Object.hasOwn(value, name)
 }
 export const selectFields = z
-  .array(
-    z
-      .string()
-      .max(240)
-      .regex(/^(?:\/(?:[^~/]|~[01])*)+$/, 'Expected a scene JSON Pointer, e.g. /materials/stone/color'),
-  )
+  .array(scenePointer)
   .max(32)
   .optional()
   .describe(
@@ -42,30 +38,13 @@ function compact(value: unknown) {
   return 'value' in field ? field.value : field
 }
 
-function readPath(scene: Scene, parts: string[]) {
-  let value: unknown = scene
-  for (const part of parts) {
-    if (Array.isArray(value)) {
-      if (!/^(0|[1-9][0-9]*)$/.test(part) || !Object.hasOwn(value, part)) return undefined
-      value = value[Number(part)]
-    } else if (hasEntry(value, part)) {
-      value = value[part]
-    } else return undefined
-  }
-  return value
-}
-
 // A missing field is data, not a failed write. Validate pointer syntax before
 // committing and only read from the exact scene the store returned.
 export function revisionResponse(record: { revision: number; scene: Scene }, select?: string[]) {
   if (!select) return record
   const fields: Record<string, Field> = {}
   for (const path of new Set(select)) {
-    const parts = path
-      .slice(1)
-      .split('/')
-      .map((key) => key.replaceAll('~1', '/').replaceAll('~0', '~'))
-    fields[path] = summarize(readPath(record.scene, parts))
+    fields[path] = summarize(readPath(record.scene, pointerParts(path)))
   }
   return { revision: record.revision, fields }
 }
@@ -132,7 +111,19 @@ function conflicts(original: Scene, current: Scene, desired: Scene, changes: Pat
   }
   if (original.generator !== current.generator) paths.add('/generator')
   for (const [group, value] of Object.entries(changes)) {
-    if (group === 'groomEdits') {
+    if (group === 'set') {
+      for (const path of Object.keys(value ?? {})) {
+        // A concurrent insertion or reorder can change what an index refers to.
+        const parts: string[] = []
+        let target: unknown = desired
+        for (const key of pointerParts(path)) {
+          if (Array.isArray(target)) break
+          parts.push(key)
+          target = child(target, key)
+        }
+        check(parts)
+      }
+    } else if (group === 'groomEdits') {
       for (const [name, edits] of Object.entries(changes.groomEdits ?? {})) {
         if (current.shapes?.[name]?.kind !== 'groom') check(['shapes', name])
         else for (const key of Object.keys(edits)) check(['shapes', name, key])

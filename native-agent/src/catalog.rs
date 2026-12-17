@@ -156,7 +156,7 @@ impl Catalog {
             description.push(' ');
         }
         if names.contains(&"edit") {
-            description.push_str("edit merges changes. For a local finish use changes.parts.ID.material={copyAs:newName,color:hex}.");
+            description.push_str("edit merges changes. changes.set:{\"/camera/eye/2\":12} replaces existing numbers. Local finish: changes.parts.ID.material={copyAs:newName,color:hex}.");
         }
         if cli {
             return json!({"usage":"TOOL 'JSON' or pipe JSON to TOOL -. Run commands directly, e.g. describe '{\"tool\":\"TOOL\",\"argument\":\"FIELD\"}' (argument optional).","commands":description});

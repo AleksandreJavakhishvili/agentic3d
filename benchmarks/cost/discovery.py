@@ -12,7 +12,7 @@ import tiktoken
 
 encoding = tiktoken.get_encoding("o200k_base")
 parser = argparse.ArgumentParser()
-parser.add_argument("task", choices=["discovery", "fields", "terrain", "replay", "fibers", "grip", "lighting", "revision", "bundle", "meters", "variants", "rigs", "shortlist", "pick", "bands", "loft", "library", "game", "shapes"], default="discovery", nargs="?")
+parser.add_argument("task", choices=["discovery", "fields", "terrain", "replay", "fibers", "grip", "lighting", "revision", "bundle", "meters", "variants", "rigs", "shortlist", "pick", "bands", "loft", "panel", "library", "game", "shapes"], default="discovery", nargs="?")
 task = parser.parse_args().task
 directory = Path(__file__).resolve().parent
 command = ["node", str(directory / (task + ".mjs"))]
@@ -24,7 +24,7 @@ report = {"encoding": encoding.name}
 for name, messages in json.loads(raw).items():
     counts = [len(encoding.encode_ordinary(message)) for message in messages]
     report[name] = {"total": sum(counts)}
-    if task in ("fields", "terrain", "lighting", "replay", "revision", "bundle", "meters", "variants", "rigs", "shortlist", "pick", "bands", "loft", "library", "game", "shapes"):
+    if task in ("fields", "terrain", "lighting", "replay", "revision", "bundle", "meters", "variants", "rigs", "shortlist", "pick", "bands", "loft", "panel", "library", "game", "shapes"):
         report[name]["requests"] = counts[::2]
         report[name]["responses"] = counts[1::2]
     else:

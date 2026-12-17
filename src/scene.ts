@@ -1,3 +1,4 @@
+import { child, numericUpdates, pointerParts, readPath } from './scene-pointer.js'
 import { generatedGeometry } from './generated-geometry.js'
 import { rigMotion } from './characters/skin.js'
 import { writeHeights } from './heightfield.js'
@@ -43,6 +44,8 @@ export function patchDepth(key: string) {
 }
 export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   const next = structuredClone(scene)
+  // Merging ordinary patches can attach caller-owned arrays and objects to next.
+  const { set, ...ordinary } = changes
   const {
     heightEdits,
     groomEdits,
@@ -51,7 +54,7 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
     solver,
     massesKg,
     ...fields
-  } = changes
+  } = set === undefined ? ordinary : structuredClone(ordinary)
   for (const [key, value] of Object.entries(fields)) {
     const depth = patchDepth(key)
     if (depth === 0) {
@@ -89,6 +92,16 @@ export function patch(scene: Scene, changes: z.infer<typeof patchSchema>) {
   for (const [name, angle] of Object.entries(angles ?? {})) {
     if (!next.assets || !Object.hasOwn(next.assets, name)) throw Error('Unknown mesh asset ' + name)
     next.assets[name] = recomputeNormals(next.assets[name], angle)
+  }
+  if (set !== undefined) {
+    for (const [path, value] of Object.entries(numericUpdates.parse(set))) {
+      const parts = pointerParts(path)
+      const key = parts.pop()!
+      const parent = readPath(next, parts)
+      if (typeof child(parent, key) !== 'number')
+        throw Error('Expected an existing numeric field at ' + path)
+      Reflect.set(parent as object, key, value)
+    }
   }
   return next
 }

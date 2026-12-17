@@ -1,3 +1,4 @@
+import { numericUpdates } from './scene-pointer.js'
 import { interchangeSchema } from './interchange.js'
 import { groomEdits } from './groom.js'
 import { heightEdits } from './heightfield.js'
@@ -188,6 +189,7 @@ export const sceneSchema = z.strictObject({
 export const patchSchema = sceneSchema
   .omit({ version: true, generator: true })
   .extend({
+    set: numericUpdates,
     fibers: z.record(id, fiberPatch.nullable()),
     rigs: z.record(id, rigSchema.partial().nullable()),
     fusions: z.record(id, fusionPatch.nullable()),
