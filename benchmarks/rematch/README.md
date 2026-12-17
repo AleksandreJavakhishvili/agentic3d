@@ -1,0 +1,32 @@
+# Revising a playable game twice
+
+Four fresh agents edited Switchline. Each received [the initial brief](brief.txt) and then [a surprise change](revision.txt) in the same session. The second edit had to start from the first corrected route. Both updated agents used `winningInputs:"base"`, confirmed by the returned `inputsRevision`. The old build was e1036d1. Both builds used the same WebAssembly player.
+
+| Two agents per build, means | Prior | Updated |
+|---|---:|---:|
+| Both deliveries passed | 2/2 | 2/2 |
+| Studio calls per project | 5 | 5.5 |
+| Total tokens including cached input | 85,710 | 100,538 |
+| Uncached input | 5,153 | 5,625 |
+| Output tokens | 811 | 809 |
+| Active seconds | 30.26 | 29.42 |
+| Second task seconds | 12.31 | 11.07 |
+
+[Raw measurements](results.json) show a 17.3% increase in total tokens. One updated agent made an extra inspection on the first task. Both versions needed two calls for the second task. With two trials per version run in sequence, the timing difference cannot establish a speedup. The demonstrated benefit is that a later edit can recover verified controls even after losing the exported replay.
+
+## Reproduce
+
+Build both native binaries with web-export enabled and build the release web_player example as in the [native guide](../../native-agent/README.md). Keep the prior executable separate. From the studio root run
+
+```sh
+AGENTIC3D_BASELINE=/absolute/path/to/prior node benchmarks/rematch/setup.mjs --turn
+node benchmarks/rematch/setup.mjs --turn
+```
+
+For each printed home, replace HOME in the brief and send to a fresh agent at medium effort. Once it finishes, record `wc -l < "$home/calls" > "$home/first-count"` before sending the revision. Preserve the two-turn session log locally. Run the checker with all four home and log pairs in setup order.
+
+```sh
+node benchmarks/rematch/check.mjs --turn "$h1" "$log1" "$h2" "$log2" "$h3" "$log3" "$h4" "$log4"
+```
+
+The checker compares saved and exported scenes, searches candidate turn changes in tie order using native replay, checks all 415 controls and regenerates HTML and PNG bytes. It checks the obsolete route loses and the corrected route wins in offline Chrome with CPU rendering, then restores the previous scene on a database copy. Turn one moved 16 ticks earlier then another three ticks earlier. Wins occurred at ticks 410 and 413.

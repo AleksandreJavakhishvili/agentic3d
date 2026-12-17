@@ -187,6 +187,8 @@ The tool writes offline HTML and a PNG under a fresh directory in `AGENTIC3D_HOM
 
 With the player configured above, pass `deliver.winningInputs` to replace, edit or restore. This is a separate delivery mode. The only companion field inside deliver is optional `retime`. The Rust host tests the recording against the resulting scene, writes the package and conditionally saves the revision. A loss, invalid input or export error leaves history unchanged. A failed commit triggers file cleanup. A process interrupted before commit can leave an unlisted directory. Scoped sessions with write tools can use this option whenever the host enables the player.
 
+For follow-up edits, use `"deliver":{"winningInputs":"base","retime":"turn"}` to start from the last verified controls on the exact base revision. Omit `retime` to check that the route still works. The receipt identifies the source as `inputsRevision`. Rust saves the winning controls after any correction in the same SQLite transaction as the scene. Moving or deleting exported files has no effect. A revision saved without game delivery, including an ordinary restore, has no recording. Supply an explicit array for those revisions and older projects. A standalone `export_game` also requires an explicit array to verify a win.
+
 ```sh
 export AGENTIC3D_HOME="$(mktemp -d)"
 agent=native-agent/target/debug/agentic3d

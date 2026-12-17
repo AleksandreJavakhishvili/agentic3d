@@ -4686,3 +4686,53 @@ fn metal_reuses_matching_geometry_and_rebuilds_on_same_size_edits() {
     assert_eq!(frames[0], frames[4]);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[cfg(feature = "web-export")]
+#[test]
+fn game_edits_reuse_only_the_verified_base_controls() {
+    let home = workspace();
+    let player = home.join("player.wasm");
+    fs::write(&player, b"\0asm\x01\0\0\0").unwrap();
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/switchline.json")).unwrap();
+    let replay: Value =
+        serde_json::from_str(include_str!("../../examples/replays/switchline.json")).unwrap();
+    run(
+        &home,
+        &["replace", "-"],
+        &json!({"base":1,"label":"Initial","scene":scene}).to_string(),
+    );
+    let save = |base: i64, y: f64, inputs: Value| {
+        let request = json!({"base":base,"label":"Move","changes":{"parts":{"hazard1":{"position":[0,y,4]}}},"deliver":{"winningInputs":inputs,"retime":"turn"}});
+        Command::new(env!("CARGO_BIN_EXE_agentic3d"))
+            .env("PATH", "")
+            .env("AGENTIC3D_HOME", &home)
+            .env("AGENTIC3D_WEB_PLAYER", &player)
+            .args(["edit", &request.to_string()])
+            .output()
+            .unwrap()
+    };
+    assert!(
+        String::from_utf8_lossy(&save(2, -0.5, json!("base")).stderr).contains("no verified win")
+    );
+    assert!(!home.join("exports").exists());
+    let first: Value =
+        serde_json::from_slice(&save(2, -0.5, replay["inputs"].clone()).stdout).unwrap();
+    assert_eq!(first["timing"]["shift"], -16);
+    fs::remove_file(first["replay"].as_str().unwrap()).unwrap();
+    let next: Value = serde_json::from_slice(&save(3, 1., json!("base")).stdout).unwrap();
+    assert_eq!(next["inputsRevision"], 3);
+    assert_eq!(next["revision"], 4);
+    assert_eq!(next["timing"]["shift"], -3);
+    assert_eq!(next["frame"]["status"], "won");
+    run(
+        &home,
+        &["restore", "-"],
+        &json!({"base":4,"revision":2,"label":"Undo"}).to_string(),
+    );
+    assert!(
+        String::from_utf8_lossy(&save(5, -0.5, json!("base")).stderr).contains("no verified win")
+    );
+    assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 2);
+    fs::remove_dir_all(home).unwrap();
+}

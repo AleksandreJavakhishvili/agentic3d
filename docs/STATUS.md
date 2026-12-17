@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Two game revisions](../benchmarks/rematch/README.md) passed for all four agents. Both updated agents reused controls stored by Rust with the base revision. All eight exports passed offline browser checks. Mean project tokens rose 17.3% and second-edit calls stayed at two. This test shows replay recovery works. It gives no evidence of lower agent cost.
+
 [Moving camera on Metal](../benchmarks/hop/README.md#metal-under-camera-motion) reduced edge error 15.6% and frame-to-frame residual error 9.4% with diffuse filtering. Glass and brass interior pixels matched guided filtering. [Reusing Metal geometry](../benchmarks/cost/README.md#reusing-metal-geometry) reduced median repeat time for six ring colors from 145.29 to 126.55 ms on an Apple M5 Max, preserving all six PNG hashes.
 
 [Full hop playback](../benchmarks/hop/README.md#full-motion-and-material-boundaries) tested the opt-in native diffuse filter. Compared with guided filtering, frame-to-frame residual error fell 19.8% and edge error fell 29.2% across two CPU seeds. Both blind still reviewers preferred the cleaner eyes and outlines but noted softer texture. CPU and Metal share the coverage calculation.

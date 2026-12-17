@@ -94,7 +94,7 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 pub(crate) fn export(
     source: Value,
     args: &Value,
-    finish: impl FnOnce(&mut Value) -> Result<(), String>,
+    finish: impl FnOnce(&mut Value, Option<&Value>) -> Result<(), String>,
 ) -> Result<Value, String> {
     if args.get("inline").is_some_and(|v| !v.is_boolean()) {
         return Err("Expected boolean inline".into());
@@ -156,7 +156,7 @@ pub(crate) fn export(
             receipt["project"] = json!(project);
             receipt["replay"] = json!(replay);
         }
-        finish(&mut receipt)
+        finish(&mut receipt, winning)
     };
     if let Err(e) = publish() {
         let _ = fs::remove_dir_all(&dir);

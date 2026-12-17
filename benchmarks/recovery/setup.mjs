@@ -29,7 +29,7 @@ else revised.parts.second.position = [32, 23, 0]
 export const order = ['prior', 'updated', 'updated', 'prior']
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'"
 
-function prepare(exe) {
+export function prepare(exe) {
   const home = mkdtempSync(join(tmpdir(), 'recover-'))
   const { revision } = run(home, 'replace', { base: 1, label: 'Original', scene, select: [] }, exe)
   if (revision !== 2) throw Error('Expected original revision 2')

@@ -681,12 +681,38 @@ const CONFLICT: &str = "Revision conflict. Inspect the latest revision before ed
 // File generation happens before the short write transaction. A save becomes
 // visible to gallery readers together with its exact revision, even if another
 // process prepared files against the same base.
+enum Delivery<'a> {
+    Image(&'a Value),
+    #[cfg(feature = "web-export")]
+    Game(&'a Value),
+}
+
+#[cfg(feature = "web-export")]
+fn winning_inputs(db: &Connection, revision: i64) -> Result<Value> {
+    if db.table_exists(None, "revision_wins")? {
+        let inputs: Option<String> = db
+            .query_row(
+                "SELECT inputs FROM revision_wins WHERE revision=?",
+                [revision],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(inputs) = inputs {
+            return Ok(serde_json::from_str(&inputs)?);
+        }
+    }
+    Err(
+        format!("Revision {revision} has no verified win. Supply winningInputs as an array.")
+            .into(),
+    )
+}
+
 fn commit(
     db: &Connection,
     base: i64,
     label: &str,
     source: &str,
-    delivery: Option<&Value>,
+    delivery: Option<Delivery<'_>>,
 ) -> Result<i64> {
     let tx = db.unchecked_transaction()?;
     let changes=tx.execute(
@@ -697,7 +723,15 @@ fn commit(
         return Err(CONFLICT.into());
     }
     let id = tx.last_insert_rowid();
-    if let Some(receipt) = delivery {
+    #[cfg(feature = "web-export")]
+    if let Some(Delivery::Game(inputs)) = delivery {
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS revision_wins(revision INTEGER PRIMARY KEY, inputs TEXT NOT NULL)")?;
+        tx.execute(
+            "INSERT INTO revision_wins VALUES(?,?)",
+            params![id, inputs.to_string()],
+        )?;
+    }
+    if let Some(Delivery::Image(receipt)) = delivery {
         if receipt["revision"] != id {
             return Err(CONFLICT.into());
         }
@@ -791,7 +825,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         let mut result = match name {
             "time_action" => scene::physics::replay::timing::search(source, args)?,
             #[cfg(feature = "web-export")]
-            "export_game" => scene::physics::replay::package::export(source, args, |_| Ok(()))?,
+            "export_game" => scene::physics::replay::package::export(source, args, |_, _| Ok(()))?,
             _ => scene::physics::replay::play(source, args)?,
         };
         if let Some(id) = rev {
@@ -1116,11 +1150,25 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             {
                 return Err("Use only winningInputs and optional retime for game delivery".into());
             }
-            let mut receipt = scene::physics::replay::package::export(scene, options, |receipt| {
-                let id = commit(&db, base, label, &source, None).map_err(|e| e.to_string())?;
-                receipt["revision"] = json!(id);
-                Ok(())
-            })?;
+            let reuse = options["winningInputs"] == "base";
+            let mut resolved;
+            let options = if reuse {
+                resolved = options.clone();
+                resolved["winningInputs"] = winning_inputs(&db, base)?;
+                &resolved
+            } else {
+                options
+            };
+            let mut receipt =
+                scene::physics::replay::package::export(scene, options, |receipt, winning| {
+                    if reuse {
+                        receipt["inputsRevision"] = json!(base);
+                    }
+                    let id = commit(&db, base, label, &source, winning.map(Delivery::Game))
+                        .map_err(|e| e.to_string())?;
+                    receipt["revision"] = json!(id);
+                    Ok(())
+                })?;
             if let Some(fields) = fields {
                 receipt["fields"] = fields;
             }
@@ -1148,7 +1196,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 true,
             )?
         };
-        if let Err(e) = commit(&db, base, label, &source, Some(&receipt)) {
+        if let Err(e) = commit(&db, base, label, &source, Some(Delivery::Image(&receipt))) {
             // Derive the directory from the internal render ID, never user input.
             if let Some(id) = receipt["renderId"].as_str() {
                 let _ = fs::remove_dir_all(home()?.join("renders").join(id));
