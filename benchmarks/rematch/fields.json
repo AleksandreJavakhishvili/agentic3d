@@ -1,0 +1,188 @@
+[
+  {
+    "build": "prior",
+    "turnTokens": [
+      34218,
+      38361
+    ],
+    "elapsedMs": 24762,
+    "turnMs": [
+      14839,
+      9923
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 6,
+    "input": 71884,
+    "cached": 67103,
+    "uncached": 4781,
+    "output": 695,
+    "total": 72579,
+    "invocations": [
+      2,
+      2
+    ],
+    "operations": [
+      "help",
+      "edit",
+      "help",
+      "edit"
+    ],
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 410,
+        "html": "6d501709722d042e5cb3f1649523fdd12179666ea70fbc3737886234f357c04f",
+        "png": "d53b9d28d001e1cca773eb572c6fd932ce2621a95785c8b1d3d70eb929753c69"
+      },
+      {
+        "revision": 4,
+        "ticks": 413,
+        "html": "10d0a2589889c78dd062dcc1222c6dc4367d1809c4be9626ca75d47732441f0f",
+        "png": "ab1dfcb5c712ae0c2eb6facbfe47113d570a422877c8d8b05a7acda577b8e029"
+      }
+    ]
+  },
+  {
+    "build": "prior",
+    "turnTokens": [
+      46932,
+      40556
+    ],
+    "elapsedMs": 33464,
+    "turnMs": [
+      16930,
+      16534
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 7,
+    "input": 86695,
+    "cached": 81176,
+    "uncached": 5519,
+    "output": 793,
+    "total": 87488,
+    "invocations": [
+      3,
+      2
+    ],
+    "operations": [
+      "help",
+      "describe",
+      "edit",
+      "help",
+      "edit"
+    ],
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 410,
+        "html": "6d501709722d042e5cb3f1649523fdd12179666ea70fbc3737886234f357c04f",
+        "png": "d53b9d28d001e1cca773eb572c6fd932ce2621a95785c8b1d3d70eb929753c69"
+      },
+      {
+        "revision": 4,
+        "ticks": 413,
+        "html": "10d0a2589889c78dd062dcc1222c6dc4367d1809c4be9626ca75d47732441f0f",
+        "png": "ab1dfcb5c712ae0c2eb6facbfe47113d570a422877c8d8b05a7acda577b8e029"
+      }
+    ]
+  },
+  {
+    "build": "updated",
+    "turnTokens": [
+      34368,
+      39023
+    ],
+    "elapsedMs": 28490,
+    "turnMs": [
+      15856,
+      12634
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 6,
+    "input": 72589,
+    "cached": 67529,
+    "uncached": 5060,
+    "output": 802,
+    "total": 73391,
+    "invocations": [
+      2,
+      2
+    ],
+    "operations": [
+      "help",
+      "edit",
+      "help",
+      "edit"
+    ],
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 410,
+        "html": "6d501709722d042e5cb3f1649523fdd12179666ea70fbc3737886234f357c04f",
+        "png": "d53b9d28d001e1cca773eb572c6fd932ce2621a95785c8b1d3d70eb929753c69"
+      },
+      {
+        "revision": 4,
+        "ticks": 413,
+        "html": "10d0a2589889c78dd062dcc1222c6dc4367d1809c4be9626ca75d47732441f0f",
+        "png": "ab1dfcb5c712ae0c2eb6facbfe47113d570a422877c8d8b05a7acda577b8e029"
+      }
+    ]
+  },
+  {
+    "build": "updated",
+    "turnTokens": [
+      47146,
+      41134
+    ],
+    "elapsedMs": 30580,
+    "turnMs": [
+      17554,
+      13026
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 7,
+    "input": 87451,
+    "cached": 81671,
+    "uncached": 5780,
+    "output": 829,
+    "total": 88280,
+    "invocations": [
+      3,
+      2
+    ],
+    "operations": [
+      "help",
+      "describe",
+      "edit",
+      "help",
+      "edit"
+    ],
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 410,
+        "html": "6d501709722d042e5cb3f1649523fdd12179666ea70fbc3737886234f357c04f",
+        "png": "d53b9d28d001e1cca773eb572c6fd932ce2621a95785c8b1d3d70eb929753c69"
+      },
+      {
+        "revision": 4,
+        "ticks": 413,
+        "html": "10d0a2589889c78dd062dcc1222c6dc4367d1809c4be9626ca75d47732441f0f",
+        "png": "ab1dfcb5c712ae0c2eb6facbfe47113d570a422877c8d8b05a7acda577b8e029"
+      }
+    ]
+  }
+]

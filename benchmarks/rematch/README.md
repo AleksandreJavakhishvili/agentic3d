@@ -34,3 +34,5 @@ The checker compares saved and exported scenes, searches candidate turn changes 
 ## First edit guidance
 
 [Four new trials](guide.json) compared af188cc against a shorter catalog with a valid named part edit. The scoped help response shrank from 2,414 to 2,211 bytes. Both revised agents requested the full deliver schema before the first edit. Across two projects per version, mean tokens increased from 80,096 to 87,029. Both groups passed all checks. This sample gives no evidence that a part edit example alone reduces discovery calls. The checker now records turn token deltas from cumulative session counts.
+
+[Four more trials](fields.json) compared the same af188cc baseline with a complete game delivery example and limits. Both groups made four and five calls respectively across their two projects. Median project tokens were 80,034 before and 80,836 after (+1.0%). Median active time was 29.11 and 29.54 seconds. All passed. The examples clarify the API but neither experiment demonstrated a saving. The checker records operation names and requires exactly one successful edit in each task.

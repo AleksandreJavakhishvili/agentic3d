@@ -6,7 +6,6 @@ import { join } from 'node:path'
 import { usage } from '../../tools/agent-cost.mjs'
 import { run } from '../native-cli.mjs'
 import { inputs, player, scene, turn, revised } from '../recovery/setup.mjs'
-
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 
@@ -88,10 +87,21 @@ try {
     const split = Number(readFileSync(join(home, 'first-count'), 'utf8'))
     const invocations = [split, calls.length - split]
     const page = await browser.newPage({ offline: true })
-    const row = { build: results.length < 2 ? 'prior' : 'updated', ...data, invocations, passed: false }
+    const operations = calls.map((line) => line.split(' ')[0])
+    const row = {
+      build: results.length < 2 ? 'prior' : 'updated',
+      ...data,
+      invocations,
+      operations,
+      passed: false,
+    }
     results.push(row)
     try {
       assert.equal(calls[0], 'help 0')
+      assert.ok(Number.isInteger(split) && split > 0 && split < calls.length)
+      for (const stage of [calls.slice(0, split), calls.slice(split)]) {
+        assert.equal(stage.filter((line) => line === 'edit 0').length, 1)
+      }
       row.wins = await verify(home, page)
       row.passed = invocations.every((n) => n > 0 && n <= 10) && data.turnMs.every((ms) => ms <= 180000)
     } catch (error) {
@@ -104,5 +114,6 @@ try {
 } finally {
   await browser.close()
 }
+assert.equal(new Set(results.map((row) => row.model)).size, 1)
 console.log(JSON.stringify(results, null, 2))
 if (results.some((row) => !row.passed)) process.exitCode = 1

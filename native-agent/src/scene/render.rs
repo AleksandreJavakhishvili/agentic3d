@@ -289,8 +289,9 @@ pub fn delivery_hint() -> String {
     let mut hint = DELIVERY_HINT.to_owned();
     if crate::web_player_enabled() {
         hint.push_str(concat!(
-            r#" Game delivery in the same save: deliver:{winningInputs:[{x,y,ticks,action?}]} verifies a win and returns HTML, PNG, scene and replay. Use winningInputs:"base" for the base revision's verified run. "#,
-            r#"Optional deliver.retime finds the smallest winning shift of one direction change ("turn") or button press ("nearest"), or searches {press,hold,from,through} for a one-based press. See timing.selected and timing.shift."#
+            r#" Game save + win check + offline HTML, PNG, scene and replay in one call. Complete game deliver fields, e.g. {"winningInputs":[{"x":1,"y":0,"ticks":30},{"x":0,"y":1,"ticks":10}],"retime":"turn"}. "#,
+            r#"winningInputs: original runs (x,y in [-1,1], optional boolean action, 1..600 ticks/run, 10000 total max) or "base" for the base revision's verified win. "#,
+            r#"Optional retime: "turn" shifts one direction change, "nearest" shifts one press. Both minimize absolute shift. See timing.shift and timing.selected. For a press window use {press,hold,from,through} (one-based)."#
         ));
     }
     hint
