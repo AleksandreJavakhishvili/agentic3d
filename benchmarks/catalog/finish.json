@@ -1,0 +1,86 @@
+[
+  {
+    "catalog": "full",
+    "elapsedMs": 26320,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 108240,
+    "cached": 99832,
+    "uncached": 8408,
+    "output": 484,
+    "total": 108724,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 7,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "scoped",
+    "elapsedMs": 26314,
+    "model": "gpt-6.3-astra",
+    "calls": 7,
+    "records": 8,
+    "input": 101009,
+    "cached": 95975,
+    "uncached": 5034,
+    "output": 484,
+    "total": 101493,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 7,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "scoped",
+    "elapsedMs": 20790,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 74427,
+    "cached": 69633,
+    "uncached": 4794,
+    "output": 427,
+    "total": 74854,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 6,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "full",
+    "elapsedMs": 27618,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 91858,
+    "cached": 85264,
+    "uncached": 6594,
+    "output": 522,
+    "total": 92380,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 6,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  }
+]

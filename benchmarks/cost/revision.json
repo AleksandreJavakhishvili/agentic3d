@@ -46,7 +46,7 @@
     ]
   },
   "allegraFind": {
-    "total": 243,
+    "total": 256,
     "requests": [
       11,
       41,
@@ -54,14 +54,14 @@
       28
     ],
     "responses": [
-      44,
+      57,
       36,
       38,
       32
     ]
   },
   "allegraFindWithListing": {
-    "total": 5457,
+    "total": 5470,
     "requests": [
       6,
       11,
@@ -71,14 +71,14 @@
     ],
     "responses": [
       5208,
-      44,
+      57,
       36,
       38,
       32
     ]
   },
   "allegraScopedWithListing": {
-    "total": 1653,
+    "total": 1666,
     "requests": [
       6,
       11,
@@ -88,7 +88,7 @@
     ],
     "responses": [
       1404,
-      44,
+      57,
       36,
       38,
       32
@@ -148,7 +148,7 @@
     ]
   },
   "beacon-stepsFind": {
-    "total": 656,
+    "total": 663,
     "requests": [
       11,
       41,
@@ -157,7 +157,7 @@
       28
     ],
     "responses": [
-      63,
+      70,
       35,
       37,
       349,
@@ -165,7 +165,7 @@
     ]
   },
   "beacon-stepsFindWithListing": {
-    "total": 5870,
+    "total": 5877,
     "requests": [
       6,
       11,
@@ -176,7 +176,7 @@
     ],
     "responses": [
       5208,
-      63,
+      70,
       35,
       37,
       349,
@@ -184,7 +184,7 @@
     ]
   },
   "beacon-stepsScopedWithListing": {
-    "total": 3084,
+    "total": 3091,
     "requests": [
       6,
       11,
@@ -195,7 +195,7 @@
     ],
     "responses": [
       2422,
-      63,
+      70,
       35,
       37,
       349,
@@ -256,7 +256,7 @@
     ]
   },
   "porterFind": {
-    "total": 577,
+    "total": 584,
     "requests": [
       11,
       39,
@@ -265,7 +265,7 @@
       28
     ],
     "responses": [
-      57,
+      64,
       34,
       37,
       283,
@@ -273,7 +273,7 @@
     ]
   },
   "porterFindWithListing": {
-    "total": 5791,
+    "total": 5798,
     "requests": [
       6,
       11,
@@ -284,7 +284,7 @@
     ],
     "responses": [
       5208,
-      57,
+      64,
       34,
       37,
       283,
@@ -292,7 +292,7 @@
     ]
   },
   "porterScopedWithListing": {
-    "total": 3005,
+    "total": 3012,
     "requests": [
       6,
       11,
@@ -303,7 +303,7 @@
     ],
     "responses": [
       2422,
-      57,
+      64,
       34,
       37,
       283,

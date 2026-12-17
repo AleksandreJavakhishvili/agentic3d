@@ -26,12 +26,12 @@ The same script now starts two additional runs with a material kind (glass) or a
 
 | Workflow through undo | Pointer lookup | Find |
 |---|---:|---:|
-| Allegra | 282 | 243 |
-| Beacon Steps | 704 | 656 |
-| Harbor Porter | 630 | 577 |
-| Total | 1,616 | 1,476 |
+| Allegra | 282 | 256 |
+| Beacon Steps | 704 | 663 |
+| Harbor Porter | 630 | 584 |
+| Total | 1,616 | 1,503 |
 
-The three exchanges together save 140 serialized tokens and two calls. The native inspect tool definition grew from 109 to 155 tokens in compact JSON with o200k_base. Paying for it once per independent session reduces the aggregate saving to two tokens across these three tasks. With one shared listing the saving is 94. Actual model usage depends on the client and its caching.
+The three exchanges together save 113 serialized tokens and two calls. The native inspect tool definition grew from 109 to 155 tokens in compact JSON with o200k_base. Paying for it once per independent session adds 25 tokens overall across these three tasks. With one shared listing the saving is 67. Search includes roughness and optical properties after a [fresh-agent retry](../catalog/README.md). Actual model usage depends on the client and its caching.
 
 ## Tool listing plus revision
 
@@ -39,12 +39,12 @@ The [native server](../../native-agent/README.md#limit-the-tools-for-a-session) 
 
 | Fresh MCP session | Full catalog | Scoped catalog |
 |---|---:|---:|
-| Allegra | 5,457 | 1,653 |
-| Beacon Steps | 5,870 | 3,084 |
-| Harbor Porter | 5,791 | 3,005 |
-| Total | 17,118 | 7,742 |
+| Allegra | 5,470 | 1,666 |
+| Beacon Steps | 5,877 | 3,091 |
+| Harbor Porter | 5,798 | 3,012 |
+| Total | 17,145 | 7,769 |
 
-This 54.8% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
+This 54.7% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
 
 ## Earlier studies
 

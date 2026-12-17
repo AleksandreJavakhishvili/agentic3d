@@ -6,7 +6,7 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 ## Native authoring · 2026-12-17
 
-[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. Additional schema cost nearly cancels the message savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 17,118 to 7,742 tokens across three scripted revisions. Fresh-agent usage remains unmeasured for these changes.
+[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. The expanded schema outweighs the lookup savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 17,145 to 7,769 tokens across three scripted revisions. [Eight fresh-agent trials](../benchmarks/catalog/README.md) measured 15.7% fewer total tokens with scoped CLI help on a hood-only revision. All eight deliveries passed. One failed edit prompted inclusion of material finish fields in search. The four-sample image is noisy and the test measures reproducibility only.
 
 ## Rust physics checkpoint · 2026-12-17
 

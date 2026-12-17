@@ -1564,7 +1564,7 @@ fn discover_authored_parts_and_materials() {
     let hood = cli("inspect", json!({"find":"HOOD"}));
     assert_eq!(
         hood,
-        json!({"revision":2,"total":1,"parts":{"hood":{"material":"coral","parent":"pip","shape":"sphere"}},"materials":{"coral":{"partCount":2,"kind":"matte","color":"#ff6547"}}})
+        json!({"revision":2,"total":1,"parts":{"hood":{"material":"coral","parent":"pip","shape":"sphere"}},"materials":{"coral":{"partCount":2,"kind":"matte","color":"#ff6547","roughness":0.32}}})
     );
     assert_eq!(
         cli("inspect", json!({"find":"#ff6547"}))["materials"],
@@ -1585,10 +1585,12 @@ fn discover_authored_parts_and_materials() {
         "replace",
         json!({"base":2,"label":"Ring","scene":scene,"select":[]}),
     );
+    let mut stone = cli("inspect", json!({"find":"glass"}))["materials"]["stone"].clone();
     assert_eq!(
-        cli("inspect", json!({"find":"glass"}))["materials"]["stone"]["partCount"],
-        0
+        stone.as_object_mut().unwrap().remove("partCount"),
+        Some(json!(0))
     );
+    assert_eq!(stone, scene["materials"]["stone"]);
     assert_eq!(cli("inspect", json!({"find":"hood"}))["total"], 0);
     assert_eq!(cli("inspect", json!({"find":"hood","revision":2})), hood);
     fs::remove_dir_all(home).unwrap();

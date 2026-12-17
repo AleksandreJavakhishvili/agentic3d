@@ -179,7 +179,12 @@ fn find_source(id: i64, scene: &Value, query: &Value, offset: usize) -> Result<V
     }
     for (key, summary) in out["materials"].as_object_mut().unwrap() {
         let m = &scene["materials"][key.as_str()];
-        *summary = json!({"kind":m["kind"],"color":m["color"],"partCount":uses.get(key.as_str()).copied().unwrap_or_default()});
+        *summary = json!({"partCount":uses.get(key.as_str()).copied().unwrap_or_default()});
+        for field in ["kind", "color", "roughness", "ior", "dispersion", "grain"] {
+            if let Some(value) = m.get(field) {
+                summary[field] = value.clone();
+            }
+        }
     }
     out["total"] = json!(total);
     if total.saturating_sub(offset) > 12 {
