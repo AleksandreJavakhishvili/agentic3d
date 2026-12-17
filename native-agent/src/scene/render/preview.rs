@@ -97,6 +97,28 @@ impl Preview {
         })
     }
 
+    // Inherit only validated render settings from the sealed shot. The caller
+    // resolves the selected scene and pose separately, as for any other pick.
+    pub fn scaled_delivery(&self, options: &Value) -> Result<Value, String> {
+        let scale = options["scale"]
+            .as_u64()
+            .filter(|n| (1..=64).contains(n))
+            .ok_or("Expected integer scale 1..64")?;
+        let (size, mut request) = settings(&self.shot)?;
+        request["width"] = json!(u64::from(size.width) * scale);
+        request["height"] = json!(u64::from(size.height) * scale);
+        for (key, value) in options.as_object().unwrap() {
+            match key.as_str() {
+                "scale" => (),
+                "width" | "height" | "settingsFrom" | "preview" => {
+                    return Err(format!("Cannot combine scale and {key}"))
+                }
+                _ => request[key] = value.clone(),
+            }
+        }
+        super::delivery_options(&request)
+    }
+
     pub fn inherit_pose(&self, options: &mut Value) {
         if let Some(recipe) = &self.recipe {
             if POSE.iter().any(|key| options.get(key).is_some()) {

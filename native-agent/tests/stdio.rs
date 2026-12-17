@@ -3338,14 +3338,14 @@ fn promote_preview_rerender_inherits_time_and_meter_but_keeps_keyframes() {
     let review = preview_call(
         &home,
         "render",
-        json!({"time":1.25,"freeze":true,"width":64,"height":64,"samples":2,"meters":[{},{"targetLuma":110}]}),
+        json!({"time":1.25,"freeze":true,"width":64,"height":80,"samples":2,"sampler":"paired","denoise":"smooth","sampleSeed":39,"toneMapping":"filmic","meters":[{},{"targetLuma":110}]}),
     );
     let shot = &review["shots"][1];
     let ev = &shot["changes"]["exposure"];
     let receipt = preview_call(
         &home,
         "replace",
-        json!({"base":2,"label":"Metered pose","scene":{"renderId":shot["renderId"]},"deliver":{"width":128,"height":96,"samples":3}}),
+        json!({"base":2,"label":"Metered pose","scene":{"renderId":shot["renderId"]},"deliver":{"scale":2,"samples":3}}),
     );
     assert_eq!(preview_call(&home, "inspect", json!({}))["scene"], scene);
     let path = Path::new(receipt["manifest"].as_str().unwrap());
@@ -3356,11 +3356,18 @@ fn promote_preview_rerender_inherits_time_and_meter_but_keeps_keyframes() {
     let reference = preview_call(
         &home,
         "render",
-        json!({"time":1.25,"freeze":true,"width":128,"height":96,"samples":3,"exposure":ev}),
+        json!({"time":1.25,"freeze":true,"width":128,"height":160,"samples":3,"exposure":ev,"sampler":"paired","denoise":"smooth","sampleSeed":39,"toneMapping":"filmic"}),
     );
     assert_eq!(
         fs::read(path.with_file_name("render.png")).unwrap(),
         fs::read(reference["png"].as_str().unwrap()).unwrap()
+    );
+    assert!(manifest["request"].get("scale").is_none());
+    let again = preview_call(&home, "render", json!({"settingsFrom":3}));
+    let second = Path::new(again["manifest"].as_str().unwrap());
+    assert_eq!(
+        fs::read(path.with_file_name("render.png")).unwrap(),
+        fs::read(second.with_file_name("render.png")).unwrap()
     );
     fs::remove_dir_all(home).unwrap();
 }
@@ -4960,5 +4967,37 @@ fn preview_expands_before_render_and_persists_concrete_options() {
     assert_eq!(revised["request"]["width"], 320);
     assert_eq!(revised["request"]["height"], 96);
     assert_eq!(revised["request"]["denoise"], "smooth");
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn scaled_pick_rejects_conflicts_without_publishing() {
+    let home = workspace();
+    let shot = preview_call(&home, "render", json!({"width":72,"height":64,"samples":1}));
+    let before = preview_call(&home, "renders", json!({}));
+    let mut calls = vec![mcp_call(
+        "edit",
+        json!({"base":1,"label":"Invalid","changes":{"name":"Bad"},"deliver":{"scale":2}}),
+    )];
+    for deliver in [
+        json!({"scale":0}),
+        json!({"scale":1.5}),
+        json!({"scale":64}),
+        json!({"scale":2,"settingsFrom":1}),
+        json!({"scale":2,"preview":true}),
+        json!({"scale":2,"width":128}),
+        json!({"scale":2,"height":128}),
+        json!({"scale":2,"bogus":true}),
+    ] {
+        calls.push(mcp_call("replace",json!({"base":1,"label":"Invalid","scene":{"renderId":shot["renderId"]},"deliver":deliver})));
+    }
+    let count = calls.len();
+    let results = mcp_results(&home, &[], calls);
+    assert_eq!(results.len(), count);
+    for result in results {
+        assert_eq!(result["isError"], true, "{result}");
+    }
+    assert_eq!(before, preview_call(&home, "renders", json!({})));
+    assert_eq!(preview_call(&home, "inspect", json!({}))["revision"], 1);
     fs::remove_dir_all(home).unwrap();
 }

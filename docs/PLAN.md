@@ -1,6 +1,8 @@
 # Agentic3D implementation plan
 
-[Native quick previews](../benchmarks/detail/README.md) now cover focused discovery cost, render arguments, saved settings and a matched texture control. Next measure preview selection through final delivery in fresh agent sessions and test detail retention at equal wall time.
+[Approved preview delivery](../benchmarks/scale/README.md) now covers selecting a finish and scaling a verified shot through export. Next measure more complex review tasks with multiple saved decisions and a new creative brief.
+
+[Native quick previews](../benchmarks/detail/README.md) now cover focused discovery cost, render arguments, saved settings and a matched texture control. Next test detail retention at equal wall time.
 
 [Game delivery](../native-agent/README.md#save-a-playable-revision) now saves revisions with a verified win and editable files. [Scripted comparisons](../benchmarks/cost/README.md#playable-game-revisions) cover known controls. [Fresh agents](../benchmarks/recovery/README.md) recovered a broken route with a supplied press range. [Prism Lock](../benchmarks/recovery/README.md#unknown-press-and-range) covers an unknown press and range. [Switchline](../benchmarks/recovery/README.md#steering-around-a-moved-beam) covers one shifted direction change, static beams and a moving sphere. Native vehicle controllers, moving beams and changes requiring multiple controls remain open.
 

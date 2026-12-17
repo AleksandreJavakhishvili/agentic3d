@@ -164,6 +164,10 @@ impl Catalog {
         {
             description.push_str(r#"For game commands with revision, "base" in place of an input array loads that revision's verified win. "#);
         }
+        if names.contains(&"replace") {
+            description.push_str(crate::scene::render::PICK_HINT);
+            description.push(' ');
+        }
         if names.contains(&"render") {
             description.push_str("render {preview:true} for a smooth 320x240 check. render {revision:N,settingsFrom:N} rebuilds N’s saved bundle (PNG, GLB, scene, manifest) without saving. ");
         }

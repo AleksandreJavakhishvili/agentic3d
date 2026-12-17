@@ -204,7 +204,7 @@ fn tools() -> Vec<Value> {
         ),
         (
             "replace",
-            "Commit a complete scene or pick a preview from base via scene:{renderId}. With a pick, deliver:{} reuses its PNG.",
+            &format!("Commit a complete scene or select a preview. {}", scene::render::PICK_HINT),
             "scene",
             json!({"type":"object"}),
         ),
@@ -215,7 +215,7 @@ fn tools() -> Vec<Value> {
             rev.clone(),
         ),
     ] {
-        let mut fields=json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs, &retime, &rev)});
+        let mut fields=json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs, &retime, &rev, name=="replace")});
         if name=="restore"{
             for key in ["only","keep"]{
                 let mut paths=select.clone();

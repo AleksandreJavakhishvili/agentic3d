@@ -1337,7 +1337,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         let reuse_pixels = options
             .as_object()
             .is_some_and(|o| o.keys().all(|k| k == "product"));
-        let inherited = render_request(&db, options, true)?;
+        let inherited = if options.get("scale").is_some() {
+            Some(
+                picked
+                    .as_ref()
+                    .ok_or("deliver.scale requires scene:{renderId}")?
+                    .scaled_delivery(options)?,
+            )
+        } else {
+            render_request(&db, options, true)?
+        };
         let inherit_pose = options.get("settingsFrom").is_none();
         let mut options = match inherited {
             Some(request) => request,

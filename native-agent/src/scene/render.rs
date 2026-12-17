@@ -303,14 +303,20 @@ pub fn delivery_hint() -> String {
     hint
 }
 
-pub fn delivery_schema(inputs: &Value, retime: &Value, revision: &Value) -> Value {
+pub const PICK_HINT: &str = "Pick scene:{renderId} from base. deliver:{} copies its PNG. deliver:{scale:2} retraces at double size with reviewed settings.";
+
+pub fn delivery_schema(inputs: &Value, retime: &Value, revision: &Value, pick: bool) -> Value {
+    let mut keys = DELIVERY_KEYS.to_vec();
+    if pick {
+        keys.push("scale");
+    }
     let mut schema = json!({"type":"object","description":delivery_hint()});
     if crate::web_player_enabled() {
-        schema["oneOf"] = json!([{"propertyNames":{"enum":DELIVERY_KEYS}},
+        schema["oneOf"] = json!([{"propertyNames":{"enum":keys}},
             {"type":"object","properties":{"winningInputs":{"oneOf":[inputs,{"const":"base"},{"type":"object","properties":{"revision":revision},"required":["revision"],"additionalProperties":false}]},"retime":retime},
              "required":["winningInputs"],"additionalProperties":false}]);
     } else {
-        schema["propertyNames"] = json!({"enum":DELIVERY_KEYS});
+        schema["propertyNames"] = json!({"enum":keys});
     }
     schema
 }
