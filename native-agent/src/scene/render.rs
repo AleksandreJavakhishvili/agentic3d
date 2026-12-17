@@ -263,7 +263,7 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
     ))
 }
 
-pub const DELIVERY_HINT: &str =
+const DELIVERY_HINT: &str =
     "deliver:{width,height,samples} also renders and exports. Find model.glb, render.png and scene.json beside the returned manifest.";
 const DELIVERY_KEYS: &[&str] = &[
     "width",
@@ -281,8 +281,26 @@ const DELIVERY_KEYS: &[&str] = &[
     "label",
 ];
 
-pub fn delivery_schema() -> Value {
-    json!({"type":"object","description":DELIVERY_HINT,"propertyNames":{"enum":DELIVERY_KEYS}})
+pub fn delivery_hint() -> String {
+    let mut hint = DELIVERY_HINT.to_owned();
+    if crate::web_player_enabled() {
+        hint.push_str(" Or deliver:{winningInputs:[{ticks,x,y,action?}]} to require a win and save playable HTML, PNG, scene and replay.");
+    }
+    hint
+}
+
+pub fn delivery_schema(inputs: &Value) -> Value {
+    let mut schema = json!({"type":"object","description":delivery_hint(),"propertyNames":{"enum":DELIVERY_KEYS}});
+    if crate::web_player_enabled() {
+        schema["propertyNames"]["enum"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!("winningInputs"));
+        schema["properties"] = json!({"winningInputs":inputs});
+        schema["if"] = json!({"required":["winningInputs"]});
+        schema["then"] = json!({"maxProperties":1});
+    }
+    schema
 }
 
 pub fn delivery_options(value: &Value) -> Result<Value, String> {

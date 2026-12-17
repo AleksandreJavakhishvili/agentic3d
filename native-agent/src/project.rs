@@ -433,7 +433,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         let mut result = match name {
             "time_action" => scene::physics::replay::timing::search(source, args)?,
             #[cfg(feature = "web-export")]
-            "export_game" => scene::physics::replay::package::export(source, args)?,
+            "export_game" => scene::physics::replay::package::export(source, args, |_| Ok(()))?,
             _ => scene::physics::replay::play(source, args)?,
         };
         if let Some(id) = rev {
@@ -666,6 +666,27 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     }
     scene::counts(&source)?;
     if let Some(options) = args.get("deliver") {
+        let latest: i64 =
+            db.query_row("SELECT max(revision) FROM revisions", [], |row| row.get(0))?;
+        if latest != base {
+            return Err(CONFLICT.into());
+        }
+        let fields = select.map(|paths| selected_fields(&scene, paths));
+        #[cfg(feature = "web-export")]
+        if options.get("winningInputs").is_some() {
+            if options.as_object().unwrap().len() != 1 {
+                return Err("Use winningInputs alone for game delivery".into());
+            }
+            let mut receipt = scene::physics::replay::package::export(scene, options, |receipt| {
+                let id = commit(&db, base, label, &source, None).map_err(|e| e.to_string())?;
+                receipt["revision"] = json!(id);
+                Ok(())
+            })?;
+            if let Some(fields) = fields {
+                receipt["fields"] = fields;
+            }
+            return Ok(receipt);
+        }
         let reuse_pixels = options
             .as_object()
             .is_some_and(|o| o.keys().all(|k| k == "product"));
@@ -674,12 +695,6 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             pick.inherit_pose(&mut options)
         }
         let reuse = picked.filter(|_| reuse_pixels);
-        let latest: i64 =
-            db.query_row("SELECT max(revision) FROM revisions", [], |row| row.get(0))?;
-        if latest != base {
-            return Err(CONFLICT.into());
-        }
-        let fields = select.map(|paths| selected_fields(&scene, paths));
         let mut receipt = if let Some(preview) = reuse {
             preview.deliver(base + 1, scene, &source, options.get("product"))?
         } else {

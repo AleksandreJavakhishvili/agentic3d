@@ -1,5 +1,25 @@
 # Pip cost study
 
+## Playable game revisions
+
+The [MCP benchmark](game.mjs) recolors a material in a saved game. Each arm knows the patch and winning inputs. Separate calls save the edit and then invoke export_game. The combined call requires a winning package before the revision can commit. Both return file paths without inline images.
+
+| Game | Compact separate | Compact combined | Indexed separate | Indexed combined |
+|---|---:|---:|---:|---:|
+| Orchard | 1,205 | 1,175 | 568 | 530 |
+| Glide Relay | 1,228 | 1,198 | 591 | 553 |
+| Porter | 1,172 | 1,142 | 535 | 497 |
+
+[Counts](game.json) include one scoped listing with the same six operations plus the measured requests and responses on the same build. File paths are normalized to basenames. Combined delivery saved 30 tokens with compact discovery and 38 with indexed discovery. The latter exposes less detail, and the script needs no argument lookups. These o200k_base counts exclude setup, verification, reasoning, unexpected edits, retries and billing.
+
+After each run the harness compares the entire saved scene with the expected edit, replays the exported files, checks the outcome, undoes the edit and compares the restored scene. HTML and PNG bytes must match across all four arms. The [browser check](../../tools/web-player-parity.mjs) tests actual playback separately.
+
+```sh
+cargo build --locked --release --manifest-path native-agent/Cargo.toml --features web-export
+cargo build --locked --release --manifest-path native-agent/Cargo.toml --target wasm32-unknown-unknown --example web_player --features web-export
+uv run --script benchmarks/cost/discovery.py game
+```
+
 ## Saved project import
 
 A fresh Rust MCP workspace imports a stored project and recolors one known material. The [script](library.mjs) counts scoped compact tool discovery, requests and responses through the new revision. Both clients know the target material. The inline client gets the JSON for free and sends one edited scene. The library client lists IDs, reads the target color and SHA-256, then pins that digest and patches the material during import.

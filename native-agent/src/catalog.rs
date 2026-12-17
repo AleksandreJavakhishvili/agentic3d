@@ -56,7 +56,7 @@ impl Catalog {
                     summarize(field);
                     // A string array alone led agents to send bare part IDs.
                     if key == "deliver" {
-                        field["description"] = json!(crate::scene::render::DELIVERY_HINT);
+                        field["description"] = json!(crate::scene::render::delivery_hint());
                     }
                     if key == "select" {
                         field["description"] =
@@ -142,7 +142,7 @@ impl Catalog {
             .iter()
             .any(|op| op["inputSchema"]["properties"].get("deliver").is_some())
         {
-            description.push_str(crate::scene::render::DELIVERY_HINT);
+            description.push_str(&crate::scene::render::delivery_hint());
             description.push(' ');
         }
         if names.contains(&"edit") {

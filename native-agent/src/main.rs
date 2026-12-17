@@ -86,6 +86,11 @@ struct Args {
     shot: bool,
     product: Option<Value>,
 }
+fn web_player_enabled() -> bool {
+    cfg!(feature = "web-export")
+        && env::var_os("AGENTIC3D_WEB_PLAYER").is_some_and(|p| !p.is_empty())
+}
+
 fn tools() -> Vec<Value> {
     let rev = json!({"type":"integer","minimum":1,"maximum":9007199254740991_i64});
     let select = json!({"type":"array","maxItems":32,"items":{"type":"string","maxLength":240,"pattern":"^(?:/(?:[^~/]|~[01])*)+$"},"description":"Scene JSON pointers. Use [] for metadata only."});
@@ -145,9 +150,9 @@ fn tools() -> Vec<Value> {
     add("replay_game","Play a native sandbox from exactly one inline scene or saved revision. Optional changes are temporary. Returns outcome, centers and last 128 events. Supply trace to return sampled object matrices, rule counts and a paged timeline instead. Stops after the matching tick.",
       json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"trace":scene::physics::replay::trace::schema(),"inputs":inputs}),&["inputs"]);
     #[cfg(feature = "web-export")]
-    if std::env::var_os("AGENTIC3D_WEB_PLAYER").is_some_and(|p| !p.is_empty()) {
-        add("export_game","Write offline HTML and a PNG preview from one scene or revision. Optional changes are temporary. Supply winningInputs to require a native win before export and preview the winning frame.",
-          json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"winningInputs":inputs}),&[]);
+    if web_player_enabled() {
+        add("export_game","Write offline HTML and a PNG preview from one scene or revision. Optional changes are temporary. Supply winningInputs to require a native win, preview it and include scene.json and replay.json.",
+          json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"winningInputs":inputs,"inline":{"type":"boolean","default":true}}),&[]);
     }
     let control = json!({"type":"object","description":"Directional control for one dynamic body. Input ticks must sum to steps.","properties":{
         "target":{"type":"string"},"speed":{"type":"number","exclusiveMinimum":0,"maximum":10000},"response":{"type":"number","exclusiveMinimum":0,"maximum":60,"default":10},
@@ -206,7 +211,7 @@ fn tools() -> Vec<Value> {
         add(
             name,
             description,
-            json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema()}),
+            json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs)}),
             &["base", "label", field],
         );
     }
@@ -290,8 +295,8 @@ fn rpc(line: &[u8], catalog: &Catalog) -> Option<Value> {
         {
             Ok(v) => {
                 let mut content = vec![json!({"type":"text","text":v.to_string()})];
-                if (params["name"] == "render" && params["arguments"]["inline"] != false)
-                    || params["name"] == "export_game"
+                if (params["name"] == "render" || params["name"] == "export_game")
+                    && params["arguments"]["inline"] != false
                 {
                     if let Some(path) = v["png"].as_str() {
                         if fs::metadata(path).is_ok_and(|m| m.len() < 3_000_000) {

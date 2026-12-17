@@ -24,6 +24,7 @@ pub(super) fn capture(path: &std::path::Path, pixels: &[u32]) -> Result<(), Stri
 
 pub(super) struct Package {
     pub(super) html: String,
+    source: String,
     pixels: Vec<u32>,
     outcome: Value,
 }
@@ -70,10 +71,11 @@ pub(super) fn build(
     let html = include_str!("../../../player.html")
         .replace("@WEBGPU@", include_str!("../../../webgpu.js"))
         .replace("@PLAYER@", &STANDARD.encode(wasm))
-        .replace("@SCENE@", &STANDARD.encode(data));
+        .replace("@SCENE@", &STANDARD.encode(&data));
     let outcome = json!({"status":session.status,"ticks":session.tick,"score":session.state.score});
     Ok(Package {
         html,
+        source: data,
         pixels: view.pixels,
         outcome,
     })
@@ -89,7 +91,14 @@ pub(super) fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn export(source: Value, args: &Value) -> Result<Value, String> {
+pub(crate) fn export(
+    source: Value,
+    args: &Value,
+    finish: impl FnOnce(&mut Value) -> Result<(), String>,
+) -> Result<Value, String> {
+    if args.get("inline").is_some_and(|v| !v.is_boolean()) {
+        return Err("Expected boolean inline".into());
+    }
     let player =
         std::env::var_os("AGENTIC3D_WEB_PLAYER").ok_or("Configure AGENTIC3D_WEB_PLAYER")?;
     let package = build(source, Path::new(&player), args.get("winningInputs"))?;
@@ -97,13 +106,25 @@ pub(crate) fn export(source: Value, args: &Value) -> Result<Value, String> {
     let asset = dir.join("game.html");
     let preview = dir.join("preview.png");
     let bytes = package.html.as_bytes();
-    if let Err(e) = write(&asset, bytes).and_then(|_| capture(&preview, &package.pixels)) {
-        let _ = fs::remove_file(&asset);
-        let _ = fs::remove_file(&preview);
-        let _ = fs::remove_dir(dir);
+    let mut receipt = json!({"asset":asset,"png":preview,"bytes":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes)),"frame":package.outcome});
+    // Write to our unique directory before taking a revision lock. A failed
+    // conditional save must discard the entire candidate, including sidecars.
+    let publish = || {
+        write(&asset, bytes)?;
+        capture(&preview, &package.pixels)?;
+        if let Some(inputs) = args.get("winningInputs") {
+            let project = dir.join("scene.json");
+            let replay = dir.join("replay.json");
+            write(&project, package.source.as_bytes())?;
+            write(&replay, json!({"inputs":inputs}).to_string().as_bytes())?;
+            receipt["project"] = json!(project);
+            receipt["replay"] = json!(replay);
+        }
+        finish(&mut receipt)
+    };
+    if let Err(e) = publish() {
+        let _ = fs::remove_dir_all(&dir);
         return Err(e);
     }
-    Ok(
-        json!({"asset":asset,"png":preview,"bytes":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes)),"frame":package.outcome}),
-    )
+    Ok(receipt)
 }

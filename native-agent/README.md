@@ -131,7 +131,25 @@ jq --slurpfile scene examples/orchard.json \
 
 The `web-export` feature needs no window system. The `desktop` and `gpu` builds include it. Tool discovery lists `export_game` only when the host sets the player path. The tool accepts exactly one inline `scene` or saved `revision` and optional temporary `changes` as in `replay_game`. Player and output paths stay under host control.
 
-The tool writes offline HTML and a PNG under a fresh directory in `AGENTIC3D_HOME/exports`. It returns `asset`, `png`, HTML byte count and SHA-256, frame status, tick count and score, plus the revision when used. MCP includes the CPU-rendered PNG inline. [WebGPU playback](../docs/DESKTOP.md#offline-rust-games-in-the-browser) can differ in shading and antialiasing. With no recording it previews tick zero. With `winningInputs` it requires a win in native Rust before writing anything and previews the winning frame. Play always starts at tick zero. The recording stays outside the HTML. This check covers the supplied path through the game. The [browser parity tests](../tools/web-player-parity.mjs) separately compare the exported game with native results.
+The tool writes offline HTML and a PNG under a fresh directory in `AGENTIC3D_HOME/exports`. It returns `asset`, `png`, HTML byte count and SHA-256, frame status, tick count and score, plus the revision when used. MCP includes the CPU-rendered PNG inline by default. Set `inline:false` to receive paths only. [WebGPU playback](../docs/DESKTOP.md#offline-rust-games-in-the-browser) can differ in shading and antialiasing. With no recording it previews tick zero. With `winningInputs` it requires a win in native Rust before writing anything and previews the winning frame. Play always starts at tick zero. Winning exports include the exact playable scene and recording as separate scene.json and replay.json files. The receipt gives their paths in `project` and `replay`. This check covers the supplied path through the game. The [browser parity tests](../tools/web-player-parity.mjs) separately compare the exported game with native results.
+
+### Save a playable revision
+
+With the player configured above, pass `deliver.winningInputs` to replace, edit or restore. This is a separate delivery mode. Use it alone inside deliver. The Rust host tests the recording against the resulting scene, writes the package and conditionally saves the revision. A loss, invalid input or export error leaves history unchanged. A failed commit triggers file cleanup. A process interrupted before commit can leave an unlisted directory. Scoped sessions with write tools can use this option whenever the host enables the player.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/debug/agentic3d
+jq --slurpfile scene examples/orchard.json \
+  '{base:1,label:"Orchard",scene:$scene[0],deliver:{winningInputs:.inputs}}' \
+  examples/replays/orchard.json | "$agent" replace - > "$AGENTIC3D_HOME/game.json"
+jq '{revision,asset,png,frame}' "$AGENTIC3D_HOME/game.json"
+jq -n --slurpfile scene "$(jq -r .project "$AGENTIC3D_HOME/game.json")" \
+  --slurpfile replay "$(jq -r .replay "$AGENTIC3D_HOME/game.json")" \
+  '{scene:$scene[0], inputs:$replay[0].inputs}' | "$agent" replay_game -
+```
+
+The receipt points to the playable HTML, winning PNG, editable project and replay. Only paths and metadata are sent through MCP. See [the comparison with separate calls](../benchmarks/cost/README.md#playable-game-revisions).
 
 ## Simulate without Node
 

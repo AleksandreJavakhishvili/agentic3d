@@ -4007,3 +4007,41 @@ fn metal_guides_variants_verification_and_delivery_without_node() {
     assert_eq!(verified["shots"].as_array().unwrap().len(), 2);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[cfg(feature = "web-export")]
+#[test]
+fn failed_game_save_discards_candidate_files_and_preserves_history() {
+    let home = workspace();
+    let before = run(&home, &["inspect", "{}"], "");
+    let db = rusqlite::Connection::open(home.join("studio.sqlite")).unwrap();
+    db.execute_batch("CREATE TRIGGER reject_game BEFORE INSERT ON revisions BEGIN SELECT RAISE(ABORT, 'simulated save failure'); END;").unwrap();
+    // A header is sufficient for the writer. Browser parity exercises the real player.
+    let player = home.join("player.wasm");
+    fs::write(&player, b"\0asm\x01\0\0\0").unwrap();
+    let scene: Value = serde_json::from_str(include_str!("../../examples/orchard.json")).unwrap();
+    let replay: Value =
+        serde_json::from_str(include_str!("../../examples/replays/orchard.json")).unwrap();
+    let request =
+        json!({"base":1,"label":"Game","scene":scene,"deliver":{"winningInputs":replay["inputs"]}});
+    let save = || {
+        Command::new(env!("CARGO_BIN_EXE_agentic3d"))
+            .env("PATH", "")
+            .env("AGENTIC3D_HOME", &home)
+            .env("AGENTIC3D_WEB_PLAYER", &player)
+            .args(["replace", &request.to_string()])
+            .output()
+            .unwrap()
+    };
+    let failed = save();
+    assert!(!failed.status.success());
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("simulated save failure"));
+    assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 0);
+    assert_eq!(run(&home, &["inspect", "{}"], ""), before);
+    db.execute_batch("DROP TRIGGER reject_game").unwrap();
+    drop(db);
+    let result: Value = serde_json::from_slice(&save().stdout).unwrap();
+    assert_eq!(result["revision"], 2);
+    assert_eq!(result["frame"]["status"], "won");
+    assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 1);
+    fs::remove_dir_all(home).unwrap();
+}

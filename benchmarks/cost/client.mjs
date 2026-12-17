@@ -46,8 +46,8 @@ export function normalize(messages) {
     const reply = JSON.parse(message)
     const result = JSON.parse(reply.content[0].text)
     for (const receipt of [result, ...(result.shots ?? [])]) {
-      for (const key of ['png', 'manifest', 'asset']) {
-        if (receipt[key]) receipt[key] = basename(receipt[key])
+      for (const key of ['png', 'manifest', 'asset', 'project', 'replay']) {
+        if (typeof receipt[key] === 'string') receipt[key] = basename(receipt[key])
       }
       if (receipt.renderId) receipt.renderId = 'render-id'
       if ('elapsedMs' in receipt) receipt.elapsedMs = 0

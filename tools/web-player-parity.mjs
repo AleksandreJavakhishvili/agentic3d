@@ -93,7 +93,36 @@ try {
       ]) {
         assert.equal(call('export_game', { ...source, ...invalid }).isError, true)
       }
+      const edit = { base: 2, label: 'Review', changes: source.changes, select: ['/name'] }
+      for (const deliver of [
+        { winningInputs: inputs, width: 100 },
+        { winningInputs: [{ ticks: 1, x: 0, y: 0 }] },
+        { winningInputs: null },
+      ]) {
+        assert.equal(call('edit', { ...edit, deliver }).isError, true)
+      }
+      assert.equal(JSON.parse(call('inspect', { select: [] }).content[0].text).revision, 2)
       assert.ok(!readdirSync(dir).includes('exports'))
+      const deliver = { winningInputs: inputs }
+      const result = call('edit', { ...edit, deliver })
+      assert.equal(result.content.length, 1)
+      const delivery = JSON.parse(result.content[0].text)
+      assert.equal(delivery.revision, 3)
+      assert.equal(delivery.fields['/name'].value, 'Review copy')
+      assert.equal(delivery.frame.status, 'won')
+      assert.deepEqual(read(delivery.replay), { inputs })
+      const current = JSON.parse(call('inspect', {}).content[0].text).scene
+      assert.deepEqual(read(delivery.project), current)
+      assert.equal(call('edit', { ...edit, deliver }).isError, true)
+      assert.equal(readdirSync(join(dir, 'exports')).length, 1)
+      const repeat = call('export_game', { revision: 3, winningInputs: inputs, inline: false })
+      assert.equal(repeat.content.length, 1)
+      const duplicate = JSON.parse(repeat.content[0].text)
+      assert.equal(duplicate.sha256, delivery.sha256)
+      assert.deepEqual(readFileSync(duplicate.png), readFileSync(delivery.png))
+      const undo = call('restore', { base: 3, revision: 2, label: 'Undo', deliver })
+      assert.equal(JSON.parse(undo.content[0].text).revision, 4)
+      assert.equal(JSON.parse(call('inspect', {}).content[0].text).scene.name, scene.name)
       const initial = JSON.parse(
         execFileSync(cli, ['export_game', '-'], { env, input: JSON.stringify(source) }),
       )

@@ -1,0 +1,147 @@
+{
+  "encoding": "o200k_base",
+  "orchardCompactSeparate": {
+    "total": 1205,
+    "requests": [
+      6,
+      33,
+      75
+    ],
+    "responses": [
+      969,
+      21,
+      101
+    ]
+  },
+  "orchardCompactTogether": {
+    "total": 1175,
+    "requests": [
+      6,
+      95
+    ],
+    "responses": [
+      969,
+      105
+    ]
+  },
+  "orchardIndexSeparate": {
+    "total": 568,
+    "requests": [
+      6,
+      40,
+      82
+    ],
+    "responses": [
+      318,
+      21,
+      101
+    ]
+  },
+  "orchardIndexTogether": {
+    "total": 530,
+    "requests": [
+      6,
+      101
+    ],
+    "responses": [
+      318,
+      105
+    ]
+  },
+  "glide-relayCompactSeparate": {
+    "total": 1228,
+    "requests": [
+      6,
+      33,
+      101
+    ],
+    "responses": [
+      969,
+      21,
+      98
+    ]
+  },
+  "glide-relayCompactTogether": {
+    "total": 1198,
+    "requests": [
+      6,
+      121
+    ],
+    "responses": [
+      969,
+      102
+    ]
+  },
+  "glide-relayIndexSeparate": {
+    "total": 591,
+    "requests": [
+      6,
+      40,
+      108
+    ],
+    "responses": [
+      318,
+      21,
+      98
+    ]
+  },
+  "glide-relayIndexTogether": {
+    "total": 553,
+    "requests": [
+      6,
+      127
+    ],
+    "responses": [
+      318,
+      102
+    ]
+  },
+  "porterCompactSeparate": {
+    "total": 1172,
+    "requests": [
+      6,
+      34,
+      45
+    ],
+    "responses": [
+      969,
+      21,
+      97
+    ]
+  },
+  "porterCompactTogether": {
+    "total": 1142,
+    "requests": [
+      6,
+      66
+    ],
+    "responses": [
+      969,
+      101
+    ]
+  },
+  "porterIndexSeparate": {
+    "total": 535,
+    "requests": [
+      6,
+      41,
+      52
+    ],
+    "responses": [
+      318,
+      21,
+      97
+    ]
+  },
+  "porterIndexTogether": {
+    "total": 497,
+    "requests": [
+      6,
+      72
+    ],
+    "responses": [
+      318,
+      101
+    ]
+  }
+}
