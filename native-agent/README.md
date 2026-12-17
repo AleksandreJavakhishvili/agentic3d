@@ -670,6 +670,39 @@ Use `audit_meshes` with optional `changes.assets` to preview replacements withou
 
 Define a named shape such as `{"kind":"roundedBox","size":[118,78,6],"radius":2,"segments":3}` under `shapes`. Set the part's shape to `procedural`, its asset to the shape name and its dimensions to the desired final size. Matching dimensions preserve the authored radius. The default is a unit cube with radius 0.1 and five segments. Use 1–16 segments and a radius strictly below half the shortest side. The generator rejects collapsed vertices at mesh precision. In Moon Orchard the rounded base is visual geometry. A separate box supplies the physical deck.
 
+## Extrude a polygon with holes
+
+Open the [pendant source](../examples/openwork.json) directly in Rust. The [reference render](../benchmarks/extrusion/openwork.png) uses the original four extrusions and one diamond profile.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:"Pendant",scene:.,select:[]}' examples/openwork.json | "$agent" replace -
+"$agent" render '{"revision":2,"bundle":true,"width":960,"height":960,"samples":144,"sampler":"progressive","denoise":"guided","toneMapping":"filmic"}'
+"$agent" edit '{"base":2,"label":"Narrower bevel","changes":{"shapes":{"tracery":{"bevel":0.15}}},"select":["/shapes/tracery/bevel"]}'
+```
+
+For any existing native shape, omit `kind` to merge changed fields. Providing `kind` replaces the whole definition. Arrays such as `holes` replace the previous array. Every part referencing a profile sees the change. Preview with the same `changes` object on `render` or `export_glb`.
+
+A rectangular frame can use this entry in `shapes`.
+
+```json
+{
+  "frame": {
+    "kind": "extrude",
+    "polygon": [[0,0],[16,0],[16,10],[0,10]],
+    "holes": [[[2,2],[14,2],[14,8],[2,8]]],
+    "depth": 3,
+    "bevel": 0.25,
+    "creaseAngle": 30
+  }
+}
+```
+
+Reference it with `"shape":"procedural","asset":"frame"`. The profile is normalized to the part dimensions. Use `[16,10,3]` to preserve this example's dimensions in millimeters. Each contour accepts 3–128 points in either winding with implicit closure. Coordinates range from −10,000 to 10,000. Use at most 32 holes and 1,024 points in total. Intersecting, touching, nested or collapsed contours are invalid. Depth defaults to 1 and ranges from 0.001 to 10,000. Bevel defaults to zero and must be below half the depth. Optional crease angle in degrees controls which adjacent faces share normals before resizing. Zero gives separate face normals. Omitting it smooths the indexed mesh.
+
+[Verification](../benchmarks/extrusion/README.md) covers GLB geometry, delivery replay, collision tests and partial edit costs.
+
 ## Drill a plate
 
 The [flange](../examples/flange.json) has a central bore and eight holes on a pitch circle. Build the native binary as above, then run from the repository root.

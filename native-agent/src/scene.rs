@@ -3,6 +3,8 @@ mod animation;
 pub(crate) mod physics;
 pub(crate) use animation::sample;
 mod asset;
+mod crease;
+mod extrude;
 mod generators;
 mod plate;
 mod prefab;

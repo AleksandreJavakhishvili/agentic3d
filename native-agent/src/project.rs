@@ -121,8 +121,9 @@ fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
                         entries.remove(name);
                     } else if matches!(
                         key.as_str(),
-                        "parameters" | "shapes" | "camera" | "assets" | "environment" | "prefabs"
-                    ) {
+                        "parameters" | "camera" | "assets" | "environment" | "prefabs"
+                    ) || (key == "shapes" && item.get("kind").is_some())
+                    {
                         entries.insert(name.clone(), item.clone());
                     } else {
                         let fields = item.as_object().ok_or("Expected named fields")?;

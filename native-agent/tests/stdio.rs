@@ -1933,3 +1933,47 @@ fn local_finish_uses_original_and_never_overwrites_shared_materials() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn procedural_shape_edits_keep_contours_and_validate_before_commit() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let source: Value = serde_json::from_str(include_str!("../../examples/openwork.json")).unwrap();
+    let original = call(
+        "replace",
+        json!({"scene":source,"base":1,"label":"Original"}),
+    );
+    let before = call("export_glb", json!({}));
+    let changes = json!({"shapes":{"tracery":{"bevel":0.15}}});
+    let preview = call("export_glb", json!({"changes":changes}));
+    assert_eq!(call("inspect", json!({}))["scene"], original["scene"]);
+    for invalid in [
+        json!({"bevel":1}),
+        json!({"kind":"extrude","depth":1}),
+        json!({"holes":null}),
+        json!({"creaseAngle":-5}),
+        json!({"polygon":[[0,0],[1,1],[0,1],[1,0]]}),
+    ] {
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"edit","arguments":{"base":2,"label":"Invalid","changes":{"shapes":{"tracery":invalid}}}}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{invalid}");
+    }
+    let edit = call(
+        "edit",
+        json!({"base":2,"label":"Narrower bevel","changes":changes}),
+    );
+    let mut expected = original["scene"].clone();
+    expected["shapes"]["tracery"]["bevel"] = json!(0.15);
+    assert_eq!(edit["scene"], expected);
+    let after = call("export_glb", json!({}));
+    let bytes = |v: &Value| fs::read(v["asset"].as_str().unwrap()).unwrap();
+    assert_ne!(bytes(&before), bytes(&after));
+    assert_eq!(bytes(&after), bytes(&preview));
+    assert_eq!(
+        call("restore", json!({"base":3,"revision":2,"label":"Undo"}))["scene"],
+        original["scene"]
+    );
+    fs::remove_dir_all(home).unwrap();
+}

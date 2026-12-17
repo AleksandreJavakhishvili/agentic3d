@@ -1,4 +1,4 @@
-import { meshCatch } from '../verification/mesh-catch.mjs'
+import { extrusionCatch, meshCatch } from '../verification/mesh-catch.mjs'
 import { tiltingPlatform, landingHeight } from '../verification/tilting-platform.mjs'
 import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
@@ -349,6 +349,14 @@ try {
     trace: { stride: 1, watch: ['pip'], impactLog: { limit: 4 } },
   })
   for (const shape of ['sphere', 'box', 'cylinder']) {
+    const throughHole = drop(extrusionCatch(0, shape))
+    assert.equal(throughHole.impactLog.total, 0)
+    compare(throughHole.samples.at(-1).objects.pip.matrix.slice(12, 15), [0, 0, -20], shape)
+    const onCap = drop(extrusionCatch(24, shape))
+    assert.equal(onCap.impactLog.total, 1)
+    const event = onCap.impactLog.events[0]
+    compare([event.seconds, event.normalImpulseKgMmS], [18 / 2000, 4000], shape)
+    compare(onCap.samples.at(-1).objects.pip.matrix.slice(12, 15), [24, 0, 24], shape)
     const falling = meshCatch(-50, shape)
     falling.game.rules = []
     falling.physics.gravity[2] = -450

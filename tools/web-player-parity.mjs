@@ -1,4 +1,4 @@
-import { meshCatch } from '../verification/mesh-catch.mjs'
+import { extrusionCatch, meshCatch } from '../verification/mesh-catch.mjs'
 import { tiltingPlatform, landingHeight } from '../verification/tilting-platform.mjs'
 import { turningBridge } from '../verification/turning-bridge.mjs'
 import { diagonalLift } from '../verification/diagonal-lift.mjs'
@@ -230,6 +230,10 @@ try {
     if (status === 'won') assert.equal(first.score, 1)
     return first
   }
+  const throughHole = await playFixture(extrusionCatch(0), 1, 'playing')
+  assert.ok(Math.abs(throughHole.centersMm.pip[2] + 20) < 1e-7)
+  const onCap = await playFixture(extrusionCatch(24))
+  assert.ok(Math.abs(onCap.centersMm.pip[2] - 24) < 1e-7)
   const through = await playFixture(meshCatch(1, 'box'), 1, 'playing')
   assert.ok(Math.abs(through.centersMm.pip[2] + 20) < 1e-7)
   const rebound = await playFixture(meshCatch(-50, 'sphere', 10))

@@ -1,0 +1,57 @@
+{
+  "encoding": "o200k_base",
+  "openworkFull": {
+    "total": 4402,
+    "requests": [
+      4367
+    ],
+    "responses": [
+      35
+    ]
+  },
+  "openworkPatch": {
+    "total": 80,
+    "requests": [
+      45
+    ],
+    "responses": [
+      35
+    ]
+  },
+  "flangeFull": {
+    "total": 148,
+    "requests": [
+      113
+    ],
+    "responses": [
+      35
+    ]
+  },
+  "flangePatch": {
+    "total": 79,
+    "requests": [
+      44
+    ],
+    "responses": [
+      35
+    ]
+  },
+  "orchardFull": {
+    "total": 92,
+    "requests": [
+      58
+    ],
+    "responses": [
+      34
+    ]
+  },
+  "orchardPatch": {
+    "total": 75,
+    "requests": [
+      41
+    ],
+    "responses": [
+      34
+    ]
+  }
+}

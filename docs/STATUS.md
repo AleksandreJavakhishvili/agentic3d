@@ -1,6 +1,8 @@
 # Agentic3D 0.2 · 2026-12-15
 
-[Local material copies](../benchmarks/catalog/README.md#copy-a-shared-material-in-one-edit) reduced inspections from two to one in eight matched lamp and pendant sessions. Total model tokens fell 8.7%. Both builds needed the pendant extrusions converted to meshes before import.
+[Native extrusion](../benchmarks/extrusion/README.md) now loads the original pendant directly and preserves editable polygons. Native and browser tests distinguish a through hole from a solid cap. A partial bevel edit took 80 serialized MCP tokens versus 4,402 for a full shape replacement.
+
+[Local material copies](../benchmarks/catalog/README.md#copy-a-shared-material-in-one-edit) reduced inspections from two to one in eight matched lamp and pendant sessions. Total model tokens fell 8.7%. Both builds in that earlier trial needed mesh conversion.
 
 [Compact native discovery](../native-agent/README.md#load-argument-details-on-demand) retains all tool names and accepts on-demand field lookups. Three scripted revisions used 59.3% fewer serialized MCP tokens. In the [final four fresh CLI trials](../benchmarks/catalog/README.md#compact-discovery-with-all-tools-available), compact help used 7.5% fewer total model tokens and took 7.8% longer. All outputs reproduced.
 
@@ -24,7 +26,7 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 [One-call delivery](../native-agent/README.md#deliver-an-editable-project) uses one evaluated frame for rendering and static GLB export. [Three workflows](../benchmarks/cost/README.md#native-delivery-in-one-call) reproduce PNG and GLB bytes after reopening. With inline images disabled, serialized messages fell from 843 to 255 tokens across those deliveries. Real agent usage for this change remains unmeasured.
 
-[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. The expanded schema outweighs the lookup savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 19,374 to 8,207 tokens across three scripted revisions. [Eight fresh-agent trials](../benchmarks/catalog/README.md) measured 15.7% fewer total tokens with scoped CLI help on a hood-only revision. All eight deliveries passed. One failed edit prompted inclusion of material finish fields in search. The four-sample image is noisy and the test measures reproducibility only.
+[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. The expanded schema outweighs the lookup savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 19,398 to 8,231 tokens across three scripted revisions. [Eight fresh-agent trials](../benchmarks/catalog/README.md) measured 15.7% fewer total tokens with scoped CLI help on a hood-only revision. All eight deliveries passed. One failed edit prompted inclusion of material finish fields in search. The four-sample image is noisy and the test measures reproducibility only.
 
 ## Rust physics checkpoint · 2026-12-17
 

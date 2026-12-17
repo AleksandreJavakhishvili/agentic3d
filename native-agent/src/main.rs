@@ -169,7 +169,7 @@ fn tools() -> Vec<Value> {
     for (name, description, field, schema) in [
         (
             "edit",
-            "Merge scene fields. To copy a finish and change only one part, use changes.parts.ID.material={copyAs:newName,color:hex}. Rejects existing names. Replace game, animation, physics or named prefabs whole. Null deletes a part or instance.",
+            "Merge fields. Omit kind to patch an existing shape. To copy a finish and change only one part, use changes.parts.ID.material={copyAs:newName,color:hex}. Rejects existing names. Replace game, animation, physics or named prefabs whole. Null deletes a part or instance.",
             "changes",
             changes,
         ),

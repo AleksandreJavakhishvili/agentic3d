@@ -41,3 +41,19 @@ export function meshCatch(x, shape = 'sphere', rise = 0) {
   }
   return scene
 }
+
+// Match the flat deck height with a real beveled through hole. There is
+// no indexed backup mesh, so the player must build the procedural collider.
+export function extrusionCatch(x, shape = 'sphere') {
+  const scene = meshCatch(x, shape)
+  delete scene.assets
+  scene.shapes = {
+    deck: {
+      kind: 'extrude', depth: 8, bevel: 0.5, creaseAngle: 35,
+      polygon: [[-60, -14], [60, -14], [60, 14], [-60, 14]],
+      holes: [[[-6, -6], [6, -6], [6, 6], [-6, 6]]],
+    },
+  }
+  Object.assign(scene.parts.deck, { shape: 'procedural', asset: 'deck', position: [0, 0, -4] })
+  return scene
+}

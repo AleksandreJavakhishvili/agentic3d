@@ -195,46 +195,10 @@ impl Plate {
         }
         layer(&cap, 0.5);
         let top = g.positions.len() - total;
-        for base in (0..top).step_by(total) {
-            for &(i, j) in &edges {
-                let (a, b) = (base + i, base + j);
-                if g.positions[a] == g.positions[b] {
-                    return Err("Collapsed plate edge".into());
-                }
-                g.indices
-                    .extend([a, b, b + total, a, b + total, a + total].map(|v| v as u32));
-            }
-        }
-        // Retry aligned hole bridges along different sweep axes. Check winding
-        // on the actual float32 GLB coordinates before accepting either cap.
-        for angle in [0_f64, 0.413, 1.17] {
-            let (s, c) = angle.sin_cos();
-            let coords: Vec<_> = cap
-                .iter()
-                .flat_map(|p| {
-                    let [x, y] = p.map(f64::from);
-                    [x * c - y * s, x * s + y * c]
-                })
-                .collect();
-            let Ok(indices) = earcutr::earcut(&coords, &holes, 2) else {
-                continue;
-            };
-            if indices.len() != 3 * (total + 2 * count - 2)
-                || indices.chunks_exact(3).any(|t| {
-                    let [a, b, c] = [t[0], t[1], t[2]].map(|i| g.positions[i].map(f64::from));
-                    super::asset::cross(a, b, c)[2] <= 0.
-                })
-            {
-                continue;
-            }
-            for t in indices.chunks_exact(3) {
-                let (a, b, c) = (t[0], t[1], t[2]);
-                g.indices
-                    .extend([c, b, a, a + top, b + top, c + top].map(|v| v as u32));
-            }
-            return Ok(g);
-        }
-        Err("Could not triangulate plate at mesh precision".into())
+        let profile: Vec<_> = cap.iter().map(|p| p.map(f64::from)).collect();
+        let layers: Vec<_> = (0..=top).step_by(total).collect();
+        super::extrude::stitch(&mut g, &profile, &holes, &edges, &layers)?;
+        Ok(g)
     }
 }
 
