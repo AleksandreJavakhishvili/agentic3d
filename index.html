@@ -96,13 +96,14 @@
         <small>BENCHMARKS / 01</small>
         <h2 id="comparison-title">Agentic3D vs Blender</h2>
         <p class="intro">
-          Two agents took the same brief, one per tool. See what each delivered and how much work it
-          took. Each task is one paired trial with Blender 4.5.3.
+          Agents received the same creative brief and tool-specific launch instructions. The songbird
+          test has two pairs. Each other task has one pair. All use Blender 4.5.3.
         </p>
         <div class="cases" role="group" aria-label="Choose a benchmark">
           <button type="button" aria-pressed="true" aria-controls="gesture">Baton edit</button>
           <button type="button" aria-pressed="false" aria-controls="squat">Robot motion</button>
           <button type="button" aria-pressed="false" aria-controls="portrait">Boxer portrait</button>
+          <button type="button" aria-pressed="false" aria-controls="songbird">Toy songbird</button>
         </div>
         <article class="pair" id="gesture" >
       <video controls muted loop playsinline preload="none" aria-label="Two wind-up penguins conducting the same two-second loop. Agentic3D left, Blender right." poster="gesture.png" src="gesture.mp4"></video><div><h3>Soften the second beat</h3><p>Both hit the 54% target. Agentic3D used 43% fewer tokens with a dedicated editing command and its native project. Blender worked from a baked animation.</p>
@@ -119,6 +120,11 @@
       <table aria-label="Create two fighters"><thead><tr><th scope="col">Tool</th><th scope="col">Time</th><th scope="col">Tokens</th><th scope="col">Calls</th></tr></thead>
   <tbody><tr><th scope="row">Agentic3D</th><td>625.213 s</td><td>1,792,534</td><td>40</td></tr><tr><th scope="row">Blender</th><td>587.864 s</td><td>1,166,686</td><td>34</td></tr></tbody></table>
       <p class="method">Each agent chose the models, lighting, camera and render settings. Select either portrait to inspect the original.</p><a href="https://github.com/AleksandreJavakhishvili/agentic3d/tree/main/benchmarks/faceoff">Brief, files and measurements ↗</a></div></article>
+<article class="pair" id="songbird" hidden>
+      <div class="portraits"><a href="bird-agentic3d-1.png"><img loading="lazy" src="bird-agentic3d-1.png" alt="Revised songbird 1 rendered with Agentic3D"><span>Agentic3D 1 ↗</span></a><a href="bird-blender-1.png"><img loading="lazy" src="bird-blender-1.png" alt="Revised songbird 1 rendered with Blender"><span>Blender 1 ↗</span></a><a href="bird-agentic3d-2.png"><img loading="lazy" src="bird-agentic3d-2.png" alt="Revised songbird 2 rendered with Agentic3D"><span>Agentic3D 2 ↗</span></a><a href="bird-blender-2.png"><img loading="lazy" src="bird-blender-2.png" alt="Revised songbird 2 rendered with Blender"><span>Blender 2 ↗</span></a></div><div><h3>Build and revise a wind-up bird</h3><p>Both blind reviewers preferred Blender in both pairs for smoother enamel, reflections and lighting. Agentic3D finished sooner in both pairs.</p>
+      <table aria-label="Build and revise a wind-up bird"><thead><tr><th scope="col">Tool</th><th scope="col">Time</th><th scope="col">Tokens</th><th scope="col">Calls</th></tr></thead>
+  <tbody><tr><th scope="row">Agentic3D</th><td>129.286 s</td><td>227,666</td><td>11.5</td></tr><tr><th scope="row">Blender</th><td>155.844 s</td><td>232,853</td><td>13.5</td></tr></tbody></table>
+      <p class="method">Means for two artists per tool, including the wing revision. Agentic3D used 22% more uncached input and 22% fewer output tokens. All eight GLBs passed validation.</p><a href="https://github.com/AleksandreJavakhishvili/agentic3d/tree/main/benchmarks/songbird">Brief, files and measurements ↗</a></div></article>
         <p class="method">
           Time includes the artist agent’s checks and retries. Tokens include cached input. Billing is
           unknown. Both animations use a shared player with the same camera and lighting.
@@ -150,9 +156,9 @@
           <small>BENCHMARKS / 02</small>
           <h2 id="sculta-title">Agentic3D vs Sculta</h2>
           <p>
-            We asked both MCP servers to export 512 named boxes. Sculta started faster and used less
-            memory. With the servers already running, Agentic3D finished faster and wrote a 70% smaller
-            GLB.
+            The standalone Rust server used the least peak memory to export 512 named boxes. It skipped
+            the project database. The full Node source server loaded more tools and wrote the smallest
+            file.
           </p>
           <p>
             For compact modeling scripts and dimensioned drawings, explore
@@ -164,12 +170,11 @@
           >
         </div>
         <div>
-          <table aria-label="512-box GLB export"><thead><tr><th scope="col">Metric</th><th scope="col">Agentic3D</th><th scope="col">Sculta</th></tr></thead>
-  <tbody><tr><th scope="row">Cold (ms)</th><td>410.1 / 421.9</td><td>13.0 / 13.1</td></tr><tr><th scope="row">Warm (ms)</th><td>2.88 / 2.97</td><td>7.89 / 7.94</td></tr><tr><th scope="row">GLB bytes</th><td>40,524</td><td>133,968</td></tr><tr><th scope="row">RSS (MiB)</th><td>160.0</td><td>9.8</td></tr><tr><th scope="row">List tokens</th><td>1,750 (5 tools)</td><td>1,129 (4 tools)</td></tr></tbody></table>
+          <table aria-label="512-box GLB export"><thead><tr><th scope="col">Metric</th><th scope="col">Rust</th><th scope="col">Node</th><th scope="col">Sculta</th></tr></thead>
+  <tbody><tr><th scope="row">Cold (ms)</th><td>3.48</td><td>287.95</td><td>9.19</td></tr><tr><th scope="row">Warm (ms)</th><td>0.93</td><td>1.94</td><td>5.55</td></tr><tr><th scope="row">GLB bytes</th><td>57,916</td><td>40,524</td><td>133,968</td></tr><tr><th scope="row">RSS (MiB)</th><td>4.05</td><td>160.05</td><td>9.77</td></tr><tr><th scope="row">Reply bytes</th><td>263</td><td>242</td><td>101,940</td></tr></tbody></table>
           <p class="method">
-            Two runs of median timings on the same Mac. Both passed the geometry checks. Sculta returns
-            more diagnostics. Peak memory was measured separately. The tool lists cover different
-            operations.
+            Medians from six cold and twenty warm exports on one Mac. All three servers passed geometry
+            checks. Sculta returns more diagnostics. Peak memory was measured separately.
           </p>
         </div>
       </section>

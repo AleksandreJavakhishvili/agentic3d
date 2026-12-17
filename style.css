@@ -321,6 +321,10 @@ footer {
   gap: 6px;
   overflow: hidden;
 }
+#songbird .portraits {
+  aspect-ratio: auto;
+  padding-bottom: 10px;
+}
 .portraits span {
   display: block;
   padding: 10px 14px 0;
