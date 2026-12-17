@@ -164,8 +164,11 @@ impl Catalog {
         {
             description.push_str(r#"For game commands with revision, "base" in place of an input array loads that revision's verified win. "#);
         }
+        if names.contains(&"render") {
+            description.push_str("render {revision:N,settingsFrom:N} rebuilds N’s saved bundle (PNG, GLB, scene, manifest) without saving. ");
+        }
         if names.contains(&"history") {
-            description.push_str("history lists newest first. winsOnly:true filters to revisions with verifiedWin before limit. ");
+            description.push_str("history lists newest first. renderSettings:true marks reusable bundles. winsOnly:true filters to revisions with verifiedWin before limit. ");
         }
         if names.contains(&"inspect") {
             description.push_str("inspect compareTo:revision gives sceneDiff, find searches names/materials/assets/kinds. controls lists numeric pointers. ");

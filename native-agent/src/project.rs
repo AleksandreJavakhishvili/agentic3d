@@ -706,6 +706,70 @@ fn resolve_inputs(db: &Connection, revision: i64, args: &Value, field: &str) -> 
     Err(format!("Revision {revision} has no verified win. Supply {field} as an array.").into())
 }
 
+// Only inherit output settings. Scene data, changes and the destination revision
+// always come from the new command. Never follow a chain of references.
+fn render_request(db: &Connection, args: &Value, save: bool) -> Result<Option<Value>> {
+    let Some(id) = number(args, "settingsFrom")? else {
+        return Ok(None);
+    };
+    let stored: Option<String> = if db.table_exists(None, "revision_render_settings")? {
+        db.query_row(
+            "SELECT request FROM revision_render_settings WHERE revision=?",
+            [id],
+            |row| row.get(0),
+        )
+        .optional()?
+    } else {
+        None
+    };
+    let mut request: Value = serde_json::from_str(
+        &stored.ok_or_else(|| format!("No saved render settings at revision {id}"))?,
+    )?;
+    let fields = request
+        .as_object_mut()
+        .ok_or("Invalid saved render settings")?;
+    fields.shift_remove("bundle");
+    // A promoted preview may have pinned its metered exposure and frozen pose.
+    // These are private renderer fields, never user delivery overrides.
+    let exposure = fields.shift_remove("exposure");
+    let freeze = fields.shift_remove("freeze");
+    if fields.contains_key("settingsFrom") {
+        return Err("Recursive render settings".into());
+    }
+    if args.get("replay").is_some() {
+        for key in ["time", "motion"] {
+            fields.shift_remove(key);
+        }
+    } else if args.get("time").is_some() || args.get("motion").is_some() {
+        fields.shift_remove("replay");
+    }
+    for (key, value) in args.as_object().unwrap() {
+        if key != "settingsFrom"
+            && (save || !matches!(key.as_str(), "revision" | "changes" | "inline" | "bundle"))
+        {
+            fields.insert(key.clone(), value.clone());
+        }
+    }
+    if !save && args.get("bundle").is_some_and(|b| b != true) {
+        return Err("settingsFrom requires a bundle".into());
+    }
+    request = scene::render::delivery_options(&request)?;
+    if let Some(ev) = exposure {
+        request["exposure"] = ev;
+    }
+    if args.get("replay").is_none() && args.get("time").is_none() {
+        if let Some(value) = freeze {
+            request["freeze"] = value;
+        }
+    }
+    if !save {
+        if let Some(inline) = args.get("inline") {
+            request["inline"] = inline.clone();
+        }
+    }
+    Ok(Some(request))
+}
+
 fn commit(
     db: &Connection,
     base: i64,
@@ -734,6 +798,12 @@ fn commit(
         if receipt["revision"] != id {
             return Err(CONFLICT.into());
         }
+        tx.execute_batch("CREATE TABLE IF NOT EXISTS revision_render_settings(revision INTEGER PRIMARY KEY, request TEXT NOT NULL)")?;
+        let request = receipt.get("_request").ok_or("Missing delivery request")?;
+        tx.execute(
+            "INSERT INTO revision_render_settings VALUES(?,?)",
+            params![id, request.to_string()],
+        )?;
         tx.execute_batch("CREATE TABLE IF NOT EXISTS revision_deliveries(revision INTEGER PRIMARY KEY, render_id TEXT NOT NULL)")?;
         tx.execute(
             "INSERT INTO revision_deliveries VALUES(?,?)",
@@ -940,6 +1010,12 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 Some(args),
             )?);
         }
+        let inherited = if name == "render" {
+            render_request(&db, args, false)?
+        } else {
+            None
+        };
+        let args = inherited.as_ref().unwrap_or(args);
         // Ground the temporary source before serialization, so reopening needs no
         // second translation. Keep the named floor in the render and editable file.
         let ground = args
@@ -1056,13 +1132,26 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             None => false,
             Some(value) => value.as_bool().ok_or("Expected boolean winsOnly")?,
         };
-        let sql = match (db.table_exists(None,"revision_wins")?,wins) {
-            (false,true) => return Ok(json!([])),
-            (false,false) => "SELECT revision,created,label,0 FROM revisions ORDER BY revision DESC LIMIT ?",
-            (true,true) => "SELECT w.revision,r.created,r.label,1 FROM revision_wins w JOIN revisions r USING(revision) ORDER BY w.revision DESC LIMIT ?",
-            (true,false) => "SELECT r.revision,r.created,r.label,w.revision IS NOT NULL FROM revisions r LEFT JOIN revision_wins w USING(revision) ORDER BY r.revision DESC LIMIT ?",
+        let has_wins = db.table_exists(None, "revision_wins")?;
+        if wins && !has_wins {
+            return Ok(json!([]));
+        }
+        let recorded = if has_wins {
+            "EXISTS(SELECT 1 FROM revision_wins w WHERE w.revision=r.revision)"
+        } else {
+            "0"
         };
-        let mut q = db.prepare(sql)?;
+        let settings = if db.table_exists(None, "revision_render_settings")? {
+            "EXISTS(SELECT 1 FROM revision_render_settings s WHERE s.revision=r.revision)"
+        } else {
+            "0"
+        };
+        let source = if wins {
+            "revision_wins w JOIN revisions r USING(revision)"
+        } else {
+            "revisions r"
+        };
+        let mut q=db.prepare(&format!("SELECT r.revision,r.created,r.label,{recorded},{settings} FROM {source} ORDER BY r.revision DESC LIMIT ?"))?;
         let rows = q.query_map([limit], |r| {
             let mut row = json!({
                 "revision":r.get::<_,i64>(0)?,
@@ -1071,6 +1160,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             });
             if r.get::<_, bool>(3)? {
                 row["verifiedWin"] = json!(true);
+            }
+            if r.get::<_, bool>(4)? {
+                row["renderSettings"] = json!(true);
             }
             Ok(row)
         })?;
@@ -1217,8 +1309,13 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         let reuse_pixels = options
             .as_object()
             .is_some_and(|o| o.keys().all(|k| k == "product"));
-        let mut options = scene::render::delivery_options(options)?;
-        if let Some(pick) = &picked {
+        let inherited = render_request(&db, options, true)?;
+        let inherit_pose = inherited.is_none();
+        let mut options = match inherited {
+            Some(request) => request,
+            None => scene::render::delivery_options(options)?,
+        };
+        if let Some(pick) = picked.as_ref().filter(|_| inherit_pose) {
             pick.inherit_pose(&mut options)
         }
         let reuse = picked.filter(|_| reuse_pixels);
@@ -1243,6 +1340,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             }
             return Err(e);
         }
+        receipt.as_object_mut().unwrap().shift_remove("_request");
         if let Some(fields) = fields {
             receipt["fields"] = fields
         }

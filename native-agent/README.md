@@ -89,6 +89,17 @@ Pass an empty object for render defaults. The same render options apply for labe
 
 File generation precedes the database write lock. The new revision and gallery link commit together. A stale base, invalid render or failed write leaves history unchanged. Competing saves can spend CPU rendering before a conflict is detected. A process killed before commit can leave unlisted files in the renders directory. Scoped MCP sessions exposing these write tools also permit their delivery option.
 
+### Recover a bundle or reuse its settings
+
+A successful delivery saves the normalized output settings with the revision. Run `history` and look for `renderSettings:true`. The following examples rebuild revision 3 without adding a revision, then reuse its settings while editing draft 4. The second example changes the PNG pose while retaining the saved GLB frame rate.
+
+```sh
+"$agent" render '{"revision":3,"settingsFrom":3}'
+"$agent" edit '{"base":4,"label":"Retake","changes":{"name":"Retake"},"deliver":{"settingsFrom":3,"time":0.25}}'
+```
+
+`settingsFrom` chooses the output options. The scene and camera come from `revision` for render or the edited project for delivery. Supplied options replace matching fields. Each save stores a complete request so deleting prior render directories is safe for regeneration. Existing gallery comparisons still need their original PNGs. A project saved before this feature, a plain save or a temporary render alone has no reusable settings. A missing request returns an error. Reproduction depends on the renderer, version and hardware.
+
 ### Compare saved scenes
 
 Use `inspect` with `compareTo` for an earlier revision. This reads the saved sources without exporting or rendering. The response omits the full scene. You can still combine `find` and `select` with the comparison.

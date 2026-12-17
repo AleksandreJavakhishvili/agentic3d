@@ -4843,3 +4843,62 @@ fn indexed_edit_example_runs_as_printed_and_respects_scope() {
     assert_eq!(saved["scene"], scene);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn rebuild_animation_bundle_after_deleting_all_outputs() {
+    let home = workspace();
+    let call = |name: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let manifest = |v: &Value| -> Value {
+        serde_json::from_slice(&fs::read(v["manifest"].as_str().unwrap()).unwrap()).unwrap()
+    };
+    let scene: Value = serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
+    let settings = json!({"time":2,"motion":{"fps":24},"sampleSeed":31,"width":96,"height":64,"samples":2,"sampler":"split"});
+    let first = call(
+        "replace",
+        json!({"base":1,"label":"Shot","scene":scene,"deliver":settings}),
+    );
+    assert!(first.get("_request").is_none());
+    let original = manifest(&first);
+    fs::remove_dir_all(home.join("renders")).unwrap();
+    let rows = call("history", json!({}));
+    assert_eq!(rows[0]["renderSettings"], true);
+    assert!(rows[1].get("renderSettings").is_none());
+    let again = manifest(&call("render", json!({"revision":2,"settingsFrom":2})));
+    assert_eq!(again, original);
+    assert_eq!(call("history", json!({})), rows);
+    let changed = manifest(&call(
+        "edit",
+        json!({"base":2,"label":"New pose","changes":{"name":"New pose"},"deliver":{"settingsFrom":2,"time":4,"width":108}}),
+    ));
+    assert_eq!(changed["request"]["motion"]["fps"], 24);
+    assert_eq!(changed["request"]["width"], 108);
+    assert_eq!(changed["request"]["time"], 4);
+    assert_ne!(
+        changed["sha256"]["render.png"],
+        original["sha256"]["render.png"]
+    );
+    fs::remove_dir_all(home.join("renders")).unwrap();
+    let lost = mcp_results(
+        &home,
+        &["mcp"],
+        vec![
+            mcp_call("render", json!({"settingsFrom":1})),
+            mcp_call("render", json!({"settingsFrom":2,"bundle":false})),
+            mcp_call(
+                "edit",
+                json!({"base":3,"changes":{"name":"No"},"label":"Bad","deliver":{"settingsFrom":999}}),
+            ),
+        ],
+    );
+    for reply in lost {
+        assert_eq!(reply["isError"], true);
+    }
+    assert!(!home.join("renders").exists());
+    assert_eq!(
+        manifest(&call("render", json!({"settingsFrom":3}))),
+        changed
+    );
+    fs::remove_dir_all(home).unwrap();
+}

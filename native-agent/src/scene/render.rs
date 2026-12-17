@@ -188,7 +188,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     let dimension =
         |default| json!({"type":"integer","minimum":64,"maximum":4096,"default":default});
     json!({
-    "revision":revision,"changes":changes,"time":{"type":"number","minimum":0},"freeze":{"type":"boolean"},
+    "revision":revision,"settingsFrom":revision,"changes":changes,"time":{"type":"number","minimum":0},"freeze":{"type":"boolean"},
     "label":{"type":"string","minLength":1,"maxLength":64,"default":"Studio render"},
     "verify":{"type":"object","required":["width","height","samples"],"description":"Lighting only. Recheck original and 1–6 alternatives at fixed preview exposures. alternatives defaults to 1."},
     "winnerOnly":{"type":"boolean","description":"Lighting search returns just the selected shot."},
@@ -267,8 +267,9 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
 }
 
 const DELIVERY_HINT: &str =
-    "deliver:{width,height,samples} also renders and exports. Add deliver.motion:{fps:30} for animated GLB, deliver.time for PNG pose. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
+    "deliver:{width,height,samples} also renders and exports. Use deliver.settingsFrom:N to reuse revision N’s saved bundle settings with optional overrides. Add deliver.motion:{fps:30} for animated GLB, deliver.time for PNG pose. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
 const DELIVERY_KEYS: &[&str] = &[
+    "settingsFrom",
     "width",
     "height",
     "samples",
@@ -795,6 +796,12 @@ fn publish(
         .filter(|(_, _, meta)| meta["product"]["review"] == true)
         .map(|_| dir.join(review::FILE));
     // The gallery reads shot.json only after every requested file is complete.
+    // Keep the exact normalized request before the manifest leaves memory.
+    let saved_request = if staged {
+        delivery.as_ref().map(|(_, _, m)| m["request"].clone())
+    } else {
+        None
+    };
     let bundled = delivery.is_some();
     let publish = || -> std::io::Result<()> {
         fs::write(&png, &bytes)?;
@@ -845,6 +852,9 @@ fn publish(
     }
     if bundled {
         receipt["verifiedSha256"] = json!(true);
+    }
+    if let Some(request) = saved_request {
+        receipt["_request"] = request;
     }
     receipt["renderId"] = shot["id"].take();
     if args["bundle"] != true || args["inline"] == true {

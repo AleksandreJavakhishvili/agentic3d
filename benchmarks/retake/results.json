@@ -1,0 +1,362 @@
+[
+  {
+    "build": "prior",
+    "round": 1,
+    "turnTokens": [
+      110477,
+      89511
+    ],
+    "elapsedMs": 52818,
+    "turnMs": [
+      30734,
+      22084
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 13,
+    "records": 15,
+    "input": 198668,
+    "cached": 191258,
+    "uncached": 7410,
+    "output": 1320,
+    "total": 199988,
+    "effort": "medium",
+    "invocations": [
+      7,
+      5
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  },
+  {
+    "build": "prior",
+    "round": 1,
+    "turnTokens": [
+      102595,
+      91516
+    ],
+    "elapsedMs": 50757,
+    "turnMs": [
+      27603,
+      23154
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 12,
+    "records": 14,
+    "input": 192967,
+    "cached": 185371,
+    "uncached": 7596,
+    "output": 1144,
+    "total": 194111,
+    "effort": "medium",
+    "invocations": [
+      6,
+      5
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  },
+  {
+    "build": "updated",
+    "round": 1,
+    "turnTokens": [
+      45706,
+      92685
+    ],
+    "elapsedMs": 60432,
+    "turnMs": [
+      36358,
+      24074
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 9,
+    "records": 11,
+    "input": 137480,
+    "cached": 132022,
+    "uncached": 5458,
+    "output": 911,
+    "total": 138391,
+    "effort": "medium",
+    "invocations": [
+      2,
+      5
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  },
+  {
+    "build": "updated",
+    "round": 1,
+    "turnTokens": [
+      57557,
+      66314
+    ],
+    "elapsedMs": 58889,
+    "turnMs": [
+      39234,
+      19655
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 10,
+    "input": 122988,
+    "cached": 117548,
+    "uncached": 5440,
+    "output": 883,
+    "total": 123871,
+    "effort": "medium",
+    "invocations": [
+      3,
+      4
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  },
+  {
+    "build": "updated",
+    "round": 2,
+    "turnTokens": [
+      45838,
+      79418
+    ],
+    "elapsedMs": 39289,
+    "turnMs": [
+      17848,
+      21441
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 10,
+    "input": 124322,
+    "cached": 118861,
+    "uncached": 5461,
+    "output": 934,
+    "total": 125256,
+    "effort": "medium",
+    "invocations": [
+      2,
+      4
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  },
+  {
+    "build": "updated",
+    "round": 2,
+    "turnTokens": [
+      45593,
+      78896
+    ],
+    "elapsedMs": 38231,
+    "turnMs": [
+      16035,
+      22196
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 10,
+    "input": 123592,
+    "cached": 118166,
+    "uncached": 5426,
+    "output": 897,
+    "total": 124489,
+    "effort": "medium",
+    "invocations": [
+      2,
+      5
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  },
+  {
+    "build": "prior",
+    "round": 2,
+    "turnTokens": [
+      102672,
+      91353
+    ],
+    "elapsedMs": 54109,
+    "turnMs": [
+      30133,
+      23976
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 12,
+    "records": 14,
+    "input": 192799,
+    "cached": 185184,
+    "uncached": 7615,
+    "output": 1226,
+    "total": 194025,
+    "effort": "medium",
+    "invocations": [
+      6,
+      5
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  },
+  {
+    "build": "prior",
+    "round": 2,
+    "turnTokens": [
+      135517,
+      123826
+    ],
+    "elapsedMs": 70007,
+    "turnMs": [
+      40046,
+      29961
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 17,
+    "records": 19,
+    "input": 257722,
+    "cached": 249525,
+    "uncached": 8197,
+    "output": 1621,
+    "total": 259343,
+    "effort": "medium",
+    "invocations": [
+      9,
+      7
+    ],
+    "errors": 0,
+    "deliveries": [
+      {
+        "revision": 3,
+        "png": "2f098af8f501c4d8904b45e7e0e9857caf746f813cbc22e4647bd0815254b1f6",
+        "glb": "e1d7b0807bdb396fe361a43e912d7a7fc05b2ea12d53e225a159f8216b427cca",
+        "bundled": true,
+        "worst": 6.938893903907228e-18
+      },
+      {
+        "revision": 5,
+        "png": "302d495be28e70db7e9fe5d31544c68230b5710511b93bd805ef1e48323d31ea",
+        "glb": "1e916b36406643c8405043f4aeb26b7d9438757d2699a2e63dcf0bd597c516b5",
+        "bundled": true,
+        "worst": 3.3637480908316197e-10
+      }
+    ],
+    "passed": true
+  }
+]

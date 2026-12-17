@@ -11,6 +11,9 @@ import { loadGlb } from '../../tools/load-verified-glb.mjs'
 import { verifyPose } from '../../tools/verify-pose.mjs'
 import { usage } from '../../tools/agent-cost.mjs'
 
+const retake = process.argv[2] === '--retake'
+const finalRevision = retake ? 5 : 4
+const settings = retake ? await import('../retake/setup.mjs') : null
 const hash = (b) => createHash('sha256').update(b).digest('hex')
 const digest = (f) => hash(readFileSync(f))
 function playback(model, revision) {
@@ -26,8 +29,8 @@ function playback(model, revision) {
   for (let n = 0; n <= 60; n++) {
     const t = n / 60,
       h = 1 - Math.abs(2 * t - 1)
-    expected.parts.pip.position = [revision === 4 ? 3 * h : 0, 0, 5 + 5 * h]
-    expected.parts.pip.rotation = [0, 0, revision === 4 ? -25 * h : 0]
+    expected.parts.pip.position = [revision === finalRevision ? 3 * h : 0, 0, 5 + 5 * h]
+    expected.parts.pip.rotation = [0, 0, revision === finalRevision ? -25 * h : 0]
     player.setTime(t)
     worst = Math.max(worst, verifyPose(model, expected, t))
   }
@@ -36,11 +39,13 @@ function playback(model, revision) {
 async function check(home, temp, revision, images) {
   const { scene } = run(home, 'inspect', { revision })
   const { animation, ...rest } = scene
-  assert.deepEqual(rest, fixture())
+  const source = fixture()
+  if (retake && revision === finalRevision) Object.assign(source.camera, settings.draft.camera)
+  assert.deepEqual(rest, source)
   assert.equal(animation.duration, 1)
   assert.equal(animation.loop, false)
   const trackNames = ['parts.pip.position']
-  if (revision === 4) trackNames.push('parts.pip.rotation')
+  if (revision === finalRevision) trackNames.push('parts.pip.rotation')
   assert.deepEqual(animation.tracks.map((t) => t.target).sort(), trackNames)
   for (const t of animation.tracks) {
     assert.equal(t.interpolation ?? 'linear', 'linear')
@@ -49,8 +54,10 @@ async function check(home, temp, revision, images) {
       [0, 0.5, 1],
     )
   }
-  const entries = readdirSync(join(home, 'renders')).filter((s) =>
-    s.startsWith('r' + revision + '-save-'),
+  const entries = readdirSync(join(home, 'renders')).filter(
+    (s) =>
+      s.startsWith('r' + revision + (retake && revision === 3 ? '-' : '-save-')) &&
+      existsSync(join(home, 'renders', s, 'delivery.json')),
   )
   assert.equal(entries.length, 1)
   const file = (name) => join(home, 'renders', entries[0], name)
@@ -61,10 +68,13 @@ async function check(home, temp, revision, images) {
     assert.equal(digest(file(name)), manifest.sha256[name])
   const png = digest(file('render.png'))
   assert.ok(images.includes(png), 'Missing visual check')
-  const { width, height, samples, time, backend } = manifest.request
-  assert.deepEqual([width, height, samples, time, backend], [320, 240, 8, 0.5, 'cpu'])
-  assert.equal(digest(run(temp, 'render', { revision, width, height, samples, time, backend }).png), png)
-  const glb = digest(run(temp, 'export_glb', { revision, motion: { fps: 30 } }).asset)
+  const expected = retake
+    ? settings.options
+    : { width: 320, height: 240, samples: 8, time: 0.5, backend: 'cpu' }
+  for (const [key, value] of Object.entries(expected)) assert.deepEqual(manifest.request[key], value)
+  const { motion = { fps: 30 }, ...still } = expected
+  assert.equal(digest(run(temp, 'render', { revision, ...still }).png), png)
+  const glb = digest(run(temp, 'export_glb', { revision, motion }).asset)
   const bundled = !!manifest.request.motion
   let asset = file('model.glb')
   if (!bundled) {
@@ -77,7 +87,7 @@ async function check(home, temp, revision, images) {
   assert.equal(digest(asset), glb)
   return { revision, png, glb, bundled, worst: playback(await loadGlb(asset), revision) }
 }
-const args = process.argv.slice(2)
+const args = process.argv.slice(retake ? 3 : 2)
 assert.ok(args.length && args.length % 2 === 0)
 const results = []
 while (args.length) {
@@ -94,7 +104,12 @@ while (args.length) {
         if (item.type === 'input_image')
           images.at(-1).push(hash(Buffer.from(item.image_url.split(',')[1], 'base64')))
   }
-  const data = await usage(log, { timing: true, reasoning: true, expectedTurns: images.length })
+  const data = await usage(log, {
+    timing: true,
+    perTurn: retake,
+    reasoning: true,
+    expectedTurns: images.length,
+  })
   const calls = readFileSync(join(home, 'calls'), 'utf8').trim().split('\n')
   const count = join(home, 'first-count')
   const split = existsSync(count) ? Number(readFileSync(count)) : calls.length
@@ -115,13 +130,27 @@ while (args.length) {
       row.failure = 'No saved revision'
       continue
     }
-    assert.equal(head, 4)
+    assert.equal(head, finalRevision)
+    if (retake) {
+      assert.equal(calls.slice(split).filter((c) => /^(edit|replace|restore) 0$/.test(c)).length, 1)
+      const original = fixture()
+      Object.assign(original.camera, settings.draft.camera)
+      assert.deepEqual(run(home, 'inspect', { revision: 4 }).scene, {
+        ...original,
+        animation: settings.animation,
+      })
+      assert.deepEqual(run(home, 'inspect', { revision: 3 }).scene, {
+        ...fixture(),
+        animation: settings.animation,
+      })
+      assert.equal(calls.slice(0, split).filter((c) => /^(edit|replace|restore) 0$/.test(c)).length, 0)
+    }
     assert.equal(images.length, 2)
-    for (const revision of [3, 4])
-      row.deliveries.push(await check(home, temp, revision, images[revision - 3]))
+    for (const revision of [3, finalRevision])
+      row.deliveries.push(await check(home, temp, revision, images[revision === 3 ? 0 : 1]))
     assert.deepEqual(
-      run(temp, 'restore', { base: 4, revision: 3, label: 'Undo' }).scene,
-      run(home, 'inspect', { revision: 3 }).scene,
+      run(temp, 'restore', { base: finalRevision, revision: finalRevision - 1, label: 'Undo' }).scene,
+      run(home, 'inspect', { revision: finalRevision - 1 }).scene,
     )
     row.passed =
       row.invocations.every((n) => n > 0 && n <= 10) && data.turnMs.every((ms) => ms <= 180000)

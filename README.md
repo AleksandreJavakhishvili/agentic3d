@@ -24,6 +24,8 @@ Times include the artists’ own checks. Total tokens include cached input and d
 
 ### Native agent discovery
 
+In an [animation recovery test](benchmarks/retake/README.md), eight agents rebuilt missing exports and revised a character on a newer camera draft. Saving bundle settings in Rust reduced median total tokens by 36.6% against the previous build. Both builds reproduced the same PNGs and animated GLBs.
+
 In a [game handoff](benchmarks/handoff/README.md), all eight agents recovered a lost export and revised the latest draft. Compared with the previous Rust host, median studio calls fell from 10 to 7 and median total tokens from 150,097 to 117,033. Four agents tested each build on the same game.
 
 For large projects already on disk, enable the optional [Rust project library](native-agent/README.md#start-from-a-saved-project). An agent can inspect a material and import a pinned copy with its first edit. A [scripted desk lamp import](benchmarks/cost/README.md#saved-project-import) used 1,043 serialized MCP tokens versus 80,590 for sending the edited scene inline. In [fresh CLI trials](benchmarks/catalog/README.md#import-a-lamp-from-disk), agents could already stream local files. The library pair used 0.2% more total model tokens than the shell pair.
