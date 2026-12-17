@@ -1,0 +1,53 @@
+{
+  "config": {
+    "width": 320,
+    "height": 240,
+    "fps": 30,
+    "referenceSamples": 512,
+    "referenceSeed": 7431
+  },
+  "key": "b9f78c6c07bf1570487ed8569a1bec76629b1025735a165781b66a80c6e1e8ca",
+  "sampleSeed": 0,
+  "backend": "metal",
+  "orbit": false,
+  "rows": {
+    "guided": {
+      "medianMs": 48.11587499999996,
+      "all": {
+        "pixels": 2380800,
+        "rmse": 7.6108117415387015
+      },
+      "edge": {
+        "pixels": 37213,
+        "rmse": 17.074994119463764
+      },
+      "mint": {
+        "pixels": 7887,
+        "rmse": 14.873173028621345
+      },
+      "temporal": {
+        "pixels": 2304000,
+        "rmse": 4.249419214128845
+      }
+    },
+    "diffuse": {
+      "medianMs": 48.219082999999955,
+      "all": {
+        "pixels": 2380800,
+        "rmse": 7.083254881760367
+      },
+      "edge": {
+        "pixels": 37213,
+        "rmse": 11.97407827377721
+      },
+      "mint": {
+        "pixels": 7887,
+        "rmse": 11.6213759812058
+      },
+      "temporal": {
+        "pixels": 2304000,
+        "rmse": 3.406071266122805
+      }
+    }
+  }
+}

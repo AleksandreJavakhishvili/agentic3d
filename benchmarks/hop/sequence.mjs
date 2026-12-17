@@ -14,7 +14,33 @@ import { PNG } from 'pngjs'
 import { run, binary } from '../native-cli.mjs'
 import { createHash } from 'node:crypto'
 
-const scene = readFileSync(new URL('./scene.json', import.meta.url))
+const backend = process.env.BACKEND ?? 'cpu'
+if (!['cpu', 'metal'].includes(backend)) throw Error('Expected cpu or metal')
+const orbit = process.env.ORBIT === '1'
+function source() {
+  const bytes = readFileSync(new URL('./scene.json', import.meta.url))
+  if (!orbit) return bytes
+  const scene = JSON.parse(bytes)
+  scene.name = 'Beacon orbit'
+  scene.parts.pack.material = 'brass'
+  scene.materials.crystal = { kind: 'glass', color: '#dae7ff', ior: 1.52, roughness: 0.01 }
+  for (const [id, x, material] of [
+    ['lens', -9, 'crystal'],
+    ['weight', 10, 'brass'],
+  ]) {
+    scene.parts[id] = { shape: 'sphere', dimensions: [6, 6, 6], position: [x, -2, 3], material }
+  }
+  scene.camera.eye = [-34, -80, 27]
+  scene.animation.tracks.push({
+    target: 'camera.eye',
+    keys: [
+      { time: 0, value: scene.camera.eye },
+      { time: 1, value: [34, -80, 27] },
+    ],
+  })
+  return Buffer.from(JSON.stringify(scene))
+}
+const scene = source()
 const base = resolve(process.argv[2] ?? '.local/hop-frames')
 const executable = process.env.AGENTIC3D_CANDIDATE || binary
 const width = 320,
@@ -24,6 +50,7 @@ const sampleSeed = Number(process.env.SEED ?? 0)
 const config = { width, height, fps, referenceSamples: 512, referenceSeed: 7431 }
 const key = createHash('sha256').update(scene).update(JSON.stringify(config)).digest('hex')
 const cache = join(base, key)
+const output = join(base, ...(orbit ? ['orbit'] : []), ...(backend === 'metal' ? ['metal'] : []))
 const supported = ['raw', 'guided', 'robust', 'diffuse']
 const modes = process.argv.slice(3)
 if (modes.some((m) => !supported.includes(m))) throw Error('Unknown filter')
@@ -35,6 +62,13 @@ function render(path, time, options) {
   const start = performance.now()
   const shot = run(home, 'render', { time, width, height, ...options }, executable)
   const elapsed = performance.now() - start
+  if (
+    shot.backend !== options.backend ||
+    shot.samples !== options.samples ||
+    shot.sampleSeed !== options.sampleSeed ||
+    shot.denoise !== (options.denoise ?? false)
+  )
+    throw Error('Unexpected render settings')
   copyFileSync(shot.png, path)
   return elapsed
 }
@@ -45,7 +79,33 @@ function add(metric, square) {
   metric.sse += square
   metric.count += 3
 }
-function measure(data, reference, prior, metrics) {
+// Inner disks stay clear of the mixed-coverage silhouettes. Use the SDK's
+// independent camera sampler so the masks never depend on the filter output.
+async function diskMasks() {
+  const { tsImport } = await import('tsx/esm/api')
+  const { orthographicView } = await tsImport('../../src/optics.ts', import.meta.url)
+  const { sampleScene } = await tsImport('../../src/animation.ts', import.meta.url)
+  const { Vector3 } = await import('three')
+  const model = JSON.parse(scene)
+  return Array.from({ length: fps + 1 }, (_, frame) => {
+    const { camera, parts } = sampleScene(model, frame / fps)
+    const view = orthographicView(camera),
+      scale = height / camera.span
+    const regions = new Map()
+    for (const name of ['lens', 'weight']) {
+      const { position, dimensions } = parts[name]
+      const center = new Vector3(...position).applyMatrix4(view)
+      const cx = width / 2 + center.x * scale,
+        cy = height / 2 - center.y * scale,
+        radius = dimensions[0] * 0.35 * scale
+      for (let y = Math.floor(cy - radius); y < cy + radius; y++)
+        for (let x = Math.floor(cx - radius); x < cx + radius; x++)
+          if ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2 < radius ** 2) regions.set(y * width + x, name)
+    }
+    return regions
+  })
+}
+function measure(data, reference, prior, metrics, disks) {
   const residual = new Int16Array(width * height * 3)
   for (let i = 0; i < width * height; i++) {
     const p = i * 4,
@@ -65,6 +125,8 @@ function measure(data, reference, prior, metrics) {
         edge = true
     }
     add(metrics.all, square)
+    const disk = disks?.get(i)
+    if (disk) add(metrics[disk], square)
     if (prior) add(metrics.temporal, change)
     if (edge) add(metrics.edge, square)
     const r = reference[p],
@@ -78,10 +140,13 @@ try {
   run(home, 'replace', { base: 1, scene: JSON.parse(scene), label: 'Playback' }, executable)
   mkdirSync(cache, { recursive: true })
   const rows = {}
+  const masks = orbit ? await diskMasks() : null
   for (const mode of modes.length ? modes : supported) {
-    const dir = join(base, String(sampleSeed), mode)
+    const dir = join(output, String(sampleSeed), mode)
     mkdirSync(dir, { recursive: true })
     const metrics = { all: score(), edge: score(), mint: score(), temporal: score() }
+    if (orbit) Object.assign(metrics, { lens: score(), weight: score() })
+    const interior = orbit ? createHash('sha256') : null
     let prior
     const times = []
     for (let frame = 0; frame <= fps; frame++) {
@@ -91,31 +156,40 @@ try {
         ref = join(cache, name)
       if (!existsSync(ref))
         render(ref, time, {
+          backend: 'cpu',
           samples: config.referenceSamples,
           sampleSeed: config.referenceSeed,
           sampler: 'split',
         })
       times.push(
         render(path, time, {
+          backend,
           samples: 8,
           sampler: 'split',
           sampleSeed,
           denoise: mode === 'raw' ? false : mode,
         }),
       )
-      prior = measure(read(path), read(ref), prior, metrics)
+      const pixels = read(path)
+      if (interior) {
+        for (const i of masks[frame].keys()) interior.update(pixels.subarray(i * 4, i * 4 + 3))
+      }
+      prior = measure(pixels, read(ref), prior, metrics, masks?.[frame])
     }
     const row = { medianMs: times.sort((a, b) => a - b)[Math.floor(times.length / 2)] }
     for (const [region, { sse, count }] of Object.entries(metrics)) {
       if (!count) throw Error('Empty mask ' + region)
       row[region] = { pixels: count / 3, rmse: Math.sqrt(sse / count) }
     }
+    if (interior) row.interiorSha256 = interior.digest('hex')
     rows[mode] = row
     console.error(mode, row)
   }
+  if (orbit && rows.guided && rows.diffuse && rows.guided.interiorSha256 !== rows.diffuse.interiorSha256)
+    throw Error('Diffuse filter changed glass or brass interiors')
   writeFileSync(
-    join(base, 'results-' + sampleSeed + '.json'),
-    JSON.stringify({ config, key, sampleSeed, rows }, null, 2) + '\n',
+    join(output, 'results-' + sampleSeed + '.json'),
+    JSON.stringify({ config, key, sampleSeed, backend, orbit, rows }, null, 2) + '\n',
   )
 } finally {
   rmSync(home, { recursive: true, force: true })

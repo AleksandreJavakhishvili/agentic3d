@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Moving camera on Metal](../benchmarks/hop/README.md#metal-under-camera-motion) reduced edge error 15.6% and frame-to-frame residual error 9.4% with diffuse filtering. Glass and brass interior pixels matched guided filtering. [Reusing Metal geometry](../benchmarks/cost/README.md#reusing-metal-geometry) reduced median repeat time for six ring colors from 145.29 to 126.55 ms on an Apple M5 Max, preserving all six PNG hashes.
+
 [Full hop playback](../benchmarks/hop/README.md#full-motion-and-material-boundaries) tested the opt-in native diffuse filter. Compared with guided filtering, frame-to-frame residual error fell 19.8% and edge error fell 29.2% across two CPU seeds. Both blind still reviewers preferred the cleaner eyes and outlines but noted softer texture. CPU and Metal share the coverage calculation.
 
 [Beacon hop](../benchmarks/hop/README.md) tested an unannounced character revision. Two of two agents using native animated bundles delivered both clips, compared with one of two using separate exports. Every successful GLB passed 61 playback checks per clip. A blind reviewer rated the grainy eight-sample stills 2/5. Guided denoising lowered RGB error on a separate render of the revised pose.

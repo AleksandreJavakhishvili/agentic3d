@@ -76,3 +76,27 @@ node benchmarks/denoise/guided.mjs '' 8 --diffuse
 ```
 
 The [five-scene check](../denoise/diffuse8.json) used three progressive seeds and an independent 384-sample random reference. At eight samples diffuse reduced mean squared RGB error and edge error on each scene. On the glass and metal Allegra ring the change was small (91.28 to 90.84 overall MSE). The other four scenes were Beacon Steps, the desk lamp, Porter and the carriage. These CPU results do not quantify GPU image quality.
+
+## Metal under camera motion
+
+[Watch the camera move](orbit.mp4). From left to right the panels show Metal guided, Metal diffuse and the independent CPU reference. The sequence repeats at one-third speed. The camera moves laterally while the mascot hops and turns between a glass sphere and a brass sphere.
+
+On an Apple M5 Max, the [original hop](metal-0.json) and [repeat](metal-19.json) use the same poses and CPU references as above. The [moving camera](orbit-0.json) and [repeat](orbit-19.json) add glass, brass and a camera track. All scores pool squared errors across both seeds before taking the root.
+
+| 8-bit RGB RMSE | Fixed guided | Fixed diffuse | Moving guided | Moving diffuse |
+|---|---:|---:|---:|---:|
+| Full image | 7.65 | 7.13 | 6.97 | 6.56 |
+| Change in residual | 4.26 | 3.42 | 6.01 | 5.44 |
+| Edges | 17.02 | 12.05 | 15.96 | 13.47 |
+| Mint proxy | 14.50 | 11.54 | 13.94 | 11.26 |
+
+On the moving view, edge error fell 15.6% and frame-to-frame residual error fell 9.4%. Both filters produced identical RGB hashes within the central 70% of each sphere's projected radius for each seed. The test computes these masks independently from the SDK camera and checks 46,791 pixels per sphere per seed. Reflections still show grain. The change in scene means differences between the two rows of experiments cannot be attributed solely to camera motion.
+
+Build with `cargo build --release --locked --features web-export,metal` in native-agent. From studio run the following commands. Each uses 31 eight-sample Metal frames per filter and caches 512-sample CPU references.
+
+```sh
+for orbit in 0 1; do
+  ORBIT=$orbit BACKEND=metal node benchmarks/hop/sequence.mjs .local/hop-frames guided diffuse
+  ORBIT=$orbit BACKEND=metal SEED=19 node benchmarks/hop/sequence.mjs .local/hop-frames diffuse guided
+done
+```
