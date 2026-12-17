@@ -1,0 +1,101 @@
+{
+  "encoding": "o200k_base",
+  "allegraFull": {
+    "total": 988,
+    "requests": [
+      9,
+      33,
+      13,
+      19
+    ],
+    "responses": [
+      298,
+      291,
+      38,
+      287
+    ]
+  },
+  "allegraSelected": {
+    "total": 246,
+    "requests": [
+      16,
+      41,
+      13,
+      28
+    ],
+    "responses": [
+      42,
+      36,
+      38,
+      32
+    ]
+  },
+  "beacon-stepsFull": {
+    "total": 9888,
+    "requests": [
+      9,
+      33,
+      13,
+      45,
+      19
+    ],
+    "responses": [
+      3134,
+      3125,
+      37,
+      349,
+      3124
+    ]
+  },
+  "beacon-stepsSelected": {
+    "total": 642,
+    "requests": [
+      16,
+      41,
+      13,
+      45,
+      28
+    ],
+    "responses": [
+      44,
+      35,
+      37,
+      349,
+      34
+    ]
+  },
+  "porterFull": {
+    "total": 8717,
+    "requests": [
+      9,
+      31,
+      13,
+      41,
+      19
+    ],
+    "responses": [
+      2768,
+      2758,
+      37,
+      283,
+      2758
+    ]
+  },
+  "porterSelected": {
+    "total": 569,
+    "requests": [
+      16,
+      39,
+      13,
+      41,
+      28
+    ],
+    "responses": [
+      44,
+      34,
+      37,
+      283,
+      34
+    ]
+  }
+}

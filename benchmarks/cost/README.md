@@ -1,5 +1,27 @@
 # Pip cost study
 
+## Native revision baseline
+
+On [dfe822e](https://github.com/AleksandreJavakhishvili/agentic3d/commit/dfe822e), the [revision script](revision.mjs) measured the same edits through two response modes of the existing Rust MCP server. Each run opens an isolated history, imports the fixture, inspects the current color, edits it, exports GLB, replays any game and restores the original revision. The selected mode asks for just the material color on inspect, edit and restore. Both modes produced byte-identical validated exports per project. The loader checks the revised color on the exported meshes. Both game recordings must win.
+
+| Existing project | Full responses | Selected responses |
+|---|---:|---:|
+| Allegra stone | 988 | 246 |
+| Beacon Steps hood material | 9,888 | 642 |
+| Harbor Porter cargo | 8,717 | 569 |
+| Total | 19,593 | 1,457 |
+
+[Counts by call](revision.json) use o200k_base on serialized MCP tool arguments and results. Temporary export paths are normalized. Fixture import, tool discovery, model reasoning, images and initial creation are excluded. This scripted comparison assumes the material path is known. The 92.6% difference measures message volume. A matched fresh-agent trial is still needed to measure total cost, time and quality.
+
+Reproduce from the studio root with the project dependencies installed.
+
+```sh
+cargo build --locked --manifest-path native-agent/Cargo.toml --release --features gpu
+uv run --script benchmarks/cost/discovery.py revision
+```
+
+## Earlier studies
+
 The [headphones study](../headphones/README.md) compares three independent artists and tests two exposure options on each fixed Agentic3D design.
 
 The [desk lamp study](../lamp/README.md) measures both initial delivery and a client revision by fresh agents.
