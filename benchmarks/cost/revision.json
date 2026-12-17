@@ -132,6 +132,44 @@
       32
     ]
   },
+  "allegraIndexWithListing": {
+    "total": 955,
+    "requests": [
+      6,
+      15,
+      18,
+      48,
+      20,
+      35
+    ],
+    "responses": [
+      470,
+      180,
+      57,
+      36,
+      38,
+      32
+    ]
+  },
+  "allegraScopedIndexWithListing": {
+    "total": 725,
+    "requests": [
+      6,
+      15,
+      18,
+      48,
+      20,
+      35
+    ],
+    "responses": [
+      240,
+      180,
+      57,
+      36,
+      38,
+      32
+    ]
+  },
   "beacon-stepsFull": {
     "total": 9888,
     "requests": [
@@ -286,6 +324,52 @@
       34
     ]
   },
+  "beacon-stepsIndexWithListing": {
+    "total": 1503,
+    "requests": [
+      6,
+      15,
+      17,
+      18,
+      48,
+      20,
+      52,
+      35
+    ],
+    "responses": [
+      470,
+      180,
+      117,
+      70,
+      35,
+      37,
+      349,
+      34
+    ]
+  },
+  "beacon-stepsScopedIndexWithListing": {
+    "total": 1293,
+    "requests": [
+      6,
+      15,
+      17,
+      18,
+      48,
+      20,
+      52,
+      35
+    ],
+    "responses": [
+      260,
+      180,
+      117,
+      70,
+      35,
+      37,
+      349,
+      34
+    ]
+  },
   "porterFull": {
     "total": 8717,
     "requests": [
@@ -431,6 +515,52 @@
     ],
     "responses": [
       754,
+      180,
+      117,
+      64,
+      34,
+      37,
+      283,
+      34
+    ]
+  },
+  "porterIndexWithListing": {
+    "total": 1424,
+    "requests": [
+      6,
+      15,
+      17,
+      18,
+      46,
+      20,
+      48,
+      35
+    ],
+    "responses": [
+      470,
+      180,
+      117,
+      64,
+      34,
+      37,
+      283,
+      34
+    ]
+  },
+  "porterScopedIndexWithListing": {
+    "total": 1214,
+    "requests": [
+      6,
+      15,
+      17,
+      18,
+      46,
+      20,
+      48,
+      35
+    ],
+    "responses": [
+      260,
       180,
       117,
       64,

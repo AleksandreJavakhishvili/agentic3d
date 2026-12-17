@@ -4,13 +4,24 @@ use serde_json::{json, Value};
 
 pub struct Catalog {
     pub available: Vec<Value>,
-    compact: bool,
+    mode: Mode,
+}
+
+#[derive(PartialEq)]
+enum Mode {
+    Full,
+    Compact,
+    Index,
 }
 
 impl Catalog {
     pub fn new(args: &[String]) -> Result<Self, String> {
-        let compact = args.first().is_some_and(|s| s == "--compact");
-        let names = &args[usize::from(compact)..];
+        let mode = match args.first().map(String::as_str) {
+            Some("--compact") => Mode::Compact,
+            Some("--index") => Mode::Index,
+            _ => Mode::Full,
+        };
+        let names = &args[usize::from(mode != Mode::Full)..];
         let mut available = super::tools();
         if !names.is_empty() {
             for name in names {
@@ -20,16 +31,19 @@ impl Catalog {
             }
             available.retain(|t| names.iter().any(|name| t["name"] == name.as_str()));
         }
-        if compact {
+        if mode != Mode::Full {
             available.push(json!({"name":"describe","description":"Compact listing omits nested fields and limits. Get full schema for tool or one argument, e.g. render and ground.",
                 "inputSchema":{"type":"object","properties":{"tool":{"type":"string"},"argument":{"type":"string"}},"required":["tool"],"additionalProperties":false}}));
         }
-        Ok(Self { available, compact })
+        Ok(Self { available, mode })
     }
 
     pub fn listing(&self) -> Value {
+        if self.mode == Mode::Index {
+            return self.index(false);
+        }
         let mut listing = json!({"tools":self.available});
-        if self.compact {
+        if self.mode == Mode::Compact {
             for tool in listing["tools"].as_array_mut().unwrap() {
                 if tool["name"] == "describe" {
                     continue;
@@ -49,6 +63,102 @@ impl Catalog {
             }
         }
         listing
+    }
+    // Generate signatures from the same scoped schemas used by dispatch. Never
+    // expose a second, independently maintained set of argument names.
+    pub fn cli_help(&self) -> Value {
+        if self.mode == Mode::Index {
+            self.index(true)
+        } else {
+            self.listing()
+        }
+    }
+
+    fn index(&self, cli: bool) -> Value {
+        let (describe, operations) = self.available.split_last().unwrap();
+        let mut description = String::from(
+            "Call one operation. ! required, | choose one. Use describe for types and limits.\n",
+        );
+        let mut names = Vec::new();
+        for op in operations {
+            let name = op["name"].as_str().unwrap();
+            names.push(name);
+            // The CLI compiler reads raw scene JSON from stdin.
+            if cli && name == "compile_glb" {
+                description.push_str("compile_glb < scene.json\n");
+                continue;
+            }
+            let schema = &op["inputSchema"];
+            let mut fields = Vec::new();
+            let alternatives: Vec<_> = schema["oneOf"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|branch| match branch["required"].as_array()?.as_slice() {
+                    [key] => key.as_str(),
+                    _ => None,
+                })
+                .collect::<Option<Vec<_>>>()
+                .unwrap_or_default();
+            if !alternatives.is_empty() {
+                fields.push(format!("{}!", alternatives.join("|")));
+            }
+            for key in schema["properties"].as_object().unwrap().keys() {
+                if !alternatives.contains(&key.as_str()) {
+                    let required = schema["required"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|k| k == key);
+                    fields.push(if required {
+                        format!("{key}!")
+                    } else {
+                        key.clone()
+                    });
+                }
+            }
+            description.push_str(&format!("{name}({})\n", fields.join(",")));
+        }
+        if operations
+            .iter()
+            .any(|op| op["inputSchema"]["properties"].get("select").is_some())
+        {
+            description
+                .push_str("select takes JSON pointers like /parts/arm or [] for metadata only. ");
+        }
+        if names.contains(&"edit") {
+            description.push_str("edit merges changes. For a local finish use changes.parts.ID.material={copyAs:newName,color:hex}.");
+        }
+        if cli {
+            return json!({"usage":"TOOL 'JSON'. Run commands directly, e.g. describe '{\"tool\":\"TOOL\",\"argument\":\"FIELD\"}' (argument optional).","commands":description});
+        }
+        json!({"tools":[{"name":"invoke","description":description,
+            "inputSchema":{"type":"object","properties":{"tool":{"type":"string","enum":names},"args":{"type":"object"}},"required":["tool"],"additionalProperties":false}},describe]})
+    }
+
+    // Move the arguments out of the envelope. A scene may occupy 32 MiB.
+    pub fn resolve(&self, params: &mut Value) -> Result<(), String> {
+        if self.mode != Mode::Index || params["name"] == "describe" {
+            return Ok(());
+        }
+        if params["name"] != "invoke" {
+            return Err("Use invoke or describe".into());
+        }
+        let envelope = params
+            .get_mut("arguments")
+            .and_then(Value::as_object_mut)
+            .ok_or("Expected invoke arguments")?;
+        let tool = envelope.remove("tool").ok_or("Missing tool")?;
+        let args = envelope.remove("args").unwrap_or_else(|| json!({}));
+        if !envelope.is_empty() || !args.is_object() {
+            return Err("Expected tool and optional args object".into());
+        }
+        if tool == "describe" {
+            return Err("Call describe directly".into());
+        }
+        params["name"] = tool;
+        params["arguments"] = args;
+        Ok(())
     }
 }
 
@@ -95,6 +205,37 @@ fn summarize(field: &mut Value) {
 mod tests {
     use super::*;
     use crate::call;
+
+    #[test]
+    fn cli_index_lists_direct_commands_and_required_choices() {
+        let catalog = Catalog::new(&["--index".into()]).unwrap();
+        let help = catalog.cli_help();
+        let commands = help["commands"].as_str().unwrap();
+        assert!(!help.to_string().contains("invoke"));
+        assert!(commands.contains("compile_glb < scene.json"));
+        assert!(commands.contains("sample(time|replay!"));
+        assert!(commands.contains("replay_game(revision|scene!"));
+        for op in super::super::tools() {
+            let name = op["name"].as_str().unwrap();
+            if name == "compile_glb" {
+                continue;
+            }
+            let line = commands
+                .lines()
+                .find(|line| line.starts_with(&format!("{name}(")))
+                .unwrap();
+            for key in op["inputSchema"]["properties"].as_object().unwrap().keys() {
+                assert!(
+                    line.split(['(', ')', '|', ',', '!'])
+                        .any(|field| field == key),
+                    "{line} missing {key}"
+                );
+            }
+            for key in op["inputSchema"]["required"].as_array().unwrap() {
+                assert!(line.contains(&format!("{}!", key.as_str().unwrap())));
+            }
+        }
+    }
 
     #[test]
     fn compact_preserves_signatures_and_recovers_every_field() {

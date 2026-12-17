@@ -33,6 +33,7 @@ export async function brief(mode) {
   return { fixture: JSON.parse(JSON.stringify(fixture)), part, shared, newId, color }
 }
 export function order(mode) {
+  if (mode === 'index') return ['compact', 'index', 'index', 'compact']
   if (mode === 'finish' || mode === 'glass') return ['baseline', 'copy', 'copy', 'baseline']
   if (!['scoped', 'compact'].includes(mode)) throw Error('Choose scoped or compact')
   return ['full', mode, mode, 'full']
@@ -51,7 +52,7 @@ function prepare(mode, fixture) {
 set -eu
 export AGENTIC3D_HOME="$(cd "$(dirname "$0")" && pwd)"
 case "$1" in
-  help) set -- help ${compare || mode === 'compact' ? '--compact' : names.join(' ')} ;;
+  help) set -- help ${compare || mode === 'compact' ? '--compact' : mode === 'index' ? '--index' : names.join(' ')} ;;
   ${scoped ? names.join('|') : '*'}) ;;
   *) echo 'Unknown tool' >&2; exit 1 ;;
 esac

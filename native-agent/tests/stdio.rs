@@ -282,6 +282,126 @@ fn native_render_is_reviewable_without_node() {
     fs::remove_dir_all(home).unwrap();
 }
 
+fn mcp_call(name: &str, arguments: Value) -> Value {
+    json!({"method":"tools/call","params":{"name":name,"arguments":arguments}})
+}
+
+fn mcp_results(home: &Path, args: &[&str], mut requests: Vec<Value>) -> Vec<Value> {
+    let mut input = String::new();
+    for (id, request) in requests.iter_mut().enumerate() {
+        request["jsonrpc"] = json!("2.0");
+        request["id"] = json!(id);
+        input.push_str(&request.to_string());
+        input.push('\n');
+    }
+    let results: Vec<_> = run(home, args, &input)
+        .lines()
+        .enumerate()
+        .map(|(id, line)| {
+            let mut reply: Value = serde_json::from_str(line).unwrap();
+            assert_eq!(reply["id"], id);
+            assert!(reply["result"].is_object(), "{reply}");
+            reply["result"].take()
+        })
+        .collect();
+    assert_eq!(results.len(), requests.len());
+    results
+}
+
+fn mcp_payload(result: &Value) -> Value {
+    assert_ne!(result["isError"], true, "{result}");
+    serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap()
+}
+
+#[test]
+fn mcp_index_lists_only_invoke_and_describe_and_preserves_inspect() {
+    let home = workspace();
+    let normal = mcp_results(&home, &["mcp"], vec![mcp_call("inspect", json!({}))]);
+    let indexed = mcp_results(
+        &home,
+        &["mcp", "--index"],
+        vec![
+            json!({"method":"tools/list"}),
+            mcp_call("describe", json!({"tool":"render"})),
+            mcp_call("invoke", json!({"tool":"inspect"})),
+        ],
+    );
+    let mut names: Vec<_> = indexed[0]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["describe", "invoke"]);
+    let render = mcp_payload(&indexed[1]);
+    assert_eq!(render["name"], "render");
+    assert!(render["inputSchema"]["properties"]["inline"].is_object());
+    assert_eq!(mcp_payload(&indexed[2]), mcp_payload(&normal[0]));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn mcp_index_render_respects_inline() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let home = workspace();
+    let render = |inline| {
+        mcp_call(
+            "invoke",
+            json!({"tool":"render","args":{"width":64,"height":64,"samples":1,"inline":inline}}),
+        )
+    };
+    let results = mcp_results(
+        &home,
+        &["mcp", "--index", "render"],
+        vec![render(true), render(false)],
+    );
+    for (result, inline) in results.iter().zip([true, false]) {
+        let receipt = mcp_payload(result);
+        let png = fs::read(receipt["png"].as_str().unwrap()).unwrap();
+        let content = result["content"].as_array().unwrap();
+        assert_eq!(content.len(), if inline { 2 } else { 1 });
+        if inline {
+            assert_eq!(content[1]["type"], "image");
+            assert_eq!(content[1]["mimeType"], "image/png");
+            assert_eq!(
+                STANDARD
+                    .decode(content[1]["data"].as_str().unwrap())
+                    .unwrap(),
+                png
+            );
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn mcp_index_enforces_scope_and_validates_invoke_envelopes() {
+    let home = workspace();
+    let results = mcp_results(
+        &home,
+        &["mcp", "--index", "inspect"],
+        vec![
+            mcp_call("invoke", json!({"tool":"renders"})),
+            mcp_call("describe", json!({"tool":"renders"})),
+            mcp_call("invoke", json!({"tool":"unknown_tool"})),
+            mcp_call("inspect", json!({})),
+            mcp_call("renders", json!({})),
+            mcp_call("invoke", json!({"args":{}})),
+            mcp_call("invoke", json!({"tool":42})),
+            mcp_call("invoke", json!({"tool":"inspect","args":[]})),
+            mcp_call("invoke", json!({"tool":"inspect","extra":true})),
+            mcp_call("invoke", json!({"tool":"inspect","args":{}})),
+        ],
+    );
+    let (valid, rejected) = results.split_last().unwrap();
+    for (id, result) in rejected.iter().enumerate() {
+        assert_eq!(result["isError"], true, "request {id}: {result}");
+    }
+    assert!(mcp_payload(valid)["revision"].is_number());
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn jewelry_without_node() {
     let home = workspace();

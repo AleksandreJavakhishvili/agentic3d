@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Indexed MCP](../benchmarks/cost/README.md#tool-listing-plus-revision) cut serialized traffic by 52.6% against compact discovery across the same three scripted revisions. The [fresh CLI trials](../benchmarks/catalog/README.md#indexed-cli-discovery) caught a misleading command in the first version. After separating CLI help from MCP, all four reruns passed with no retries. Total model tokens fell 0.7% and elapsed time rose 0.4%. Clients requiring separate tool permissions should keep direct tool names.
+
 [Native CAD export](../native-agent/README.md#native-cad-export) produced a 157,872,133-byte faceted STEP from the original Allegra scene. A single warm release CLI run on macOS took 0.32 s wall time and 32.6 MiB peak RSS for export alone. Debug and release bytes matched. OpenCascade 8.0.1.1 accepted the compound. Its 181 solids sum to 293.1181 mm³, matching STL within 0.002%. This sum counts overlapping volumes separately. The [independent checks](../tools/native-cad-check.py) exercise all nine flange bores and two transformed wings in both formats. Full tool discovery grew by 405 serialized tokens and compact discovery by 96. Scoped sessions omitting CAD were unchanged.
 
 [Native extrusion](../benchmarks/extrusion/README.md) now loads the original pendant directly and preserves editable polygons. Native and browser tests distinguish a through hole from a solid cap. A partial bevel edit took 80 serialized MCP tokens versus 4,402 for a full shape replacement.

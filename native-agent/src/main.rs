@@ -241,14 +241,14 @@ fn error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
 fn rpc(line: &[u8], catalog: &Catalog) -> Option<Value> {
-    let Ok(req) = serde_json::from_slice::<Value>(line) else {
+    let Ok(mut req) = serde_json::from_slice::<Value>(line) else {
         return Some(error(&Value::Null, -32700, "Parse error"));
     };
     if req["jsonrpc"] != "2.0" || !req["method"].is_string() {
         return Some(error(&Value::Null, -32600, "Invalid request"));
     }
+    let mut params = req.get_mut("params").map(Value::take).unwrap_or_default();
     let id = req.get("id")?;
-    let params = &req["params"];
     let result = match req["method"].as_str()? {
         "initialize" => {
             let version = params["protocolVersion"]
@@ -259,7 +259,10 @@ fn rpc(line: &[u8], catalog: &Catalog) -> Option<Value> {
         }
         "ping" => json!({}),
         "tools/list" => catalog.listing(),
-        "tools/call" => match call(params, &catalog.available) {
+        "tools/call" => match catalog
+            .resolve(&mut params)
+            .and_then(|_| call(&params, &catalog.available))
+        {
             Ok(v) => {
                 let mut content = vec![json!({"type":"text","text":v.to_string()})];
                 if (params["name"] == "render" && params["arguments"]["inline"] != false)
@@ -336,7 +339,7 @@ fn main() -> Result<(), String> {
             Ok(())
         }
         [cmd, names @ ..] if cmd == "help" => {
-            println!("{}", Catalog::new(names)?.listing());
+            println!("{}", Catalog::new(names)?.cli_help());
             Ok(())
         }
         [cmd] | [cmd, _] => {

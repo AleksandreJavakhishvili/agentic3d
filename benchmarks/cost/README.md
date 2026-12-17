@@ -37,12 +37,14 @@ The three exchanges together save 113 serialized tokens and two calls. The nativ
 
 The [native server](../../native-agent/README.md#load-argument-details-on-demand) supports independent choices of tool scope and schema detail. The [script](revision.mjs) counts one `tools/list` exchange per fresh session and the same Find workflow. Scoped sessions include replace, inspect, edit, export_glb and restore, plus replay_game for both games. Compact sessions also call `describe` for edit.changes and, on games, replay_game.inputs. The script checks tool names, recovered fields, identical normalized workflow messages, matching GLB bytes, winning replays and undo.
 
-| Session | All tools | All compact | Scoped | Scoped compact |
-|---|---:|---:|---:|---:|
-| Allegra | 6,626 | 2,395 | 1,820 | 1,076 |
-| Beacon Steps | 7,033 | 2,936 | 3,245 | 1,752 |
-| Harbor Porter | 6,954 | 2,857 | 3,166 | 1,673 |
-| Total | 20,613 | 8,188 | 8,231 | 4,501 |
+| Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
+|---|---:|---:|---:|---:|---:|---:|
+| Allegra | 6,626 | 2,395 | 955 | 1,820 | 1,076 | 725 |
+| Beacon Steps | 7,033 | 2,936 | 1,503 | 3,245 | 1,752 | 1,293 |
+| Harbor Porter | 6,954 | 2,857 | 1,424 | 3,166 | 1,673 | 1,214 |
+| Total | 20,613 | 8,188 | 3,882 | 8,231 | 4,501 | 3,232 |
+
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 52.6%. Listing responses fell from 1,938 to 470 tokens. Each wrapped operation added seven tokens in this sample, so around 210 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
 [Serialized o200k_base counts](revision.json) fell 60.3% with all tools available and 45.3% within the scoped set. The all-tool listing response alone fell from 6,364 to 1,938 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 

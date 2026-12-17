@@ -62,7 +62,9 @@ async function verify(home) {
 }
 
 const args = process.argv.slice(2)
-const mode = ['--compact', '--finish', '--glass'].includes(args[0]) ? args.shift().slice(2) : 'scoped'
+const mode = ['--index', '--compact', '--finish', '--glass'].includes(args[0])
+  ? args.shift().slice(2)
+  : 'scoped'
 assert.equal(args.length, 8)
 const rows = []
 for (const catalog of order(mode)) {
@@ -96,6 +98,7 @@ for (const catalog of order(mode)) {
       wrapper.includes('set -- help --compact'),
       ['compact', 'baseline', 'copy'].includes(catalog),
     )
+    assert.equal(wrapper.includes('set -- help --index'), catalog === 'index')
     assert.equal(commands[0], 'help 0')
     assert.equal(commands.filter((c) => c === 'render 0').length, 1)
     assert.equal(commands.filter((c) => c === 'edit 0').length, 1)

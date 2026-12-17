@@ -1,0 +1,90 @@
+[
+  {
+    "catalog": "compact",
+    "elapsedMs": 19483,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 62150,
+    "cached": 57299,
+    "uncached": 4851,
+    "output": 415,
+    "total": 62565,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 5,
+    "inspections": 1,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "index",
+    "elapsedMs": 18551,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 56096,
+    "cached": 52665,
+    "uncached": 3431,
+    "output": 413,
+    "total": 56509,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 5,
+    "inspections": 1,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "index",
+    "elapsedMs": 22784,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 6,
+    "input": 67285,
+    "cached": 63986,
+    "uncached": 3299,
+    "output": 476,
+    "total": 67761,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 5,
+    "inspections": 1,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "compact",
+    "elapsedMs": 21669,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 62158,
+    "cached": 57304,
+    "uncached": 4854,
+    "output": 422,
+    "total": 62580,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 5,
+    "inspections": 1,
+    "errors": 0,
+    "artifacts": {
+      "glb": "520daeae30287d65dbb86fcb6722297e0739a979734742dfb225c368f0933be4",
+      "png": "f25ad8bb1c66f928c085a7151d169d2e14e2a2b34cbafa57b4ac6ac132348adf"
+    },
+    "passed": true
+  }
+]

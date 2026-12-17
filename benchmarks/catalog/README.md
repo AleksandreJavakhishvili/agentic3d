@@ -65,3 +65,18 @@ To reproduce, build both release binaries with GPU features in separate worktree
 | glass | star0 | blush | #ffc7df |
 
 Pass `--finish` or `--glass` to the checker before the eight paths. The wrapper logs only command names and exit codes. Keep session logs private.
+
+## Indexed CLI discovery
+
+Four fresh agents per round received the same hood brief above. Each round used compact, indexed, indexed, compact order with concurrent sessions. The checks compare the complete edited scene, regenerate GLB and PNG, verify the files, and undo on a copy. All eight deliveries passed, including those with failed commands.
+
+| Round | Compact total tokens | Indexed total tokens | Compact seconds | Indexed seconds | Failed commands, compact / indexed |
+|---|---:|---:|---:|---:|---:|
+| [MCP help exposed on CLI](index-initial.json) | 125,275 | 210,434 | 40.623 | 60.471 | 0 / 4 |
+| [Direct CLI signatures](index.json) | 125,145 | 124,270 | 41.152 | 41.335 | 0 / 0 |
+
+The first index advertised MCP invoke in CLI help. Both indexed agents attempted an unavailable command. The CLI now lists direct commands and the compiler's stdin syntax. Each final session used five successful calls, including one inspection.
+
+Across the final two sessions per mode, uncached input fell from 9,705 to 6,730 tokens (30.7%). Output grew from 837 to 889. Total model tokens including cached input fell 0.7%, with one pair improving and one regressing. Summed elapsed time rose 0.4%. No consistent speed or billing advantage is established. These are single-edit CLI results. The [MCP experiment](../cost/README.md#tool-listing-plus-revision) counts serialized exchanges separately.
+
+To reproduce the second round, use the same release GPU build, model and effort across four homes from `node benchmarks/catalog/setup.mjs index`. Use the brief above, then run `node benchmarks/catalog/check.mjs --index` followed by the four home and log pairs. The first round records a development build before the CLI fix.

@@ -39,18 +39,27 @@ async function revise(name, expected, color, mode, target) {
   const tools = ['replace', 'inspect', 'edit', 'export_glb', 'restore']
   if (scene.game) tools.push('replay_game')
   const scoped = mode.startsWith('Scoped')
+  const indexed = mode.endsWith('Index')
   const compact = mode.endsWith('Compact')
   return withMcp(
-    ['mcp', ...(compact ? ['--compact'] : []), ...(scoped ? tools : [])],
+    ['mcp', ...(indexed ? ['--index'] : compact ? ['--compact'] : []), ...(scoped ? tools : [])],
     async (client) => {
       const listing = await client.listTools()
-      if (scoped)
+      if (indexed) {
+        assert.deepEqual(
+          listing.tools.map((t) => t.name),
+          ['invoke', 'describe'],
+        )
+        const names = listing.tools[0].inputSchema.properties.tool.enum
+        if (scoped) assert.deepEqual([...names].sort(), [...tools].sort())
+        for (const name of tools) assert.ok(names.includes(name))
+      } else if (scoped)
         assert.deepEqual(
           listing.tools.map((t) => t.name).sort(),
           [...tools, ...(compact ? ['describe'] : [])].sort(),
         )
       const details = recordCalls(client)
-      if (compact) {
+      if (compact || indexed) {
         const changes = await details.call('describe', { tool: 'edit', argument: 'changes' })
         assert.equal(changes.properties.materials.type, 'object')
         if (scene.game) {
@@ -58,9 +67,10 @@ async function revise(name, expected, color, mode, target) {
           assert.ok(inputs.items.required.includes('ticks'))
         }
       }
-      const { call, messages } = recordCalls(client)
+      const { call, messages } = recordCalls(client, { indexed })
       const initial = await call('replace', { base: 1, label: scene.name, scene, select: [] })
-      const lookup = target && (await discover(call, target, scoped || compact || mode === 'Find'))
+      const lookup =
+        target && (await discover(call, target, scoped || compact || indexed || mode === 'Find'))
       const material = lookup ? lookup.material : expected
       assert.equal(material, expected)
       const path = colorPath(material)
@@ -122,17 +132,34 @@ for (const [name, material, color, target] of [
   ['porter', 'cargo', '#db524e', { part: 'crate' }],
 ]) {
   let digest
-  for (const mode of ['Full', 'Selected', 'Lookup', 'Find', 'Scoped', 'Compact', 'ScopedCompact']) {
-    const discoverFirst = ['Lookup', 'Find', 'Scoped', 'Compact', 'ScopedCompact'].includes(mode)
+  for (const mode of [
+    'Full',
+    'Selected',
+    'Lookup',
+    'Find',
+    'Scoped',
+    'Compact',
+    'ScopedCompact',
+    'Index',
+    'ScopedIndex',
+  ]) {
+    const discoverFirst = !['Full', 'Selected'].includes(mode)
     const result = await revise(name, material, color, mode, discoverFirst ? target : undefined)
     digest ??= result.digest
     assert.equal(result.digest, digest)
-    if (mode === 'Scoped' || mode.endsWith('Compact')) {
-      assert.deepEqual(result.messages, report[name + 'Find'])
+    const indexed = mode.endsWith('Index')
+    const compareListing = mode.startsWith('Scoped') || mode === 'Compact' || indexed
+    if (compareListing) {
+      const direct = result.messages.map((line, i) => {
+        if (!indexed || i % 2) return line
+        const { tool, args } = JSON.parse(line).arguments
+        return JSON.stringify({ name: tool, arguments: args })
+      })
+      assert.deepEqual(direct, report[name + 'Find'])
     } else {
       report[name + mode] = result.messages
     }
-    if (mode === 'Scoped' || mode === 'Find' || mode.endsWith('Compact')) {
+    if (compareListing || mode === 'Find') {
       report[name + mode + 'WithListing'] = [
         JSON.stringify({ method: 'tools/list' }),
         result.listing,

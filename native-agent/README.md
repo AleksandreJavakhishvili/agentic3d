@@ -34,6 +34,20 @@ Use `--compact` immediately after `mcp` or `help` to keep the tool names, top-le
 
 Compact MCP sessions include `describe`. Give it a tool name to recover the complete definition or add an argument name for just that field. Scope restrictions also apply to lookups. Omit the tool list to keep all tools available. [Measured costs](../benchmarks/cost/README.md#tool-listing-plus-revision) include the additional lookups.
 
+### Index all commands
+
+Run `agentic3d help --index` for a short CLI signature list. A trailing `!` marks required arguments and `|` groups alternatives. Call commands directly.
+
+```sh
+"$agent" help --index
+"$agent" describe '{"tool":"edit","argument":"changes"}'
+"$agent" inspect '{"select":["/materials"]}'
+```
+
+With `agentic3d mcp --index`, the client sees two tools. Use `describe` as above and send `invoke` a payload such as `{"tool":"inspect","args":{"select":["/materials"]}}`. Omit `args` for an empty object. Responses, including inline images, match direct calls.
+
+**Permissions** apply to the entire `invoke` tool. Use an explicit server scope such as `mcp --index inspect history` to restrict operations. Keep the default or compact mode when client permissions, auditing or validation depend on separate tool names. The server rejects direct calls and out-of-scope operations in indexed MCP sessions. CLI help filters only the displayed commands.
+
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
 
 ## Export a playable game through MCP
