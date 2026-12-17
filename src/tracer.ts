@@ -27,9 +27,11 @@ export const qualityShape = {
     .optional()
     .describe('Repeatable ray sequence, default 0. Use a different seed for a reference.'),
   sampler: z
-    .enum(['random', 'progressive'])
+    .enum(['random', 'progressive', 'split'])
     .optional()
-    .describe('Use progressive stratified rays for early path dimensions. Default random.'),
+    .describe(
+      'Progressive stratifies early rays. Split also traces both paths at visible glass. Default random.',
+    ),
   toneMapping: z
     .enum(['standard', 'filmic'])
     .optional()
@@ -137,7 +139,7 @@ export function encodeFrame(
       (lens ? 0x10000000 : 0) +
       (textured ? 0x20000000 : 0) +
       (adaptive ? 0x80000000 : 0) +
-      (sampler === 'progressive' ? 0x40000000 : 0),
+      (sampler === 'split' ? 0x40000800 : sampler === 'progressive' ? 0x40000000 : 0),
   ])
   const data = new Float32Array(raw, 24)
   let cursor = cameraFloats,

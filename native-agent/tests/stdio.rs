@@ -247,7 +247,7 @@ fn native_render_is_reviewable_without_node() {
     let messages = format!(
         "{}\n{}\n{}\n",
         request(json!({"samples":0})),
-        request(json!({"backend":"metal"})),
+        request(json!({"backend":"invalid"})),
         request(options.clone())
     );
     let replies: Vec<Value> = run(&home, &[], &messages)
@@ -3939,5 +3939,71 @@ fn split_sampler_keeps_primary_counts_and_reproduces_saved_glass() {
     );
     args["sampler"] = json!("progressive");
     assert_ne!(pixels(&result), pixels(&call("render", args)));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn metal_discovery_matches_host_build() {
+    let home = workspace();
+    let catalog: Value = serde_json::from_str(&run(&home, &["help", "render"], "")).unwrap();
+    let options = &catalog["tools"][0]["inputSchema"]["properties"]["backend"]["enum"];
+    assert_eq!(
+        options.as_array().unwrap().contains(&json!("metal")),
+        cfg!(all(feature = "metal", target_os = "macos"))
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(all(feature = "metal", target_os = "macos"))]
+#[test]
+fn metal_guides_variants_verification_and_delivery_without_node() {
+    let home = workspace();
+    let call = |name: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["materials"]["opal"] = json!({"kind":"glass","ior":2.417,"roughness":0.002,"color":"#aaddff","dispersion":0.04,"attenuationDistance":4});
+    let mut options = json!({"backend":"metal","sampler":"split","width":96,"height":80,"samples":12,"sampleSeed":65535,"denoise":"guided"});
+    let receipt = call(
+        "replace",
+        json!({"scene":scene,"base":1,"label":"Metal","deliver":options}),
+    );
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(manifest["request"]["backend"], "metal");
+    let repeat = call("render", manifest["request"].clone());
+    assert_eq!(repeat["backend"], "metal");
+    assert_eq!(repeat["sampling"]["total"], 96 * 80 * 12);
+    let pixels = |shot: &Value| fs::read(shot["png"].as_str().unwrap()).unwrap();
+    let original = pixels(&repeat);
+    assert_eq!(
+        original,
+        fs::read(path.parent().unwrap().join("render.png")).unwrap()
+    );
+    options["denoise"] = json!(false);
+    assert_ne!(original, pixels(&call("render", options.clone())));
+    options["adaptive"] = json!(true);
+    options["samples"] = json!(49);
+    options["denoise"] = json!("robust");
+    let variants = json!([{},{"materials":{"opal":{"color":"#ff8844"}}}]);
+    let mut study = options.clone();
+    study["variants"] = variants.clone();
+    let result = call("render", study);
+    assert_eq!(result["bvhBuilds"], 2);
+    assert_ne!(pixels(&result["shots"][0]), pixels(&result["shots"][1]));
+    for i in 0..2 {
+        let mut single = options.clone();
+        single["changes"] = variants[i].clone();
+        let standalone = call("render", single);
+        assert_eq!(standalone["sampling"]["maximum"], 49);
+        assert_eq!(pixels(&result["shots"][i]), pixels(&standalone));
+    }
+    options["lighting"] = json!("studio");
+    options["samples"] = json!(3);
+    options["verify"] = json!({"width":112,"height":96,"samples":9});
+    let verified = call("render", options);
+    assert_eq!(verified["nativeTraces"], 9);
+    assert_eq!(verified["bvhBuilds"], 9);
+    assert_eq!(verified["shots"].as_array().unwrap().len(), 2);
     fs::remove_dir_all(home).unwrap();
 }

@@ -1,0 +1,633 @@
+{
+  "hash": "9adc94886b4c6e519f38d653edbc282deece97f7d7679e0d83463c04b4b8c5bd",
+  "host": "Apple M5 Max",
+  "settings": {
+    "width": 256,
+    "height": 192,
+    "backend": "cpu",
+    "adaptive": false,
+    "toneMapping": "standard"
+  },
+  "reference": {
+    "samples": 384,
+    "sampler": "random",
+    "sampleSeed": 65535,
+    "denoise": false
+  },
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "modes": {
+    "cpu": {
+      "backend": "cpu",
+      "sampler": "split"
+    },
+    "metal": {
+      "backend": "metal",
+      "sampler": "split"
+    },
+    "progressive": {
+      "backend": "metal",
+      "sampler": "progressive"
+    }
+  },
+  "denoise": "guided",
+  "scenes": [
+    {
+      "name": "allegra",
+      "referenceDifference": {
+        "rgbMse": 16.672383626302082,
+        "edgeRgbMse": 113.36513053922498
+      },
+      "summary": {
+        "12": {
+          "cpu": {
+            "count": 3,
+            "meanRgbMse": 50.77143464265046,
+            "meanEdgeRgbMse": 352.3986977685062,
+            "meanSlope": 0.720490377275019,
+            "meanMae": 21.954677310087217,
+            "meanReversed": 0.12088003320880032,
+            "meanCpuMse": 50.77143464265046,
+            "meanElapsedMs": 430.41879166666666,
+            "medianElapsedMs": 463.658083
+          },
+          "metal": {
+            "count": 3,
+            "meanRgbMse": 38.784769694010414,
+            "meanEdgeRgbMse": 276.998000307645,
+            "meanSlope": 0.7099881614844691,
+            "meanMae": 19.327379751293055,
+            "meanReversed": 0.10619566413557831,
+            "meanCpuMse": 46.728162977430564,
+            "meanElapsedMs": 82.546153,
+            "medianElapsedMs": 81.152834
+          },
+          "progressive": {
+            "count": 3,
+            "meanRgbMse": 48.61878119574653,
+            "meanEdgeRgbMse": 341.24501358765315,
+            "meanSlope": 0.7074073904402858,
+            "meanMae": 21.030637922306628,
+            "meanReversed": 0.12567403983712996,
+            "meanCpuMse": 55.41170699508101,
+            "meanElapsedMs": 75.622472,
+            "medianElapsedMs": 80.92416700000001
+          }
+        },
+        "48": {
+          "cpu": {
+            "count": 3,
+            "meanRgbMse": 21.8292236328125,
+            "meanEdgeRgbMse": 150.18715890174263,
+            "meanSlope": 0.7100747764012771,
+            "meanMae": 15.566208202573746,
+            "meanReversed": 0.06085512660855127,
+            "meanCpuMse": 21.8292236328125,
+            "meanElapsedMs": 1470.4497223333335,
+            "medianElapsedMs": 1466.3373749999998
+          },
+          "metal": {
+            "count": 3,
+            "meanRgbMse": 17.105177137586807,
+            "meanEdgeRgbMse": 120.61349535968826,
+            "meanSlope": 0.7061992145330418,
+            "meanMae": 14.023763882469474,
+            "meanReversed": 0.05447342357213602,
+            "meanCpuMse": 28.873602973090282,
+            "meanElapsedMs": 111.288764,
+            "medianElapsedMs": 115.613375
+          },
+          "progressive": {
+            "count": 3,
+            "meanRgbMse": 19.16836886935764,
+            "meanEdgeRgbMse": 135.4526739475978,
+            "meanSlope": 0.7140804714178005,
+            "meanMae": 14.52166761307362,
+            "meanReversed": 0.06415758776273799,
+            "meanCpuMse": 30.341774269386576,
+            "meanElapsedMs": 95.19708333333334,
+            "medianElapsedMs": 94.95112499999999
+          }
+        }
+      },
+      "trials": [
+        {
+          "samples": 12,
+          "sampleSeed": 1,
+          "mode": "cpu",
+          "elapsedMs": 478.839334,
+          "rgbMse": 49.17089165581597,
+          "edgeRgbMse": 336.76389152285225,
+          "slope": 0.7220765596757613,
+          "reversed": 0.1153175591531756,
+          "mae": 21.731869937733563,
+          "cpuMse": 49.17089165581597
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 1,
+          "mode": "metal",
+          "elapsedMs": 81.152834,
+          "rgbMse": 38.671610514322914,
+          "edgeRgbMse": 275.20250730656824,
+          "slope": 0.6961982492332968,
+          "reversed": 0.11356883459887751,
+          "mae": 19.403672367117842,
+          "cpuMse": 46.887301974826386
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 1,
+          "mode": "progressive",
+          "elapsedMs": 61.099208000000004,
+          "rgbMse": 48.377170138888886,
+          "edgeRgbMse": 343.8945546838948,
+          "slope": 0.7018976544964528,
+          "reversed": 0.12479366127434798,
+          "mae": 21.194628128095125,
+          "cpuMse": 55.890970865885414
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 2,
+          "mode": "metal",
+          "elapsedMs": 71.484458,
+          "rgbMse": 39.32817925347222,
+          "edgeRgbMse": 284.7811875096139,
+          "slope": 0.6890389103004344,
+          "reversed": 0.10168372400132057,
+          "mae": 19.65943453284911,
+          "cpuMse": 47.796284993489586
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 2,
+          "mode": "progressive",
+          "elapsedMs": 80.92416700000001,
+          "rgbMse": 49.269009060329864,
+          "edgeRgbMse": 347.9927703430242,
+          "slope": 0.6870621603323098,
+          "reversed": 0.12809508088478044,
+          "mae": 21.461128161109308,
+          "cpuMse": 56.31903754340278
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 2,
+          "mode": "cpu",
+          "elapsedMs": 348.758958,
+          "rgbMse": 51.976664225260414,
+          "edgeRgbMse": 357.44004045767747,
+          "slope": 0.7080228647465551,
+          "reversed": 0.12752179327521793,
+          "mae": 21.8970364134496,
+          "cpuMse": 51.976664225260414
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 3,
+          "mode": "progressive",
+          "elapsedMs": 84.84404099999999,
+          "rgbMse": 48.210164388020836,
+          "edgeRgbMse": 331.8477157360406,
+          "slope": 0.7332623564920948,
+          "reversed": 0.12413337735226147,
+          "mae": 20.436157477715454,
+          "cpuMse": 54.025112575954864
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 3,
+          "mode": "cpu",
+          "elapsedMs": 463.658083,
+          "rgbMse": 51.166748046875,
+          "edgeRgbMse": 362.99216132498896,
+          "slope": 0.7313717074027403,
+          "reversed": 0.11980074719800747,
+          "mae": 22.23512557907848,
+          "cpuMse": 51.166748046875
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 3,
+          "mode": "metal",
+          "elapsedMs": 95.001167,
+          "rgbMse": 38.354519314236114,
+          "edgeRgbMse": 271.0103061067528,
+          "slope": 0.7447273249196762,
+          "reversed": 0.10333443380653681,
+          "mae": 18.91903235391222,
+          "cpuMse": 45.50090196397569
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 1,
+          "mode": "cpu",
+          "elapsedMs": 1466.3373749999998,
+          "rgbMse": 21.351698133680557,
+          "edgeRgbMse": 146.29395031291486,
+          "slope": 0.7095899732510383,
+          "reversed": 0.058779576587795763,
+          "mae": 15.482528268991375,
+          "cpuMse": 21.351698133680557
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 1,
+          "mode": "metal",
+          "elapsedMs": 117.135417,
+          "rgbMse": 17.03363715277778,
+          "edgeRgbMse": 119.27741885863713,
+          "slope": 0.7033968441045187,
+          "reversed": 0.05414328161109277,
+          "mae": 14.051751337074958,
+          "cpuMse": 28.303907606336807
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 1,
+          "mode": "progressive",
+          "elapsedMs": 85.235792,
+          "rgbMse": 19.27288140190972,
+          "edgeRgbMse": 137.34602368866328,
+          "slope": 0.7160717454495017,
+          "reversed": 0.06932981181908221,
+          "mae": 14.680788643116529,
+          "cpuMse": 30.104349772135418
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 2,
+          "mode": "metal",
+          "elapsedMs": 101.11749999999999,
+          "rgbMse": 17.307447645399307,
+          "edgeRgbMse": 123.71712044300877,
+          "slope": 0.6947712790088122,
+          "reversed": 0.05249257180587653,
+          "mae": 14.113588511059778,
+          "cpuMse": 29.575330946180557
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 2,
+          "mode": "progressive",
+          "elapsedMs": 94.95112499999999,
+          "rgbMse": 19.506693522135418,
+          "edgeRgbMse": 137.47892631902783,
+          "slope": 0.6992444684941572,
+          "reversed": 0.06371739848134698,
+          "mae": 14.613744338065368,
+          "cpuMse": 30.992106119791668
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 2,
+          "mode": "cpu",
+          "elapsedMs": 1584.946917,
+          "rgbMse": 22.266581217447918,
+          "edgeRgbMse": 153.5425121689108,
+          "slope": 0.6965824901956524,
+          "reversed": 0.0647571606475716,
+          "mae": 15.937853499377399,
+          "cpuMse": 22.266581217447918
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 3,
+          "mode": "progressive",
+          "elapsedMs": 105.40433300000001,
+          "rgbMse": 18.72553168402778,
+          "edgeRgbMse": 131.5330718351023,
+          "slope": 0.7269252003097427,
+          "reversed": 0.05942555298778475,
+          "mae": 14.270469858038966,
+          "cpuMse": 29.92886691623264
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 3,
+          "mode": "cpu",
+          "elapsedMs": 1360.064875,
+          "rgbMse": 21.86939154730903,
+          "edgeRgbMse": 150.72501422340224,
+          "slope": 0.7240518657571406,
+          "reversed": 0.05902864259028642,
+          "mae": 15.278242839352464,
+          "cpuMse": 21.86939154730903
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 3,
+          "mode": "metal",
+          "elapsedMs": 115.613375,
+          "rgbMse": 16.974446614583332,
+          "edgeRgbMse": 118.84594677741886,
+          "slope": 0.7204295204857942,
+          "reversed": 0.056784417299438755,
+          "mae": 13.905951799273689,
+          "cpuMse": 28.74157036675347
+        }
+      ]
+    },
+    {
+      "name": "dispersion",
+      "referenceDifference": {
+        "rgbMse": 71.82432047526042,
+        "edgeRgbMse": 259.57719375091256
+      },
+      "summary": {
+        "12": {
+          "cpu": {
+            "count": 3,
+            "meanRgbMse": 201.9268798828125,
+            "meanEdgeRgbMse": 789.7674405022631,
+            "meanSlope": 0.6162525526416638,
+            "meanMae": 29.786425535124874,
+            "meanReversed": 0.14666038032374665,
+            "meanCpuMse": 201.9268798828125,
+            "meanElapsedMs": 486.31737466666664,
+            "medianElapsedMs": 469.541791
+          },
+          "metal": {
+            "count": 3,
+            "meanRgbMse": 198.48859998914932,
+            "meanEdgeRgbMse": 786.2885061213216,
+            "meanSlope": 0.6135072793899777,
+            "meanMae": 29.544295797940777,
+            "meanReversed": 0.15093307593307592,
+            "meanCpuMse": 206.2549370659722,
+            "meanElapsedMs": 78.85418066666666,
+            "medianElapsedMs": 83.332583
+          },
+          "progressive": {
+            "count": 3,
+            "meanRgbMse": 261.35025589554397,
+            "meanEdgeRgbMse": 1032.1140706541578,
+            "meanSlope": 0.5896324612577133,
+            "meanMae": 32.670926299871184,
+            "meanReversed": 0.18394465894465895,
+            "meanCpuMse": 267.62574372468174,
+            "meanElapsedMs": 69.04915233333332,
+            "medianElapsedMs": 67.290666
+          }
+        },
+        "48": {
+          "cpu": {
+            "count": 3,
+            "meanRgbMse": 103.06600387008102,
+            "meanEdgeRgbMse": 394.89333722684574,
+            "meanSlope": 0.7354113520089159,
+            "meanMae": 20.82301493635075,
+            "meanReversed": 0.06855256954266854,
+            "meanCpuMse": 103.06600387008102,
+            "meanElapsedMs": 1583.0228749999999,
+            "medianElapsedMs": 1592.451042
+          },
+          "metal": {
+            "count": 3,
+            "meanRgbMse": 102.1454490379051,
+            "meanEdgeRgbMse": 397.2070792269674,
+            "meanSlope": 0.7267715382209278,
+            "meanMae": 20.78979470398968,
+            "meanReversed": 0.07303732303732303,
+            "meanCpuMse": 108.20696117259837,
+            "meanElapsedMs": 107.050042,
+            "medianElapsedMs": 109.61066699999999
+          },
+          "progressive": {
+            "count": 3,
+            "meanRgbMse": 122.38386140046298,
+            "meanEdgeRgbMse": 477.67855416457036,
+            "meanSlope": 0.7052313366727506,
+            "meanMae": 22.461532992277956,
+            "meanReversed": 0.09247104247104247,
+            "meanCpuMse": 128.25476752387155,
+            "meanElapsedMs": 95.40518033333332,
+            "medianElapsedMs": 82.378583
+          }
+        }
+      },
+      "trials": [
+        {
+          "samples": 12,
+          "sampleSeed": 1,
+          "mode": "cpu",
+          "elapsedMs": 535.4063329999999,
+          "rgbMse": 201.60355631510416,
+          "edgeRgbMse": 788.6226602423711,
+          "slope": 0.6061333500847449,
+          "reversed": 0.14992927864214992,
+          "mae": 30.31003140028287,
+          "cpuMse": 201.60355631510416
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 1,
+          "mode": "metal",
+          "elapsedMs": 87.039667,
+          "rgbMse": 197.02830674913196,
+          "edgeRgbMse": 781.7939270176685,
+          "slope": 0.6121027628574527,
+          "reversed": 0.15096525096525096,
+          "mae": 29.674628301158318,
+          "cpuMse": 202.93814425998264
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 1,
+          "mode": "progressive",
+          "elapsedMs": 63.354499999999994,
+          "rgbMse": 259.87630886501734,
+          "edgeRgbMse": 1026.5512444878511,
+          "slope": 0.5927967762666863,
+          "reversed": 0.1863899613899614,
+          "mae": 32.58056279922767,
+          "cpuMse": 263.6310628255208
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 2,
+          "mode": "metal",
+          "elapsedMs": 66.190292,
+          "rgbMse": 200.23946126302084,
+          "edgeRgbMse": 790.375270058303,
+          "slope": 0.6176224594195928,
+          "reversed": 0.1530888030888031,
+          "mae": 29.760019710424576,
+          "cpuMse": 210.41747368706598
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 2,
+          "mode": "progressive",
+          "elapsedMs": 67.290666,
+          "rgbMse": 259.2770589192708,
+          "edgeRgbMse": 1024.4257302672468,
+          "slope": 0.590424409298402,
+          "reversed": 0.1837837837837838,
+          "mae": 32.791198610038485,
+          "cpuMse": 267.707512749566
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 2,
+          "mode": "cpu",
+          "elapsedMs": 469.541791,
+          "rgbMse": 200.58873833550348,
+          "edgeRgbMse": 785.2969484596291,
+          "slope": 0.6195810761496197,
+          "reversed": 0.1453088165959453,
+          "mae": 29.535450523337975,
+          "cpuMse": 200.58873833550348
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 3,
+          "mode": "progressive",
+          "elapsedMs": 76.502291,
+          "rgbMse": 264.89739990234375,
+          "edgeRgbMse": 1045.3652372073752,
+          "slope": 0.5856761982080517,
+          "reversed": 0.18166023166023165,
+          "mae": 32.6410174903474,
+          "cpuMse": 271.5386555989583
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 3,
+          "mode": "cpu",
+          "elapsedMs": 454.004,
+          "rgbMse": 203.58834499782986,
+          "edgeRgbMse": 795.382712804789,
+          "slope": 0.6230432316906266,
+          "reversed": 0.14474304573314475,
+          "mae": 29.51379468175377,
+          "cpuMse": 203.58834499782986
+        },
+        {
+          "samples": 12,
+          "sampleSeed": 3,
+          "mode": "metal",
+          "elapsedMs": 83.332583,
+          "rgbMse": 198.19803195529514,
+          "edgeRgbMse": 786.6963212879931,
+          "slope": 0.6107966158928877,
+          "reversed": 0.14874517374517374,
+          "mae": 29.19823938223943,
+          "cpuMse": 205.40919325086804
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 1,
+          "mode": "cpu",
+          "elapsedMs": 1652.9299580000002,
+          "rgbMse": 101.75335015190973,
+          "edgeRgbMse": 388.6007884362681,
+          "slope": 0.7335852852819876,
+          "reversed": 0.06723243752946723,
+          "mae": 20.907157736916513,
+          "cpuMse": 101.75335015190973
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 1,
+          "mode": "metal",
+          "elapsedMs": 109.61066699999999,
+          "rgbMse": 101.534912109375,
+          "edgeRgbMse": 395.02503773417385,
+          "slope": 0.7256687283522255,
+          "reversed": 0.07277992277992278,
+          "mae": 20.997864999999997,
+          "cpuMse": 108.18606906467014
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 1,
+          "mode": "progressive",
+          "elapsedMs": 80.044375,
+          "rgbMse": 122.18689643012152,
+          "edgeRgbMse": 476.57101423540206,
+          "slope": 0.6995967469651485,
+          "reversed": 0.09372586872586873,
+          "mae": 22.797020482625467,
+          "cpuMse": 128.56656901041666
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 2,
+          "mode": "metal",
+          "elapsedMs": 96.90937500000001,
+          "rgbMse": 103.60518391927083,
+          "edgeRgbMse": 402.33265263843265,
+          "slope": 0.7331444656891214,
+          "reversed": 0.07538610038610039,
+          "mae": 20.631399749034692,
+          "cpuMse": 109.97099473741319
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 2,
+          "mode": "progressive",
+          "elapsedMs": 82.378583,
+          "rgbMse": 121.56515842013889,
+          "edgeRgbMse": 474.0193554115245,
+          "slope": 0.7163008919131425,
+          "reversed": 0.09102316602316603,
+          "mae": 22.128607779922742,
+          "cpuMse": 127.53405083550348
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 2,
+          "mode": "cpu",
+          "elapsedMs": 1503.687625,
+          "rgbMse": 102.04417588975694,
+          "edgeRgbMse": 391.39272886552783,
+          "slope": 0.7425470777093137,
+          "reversed": 0.06874115983026874,
+          "mae": 20.78161271098532,
+          "cpuMse": 102.04417588975694
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 3,
+          "mode": "progressive",
+          "elapsedMs": 123.792583,
+          "rgbMse": 123.39952935112848,
+          "edgeRgbMse": 482.44529284678447,
+          "slope": 0.6997963711399612,
+          "reversed": 0.09266409266409266,
+          "mae": 22.458970714285655,
+          "cpuMse": 128.66368272569446
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 3,
+          "mode": "cpu",
+          "elapsedMs": 1592.451042,
+          "rgbMse": 105.40048556857639,
+          "edgeRgbMse": 404.68649437874143,
+          "slope": 0.7301016930354468,
+          "reversed": 0.06968411126826968,
+          "mae": 20.780274361150415,
+          "cpuMse": 105.40048556857639
+        },
+        {
+          "samples": 48,
+          "sampleSeed": 3,
+          "mode": "metal",
+          "elapsedMs": 114.630084,
+          "rgbMse": 101.29625108506944,
+          "edgeRgbMse": 394.2635473082956,
+          "slope": 0.7215014206214364,
+          "reversed": 0.07094594594594594,
+          "mae": 20.74011936293435,
+          "cpuMse": 106.46381971571181
+        }
+      ]
+    }
+  ]
+}

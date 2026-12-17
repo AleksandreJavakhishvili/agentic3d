@@ -451,7 +451,8 @@ Frame loadGeometry(Reader& in,Scene& scene,ShadingLayout& layout) {
     layout={nm,nl,(s & 0x20000000u)!=0};
     bool progressive=(s & 0x40000000u)!=0;
     U scramble=sampleHash((s>>12)&0xffffu);
-    s &= 0xfffu;
+    scene.splitGlass=(s & 0x800u)!=0;
+    s &= 0x7ffu;
     if (!w || !h || !s || std::uint64_t(w)*h>std::vector<F4>().max_size())
         throw std::runtime_error("invalid frame dimensions or sample count");
     scene.eye=in.vec(); scene.right=in.vec(); scene.up=in.vec(); scene.forward=in.vec();

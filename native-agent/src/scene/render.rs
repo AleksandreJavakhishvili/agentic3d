@@ -1,5 +1,7 @@
 //! Pack evaluated world-space triangles for the shared CPU ray tracer.
 mod lighting;
+#[cfg(all(feature = "metal", target_os = "macos"))]
+mod metal;
 mod meter;
 mod preview;
 pub(crate) use preview::Preview;
@@ -31,7 +33,6 @@ unsafe extern "C" {
         guides: *mut f32,
         stride: usize,
         diffuse_variance: bool,
-        split_glass: bool,
         error: *mut u8,
         capacity: usize,
     ) -> u32;
@@ -55,6 +56,7 @@ fn encode(
     let lens = camera.aperture > 0.;
     let textured = !variants.is_empty() || scene.materials.values().any(|m| m.grain.is_some());
     let flags = options.samples
+        | ((options.split as u32) << 11)
         | (options.seed << 12)
         | ((lens as u32) << 28)
         | ((textured as u32) << 29)
@@ -176,6 +178,11 @@ fn encode_surfaces(
 }
 
 pub fn schema(revision: &Value, changes: &Value) -> Value {
+    let backends = if cfg!(all(feature = "metal", target_os = "macos")) {
+        json!(["cpu", "auto", "metal"])
+    } else {
+        json!(["cpu", "auto"])
+    };
     let dimension =
         |default| json!({"type":"integer","minimum":64,"maximum":4096,"default":default});
     json!({
@@ -188,7 +195,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "width":dimension(800),"height":dimension(600),
     "samples":{"type":"integer","minimum":1,"maximum":512,"default":16},
     "sampleSeed":{"type":"integer","minimum":0,"maximum":65535,"default":0},
-    "backend":{"enum":["cpu","auto"],"default":"cpu"},
+    "backend":{"enum":backends,"default":"cpu"},
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
     "sampler":{"enum":["random","progressive","split"],"default":"random"},
     "adaptive":{"type":"boolean","default":false},
@@ -205,6 +212,7 @@ struct Settings {
     samples: u32,
     seed: u32,
     progressive: bool,
+    split: bool,
     adaptive: bool,
 }
 
@@ -237,7 +245,9 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
         v[key] = x.clone();
     }
     v["label"] = json!(v["label"].as_str().unwrap().trim());
-    v["backend"] = json!("cpu");
+    if v["backend"] == "auto" {
+        v["backend"] = json!("cpu");
+    }
     let number = |key: &str| v[key].as_u64().unwrap() as u32;
     Ok((
         Settings {
@@ -246,6 +256,7 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
             samples: number("samples"),
             seed: number("sampleSeed"),
             progressive: v["sampler"] != "random",
+            split: v["sampler"] == "split",
             adaptive: v["adaptive"] == true,
         },
         v,
@@ -286,44 +297,58 @@ pub fn delivery_options(value: &Value) -> Result<Value, String> {
 }
 
 fn trace(
-    packet: &[u32],
+    packet: &mut [u32],
+    shading: usize,
     options: &Settings,
     receipt: &Value,
     meters: &[Option<crate::display::meter::Meter>],
     exposures: &[f64],
-) -> Result<(Vec<crate::display::Image>, u32), String> {
+) -> Result<(Vec<crate::display::Image>, Option<u32>), String> {
     let passes = exposures.len();
     let area = (options.width * options.height) as usize;
     let mut pixels = vec![[0f32; 4]; area * passes];
     let robust = receipt["denoise"] == "robust";
     let mut guides =
         (robust || receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
-    let mut error = [0u8; 256];
-    // SAFETY: the bridge checks the frame word count and output pixel count,
-    // writes four floats per pixel plus the checked optional guide stride, and joins every worker before returning.
-    let threads = unsafe {
-        trace_cpu(
-            packet.as_ptr(),
-            packet.len(),
-            pixels.as_mut_ptr().cast(),
-            pixels.len(),
-            passes,
-            guides
-                .as_mut()
-                .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
-            std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
-            robust || options.samples <= 16,
-            receipt["sampler"] == "split",
-            error.as_mut_ptr(),
-            error.len(),
-        )
-    };
-    if threads == 0 {
-        return Err(String::from_utf8_lossy(&error)
-            .trim_end_matches('\0')
-            .to_owned());
-    }
+    let threads = if receipt["backend"] == "metal" {
+        #[cfg(all(feature = "metal", target_os = "macos"))]
+        {
+            metal::render(packet, shading, area, &mut pixels, guides.as_deref_mut())?;
+            None
+        }
+        #[cfg(not(all(feature = "metal", target_os = "macos")))]
+        {
+            let _ = shading;
+            return Err("Metal unavailable".into());
+        }
+    } else {
+        let mut error = [0u8; 256];
+        // SAFETY: the bridge checks the frame word count and output pixel count,
+        // writes four floats per pixel plus the checked optional guide stride, and joins every worker before returning.
+        let threads = unsafe {
+            trace_cpu(
+                packet.as_ptr(),
+                packet.len(),
+                pixels.as_mut_ptr().cast(),
+                pixels.len(),
+                passes,
+                guides
+                    .as_mut()
+                    .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
+                std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
+                robust || options.samples <= 16,
+                error.as_mut_ptr(),
+                error.len(),
+            )
+        };
+        if threads == 0 {
+            return Err(String::from_utf8_lossy(&error)
+                .trim_end_matches('\0')
+                .to_owned());
+        }
 
+        Some(threads)
+    };
     let develop = |raw, guide, ev| {
         crate::display::develop(
             raw,
@@ -486,7 +511,8 @@ pub fn run(
     let (mut packet, shading) = encode(&scene, &source, frame, vertices, &options, &variants)?;
     let preview_count = variants.len().max(1);
     let (mut images, mut threads) = trace(
-        &packet,
+        &mut packet,
+        shading,
         &options,
         &receipt,
         &meters,
@@ -525,8 +551,14 @@ pub fn run(
                 .collect();
             drop(images);
             verify::repack(&mut packet, shading, preview_count, &indices, &options);
-            (images, threads) =
-                trace(&packet, &options, &receipt, &[Some(plan.meter)], &exposures)?;
+            (images, threads) = trace(
+                &mut packet,
+                shading,
+                &options,
+                &receipt,
+                &[Some(plan.meter)],
+                &exposures,
+            )?;
             traces += indices.len();
         }
     }
@@ -571,7 +603,9 @@ pub fn run(
                 manifest["metering"] = info.clone();
             }
         }
-        receipt["threads"] = json!(threads);
+        if let Some(n) = threads {
+            receipt["threads"] = json!(n);
+        }
         receipt["elapsedMs"] = json!(start.elapsed().as_secs_f64() * 1000.);
         receipt["revision"] = json!(revision);
 
@@ -623,7 +657,7 @@ pub fn run(
         "changes":{"exposure":source["exposure"]},"metering":shot["metering"]}));
     }
     if passes > 1 {
-        let mut result = json!({"revision":revision,"nativeTraces":traces,"bvhBuilds":if traces>preview_count{2}else{1},"elapsedMs":start.elapsed().as_secs_f64()*1000.});
+        let mut result = json!({"revision":revision,"nativeTraces":traces,"bvhBuilds":if threads.is_none(){traces}else if traces>preview_count{2}else{1},"elapsedMs":start.elapsed().as_secs_f64()*1000.});
         if !labels.is_empty() {
             if let Some(best) = preview_winner {
                 result["previewWinner"] = json!(best);

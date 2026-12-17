@@ -104,5 +104,5 @@ pub(super) fn repack(
     packet.truncate(start + stride * indices.len());
     packet[3] = settings.width;
     packet[4] = settings.height;
-    packet[5] = (packet[5] & !0xfff) | settings.samples;
+    packet[5] = (packet[5] & !0x7ff) | settings.samples;
 }

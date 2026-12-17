@@ -164,7 +164,7 @@ The search evaluates the input model once. Each candidate validates its lights a
 
 ## Ray sampling
 
-The Rust CPU host also supports [split glass sampling](../native-agent/README.md#split-glass-sampling) for camera-visible glass. Compare at the same seed and record both sample count and elapsed time.
+Both hosts support [split glass sampling](../native-agent/README.md#split-glass-sampling) for camera-visible glass. Compare at the same seed and record both sample count and elapsed time.
 
 For cleaner edges and soft shadows at a fixed sample budget, try the progressive sampler. Use a power of two for the most even coverage. With dispersion also check a multiple of three for balanced wavelength counts. Compare actual images for each scene.
 
@@ -172,7 +172,7 @@ For cleaner edges and soft shadows at a fixed sample budget, try the progressive
 npm run -s x render '{"width":1024,"height":1024,"samples":64,"sampler":"progressive","sampleSeed":0,"toneMapping":"filmic","denoise":true}'
 ```
 
-The native CPU and Metal renderers accept `sampler` values `random` (default) and `progressive`. `sampleSeed` is an integer from 0 through 65535 and defaults to 0. Both controls apply to stills, lighting search, the diamond lab and movies. Keep the seed fixed across lighting and material candidates. Change it when measuring convergence against a higher-sample reference. The seed applies to tracing only. The real-time viewport uses its own rendering path.
+The native CPU and Metal renderers accept `sampler` values `random` (default), `progressive` and `split`. `sampleSeed` is an integer from 0 through 65535 and defaults to 0. Both controls apply to stills, lighting search, the diamond lab and movies. Keep the seed fixed across lighting and material candidates. Change it when measuring convergence against a higher-sample reference. The seed applies to tracing only. The real-time viewport uses its own rendering path.
 
 See [paired measurements](BENCHMARK.md#progressive-sampling) for quality and speed on two scenes. Earlier projects use random sampling with seed 0 when the options are absent.
 

@@ -25,7 +25,7 @@ struct Scene {
         height = header[4]
         adaptive = header[5] & 0x80000000 != 0
         sampleFlags = UInt32(header[5])
-        samples = header[5] & 0xfff
+        samples = header[5] & 0x7ff
         guard triangles > 0, materialCount > 0, width > 0, height > 0, samples > 0 else {
             throw HostError("Triangle count, material count, dimensions and samples must be positive")
         }
@@ -87,7 +87,7 @@ func submit(_ queue: MTLCommandQueue, encode: (MTLCommandBuffer) throws -> Void)
 func buildGeometry(_ scene: Scene, queue: MTLCommandQueue) throws -> MTLAccelerationStructure {
     let geometry = MTLAccelerationStructureTriangleGeometryDescriptor()
     geometry.vertexBuffer = scene.vertices
-    geometry.vertexFormat = .float3
+    if #available(macOS 13, *) { geometry.vertexFormat = .float3 }
     geometry.vertexStride = 16
     geometry.triangleCount = scene.triangles
     let descriptor = MTLPrimitiveAccelerationStructureDescriptor()
@@ -109,11 +109,21 @@ func buildGeometry(_ scene: Scene, queue: MTLCommandQueue) throws -> MTLAccelera
 }
 
 func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLComputePipelineState,
-            queue: MTLCommandQueue) throws -> MTLBuffer {
+            queue: MTLCommandQueue, guidesEnabled: Bool) throws -> (MTLBuffer, MTLBuffer) {
     guard let output = queue.device.makeBuffer(length: scene.imageBytes, options: .storageModeShared)
     else { throw HostError("Cannot allocate output image") }
     memset(output.contents(), 0, scene.imageBytes)
-    let statsLength = scene.adaptive ? scene.imageBytes : 16
+    let guideStride = 6 * MemoryLayout<Float>.stride
+    let pixels = scene.width * scene.height
+    guard !guidesEnabled || pixels <= queue.device.maxBufferLength / guideStride else {
+        throw HostError("Guides exceed the Metal buffer limit")
+    }
+    var guideFlag: UInt32 = guidesEnabled ? 1 : 0
+    let guideLength = guidesEnabled ? pixels * guideStride : guideStride
+    guard let guides = queue.device.makeBuffer(length: guideLength, options: .storageModeShared)
+    else { throw HostError("Cannot allocate guides") }
+    memset(guides.contents(), 0, guideLength)
+    let statsLength = scene.adaptive || guidesEnabled ? scene.imageBytes : 16
     guard let stats = queue.device.makeBuffer(length: statsLength, options: .storageModeShared)
     else { throw HostError("Cannot allocate adaptive sampling statistics") }
     memset(stats.contents(), 0, statsLength)
@@ -138,26 +148,22 @@ func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLCo
             encoder.setBuffer(output, offset: 0, index: 7)
             encoder.setBytes(&batch, length: 8, index: 8)
             encoder.setBuffer(stats, offset: 0, index: 9)
+            encoder.setBytes(&guideFlag, length: 4, index: 10)
+            encoder.setBuffer(guides, offset: 0, index: 11)
             encoder.dispatchThreads(grid, threadsPerThreadgroup: group)
             encoder.endEncoding()
         }
     }
-    return output
+    return (output, guides)
 }
 
-func run() throws {
-    let args = CommandLine.arguments
-    guard args.count == 4 else { throw HostError("Usage: \(args[0]) shaderPath inputPath outputPath") }
-    let start = ProcessInfo.processInfo.systemUptime
+func traceFrame(data: Data, source: String, pixels: UInt? = nil, guidesEnabled: Bool = false)
+    throws -> (image: MTLBuffer, guides: MTLBuffer, imageBytes: Int, report: [String: Any]) {
     guard let device = MTLCreateSystemDefaultDevice(), device.supportsRaytracing,
           let queue = device.makeCommandQueue() else { throw HostError("Metal ray tracing unavailable") }
-    let scene = try Scene(device: device, data: Data(contentsOf: URL(fileURLWithPath: args[2]), options: .mappedIfSafe))
-    let shader = URL(fileURLWithPath: args[1])
-    var source = try String(contentsOf: shader, encoding: .utf8)
-    for name in ["sampling.h", "surface.h"] {
-        let header = shader.deletingLastPathComponent().appendingPathComponent(name)
-        let shared = try String(contentsOf: header, encoding: .utf8)
-        source = source.replacingOccurrences(of: "#include \"\(name)\"", with: shared)
+    let scene = try Scene(device: device, data: data)
+    if let pixels, pixels != UInt(scene.width * scene.height) {
+        throw HostError("Output pixel count does not match scene dimensions")
     }
     let compileStart = ProcessInfo.processInfo.systemUptime
     let library = try device.makeLibrary(source: source, options: nil)
@@ -166,25 +172,85 @@ func run() throws {
     let buildStart = ProcessInfo.processInfo.systemUptime
     let structure = try buildGeometry(scene, queue: queue)
     let renderStart = ProcessInfo.processInfo.systemUptime
-    let image = try render(scene, structure: structure, pipeline: pipeline, queue: queue)
+    let (image, guides) = try render(scene, structure: structure, pipeline: pipeline,
+                                     queue: queue, guidesEnabled: guidesEnabled)
     let renderEnd = ProcessInfo.processInfo.systemUptime
-    try withExtendedLifetime(image) {
-        let pixels = Data(bytesNoCopy: image.contents(), count: scene.imageBytes, deallocator: .none)
-        try pixels.write(to: URL(fileURLWithPath: args[3]), options: .atomic)
-    }
     let report: [String: Any] = [
         "device": device.name,
         "compileMs": (buildStart - compileStart) * 1000,
         "buildMs": (renderStart - buildStart) * 1000,
         "renderMs": (renderEnd - renderStart) * 1000,
-        "totalMs": (ProcessInfo.processInfo.systemUptime - start) * 1000
     ]
+    return (image, guides, scene.imageBytes, report)
+}
+
+#if METAL_BRIDGE
+@_cdecl("agentic_trace_metal")
+public func agenticTraceMetal(
+    _ data: UnsafePointer<UInt32>?, _ words: UInt,
+    _ shader: UnsafePointer<UInt8>?, _ shaderLen: UInt,
+    _ out: UnsafeMutablePointer<Float>?, _ pixels: UInt,
+    _ guides: UnsafeMutablePointer<Float>?,
+    _ errorBuffer: UnsafeMutablePointer<UInt8>?, _ capacity: UInt
+) -> Int32 {
+    autoreleasepool {
+        if capacity > 0 { errorBuffer?[0] = 0 }
+        do {
+            guard let data, let shader, let out, words <= UInt(Int.max / 4),
+                  shaderLen <= UInt(Int.max) else { throw HostError("Invalid Metal input or output") }
+            let bytes = UnsafeBufferPointer(start: shader, count: Int(shaderLen))
+            guard let source = String(bytes: bytes, encoding: .utf8) else {
+                throw HostError("Shader source is not valid UTF-8")
+            }
+            // The caller owns the scene memory for this synchronous call.
+            let scene = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: data),
+                             count: Int(words) * 4, deallocator: .none)
+            let frame = try traceFrame(data: scene, source: source, pixels: pixels,
+                                       guidesEnabled: guides != nil)
+            withExtendedLifetime(frame) {
+                memcpy(out, frame.image.contents(), Int(pixels) * 16)
+                if let guides { memcpy(guides, frame.guides.contents(), Int(pixels) * 24) }
+            }
+            return 1
+        } catch {
+            if let errorBuffer, capacity > 0 {
+                let message = String(describing: error).utf8.prefix(Int(clamping: capacity - 1))
+                for (index, byte) in message.enumerated() { errorBuffer[index] = byte }
+                errorBuffer[message.count] = 0
+            }
+            return 0
+        }
+    }
+}
+#else
+func run() throws {
+    let args = CommandLine.arguments
+    guard args.count == 4 else { throw HostError("Usage: \(args[0]) shaderPath inputPath outputPath") }
+    let start = ProcessInfo.processInfo.systemUptime
+    let data = try Data(contentsOf: URL(fileURLWithPath: args[2]), options: .mappedIfSafe)
+    let shader = URL(fileURLWithPath: args[1])
+    var source = try String(contentsOf: shader, encoding: .utf8)
+    for name in ["sampling.h", "surface.h"] {
+        let header = shader.deletingLastPathComponent().appendingPathComponent(name)
+        let shared = try String(contentsOf: header, encoding: .utf8)
+        source = source.replacingOccurrences(of: "#include \"\(name)\"", with: shared)
+    }
+    let (image, _, imageBytes, timings) = try traceFrame(data: data, source: source)
+    try withExtendedLifetime(image) {
+        let pixels = Data(bytesNoCopy: image.contents(), count: imageBytes, deallocator: .none)
+        try pixels.write(to: URL(fileURLWithPath: args[3]), options: .atomic)
+    }
+    var report = timings
+    report["totalMs"] = (ProcessInfo.processInfo.systemUptime - start) * 1000
     print(String(decoding: try JSONSerialization.data(withJSONObject: report), as: UTF8.self))
 }
 
-do {
-    try run()
-} catch {
-    FileHandle.standardError.write(Data("\(error)\n".utf8))
-    exit(1)
-}
+let _: Void = {
+    do {
+        try run()
+    } catch {
+        FileHandle.standardError.write(Data("\(error)\n".utf8))
+        exit(1)
+    }
+}()
+#endif

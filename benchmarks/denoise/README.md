@@ -174,3 +174,27 @@ node --import tsx benchmarks/denoise/specular.mjs --split "$OLD_BINARY" /tmp/gla
 node --import tsx benchmarks/denoise/split-time.mjs > /tmp/split-time.json
 node --import tsx benchmarks/denoise/split-time.mjs 30 > /tmp/split-time30.json
 ```
+
+## Metal glass comparison
+
+Apple M5 Max, Rust release host, 256 × 192, guided filter, three seeds per cell. Times are median render milliseconds. Errors are mean RGB MSE against each backend's own unfiltered 384-sample random reference. Lower is better. Each mode overrides the shared backend default. The harness rotates trial order and records [individual measurements](metal-glass.json).
+
+| Scene | Samples | CPU split ms / MSE | Metal progressive ms / MSE | Metal split ms / MSE | Metal split MSE against CPU reference |
+|---|---:|---:|---:|---:|---:|
+| Allegra | 12 | 464 / 50.8 | 81 / 48.6 | 81 / 38.8 | 46.7 |
+| Allegra | 48 | 1466 / 21.8 | 95 / 19.2 | 116 / 17.1 | 28.9 |
+| Blue stones | 12 | 470 / 201.9 | 67 / 261.4 | 83 / 198.5 | 206.3 |
+| Blue stones | 48 | 1592 / 103.1 | 82 / 122.4 | 110 / 102.1 | 108.2 |
+
+| CPU split | Metal progressive | Metal split | Metal reference |
+|---|---|---|---|
+| ![CPU](gpu-cpu-12-1.png) | ![Progressive](gpu-progressive-12-1.png) | ![Split](gpu-metal-12-1.png) | ![Reference](gpu-metal-reference.png) |
+
+The first three images use 12 samples and seed 1. Fine facets remain soft. Metal split reduced error at equal sample counts but took up to 33% longer than Metal progressive. The two references differ by 16.7 MSE for Allegra and 71.8 for blue stones. Both have residual noise and the tracers use different path limits. These timings cover local rendering only. They cannot predict agent cost or performance on other hardware.
+
+Run from the repository root on macOS with Swift and npm dependencies installed.
+
+```sh
+cargo build --manifest-path native-agent/Cargo.toml --locked --release --features gpu,metal
+node --import tsx benchmarks/denoise/metal-glass.mjs /tmp/metal-glass > /tmp/metal-glass.json
+```

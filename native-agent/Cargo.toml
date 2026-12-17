@@ -47,3 +47,4 @@ cc = "1"
 web-export = ["dep:font8x8"]
 desktop = ["dep:minifb", "web-export"]
 gpu = ["desktop", "dep:wgpu", "dep:pollster", "dep:bytemuck"]
+metal = []

@@ -1,4 +1,6 @@
-# Agentic3D 0.2 · 2026-12-15
+# Agentic3D 0.2 · 2026-12-17
+
+The [Rust Metal backend](../native-agent/README.md#render-with-metal) supports split glass, guided filtering, variants and lighting verification without Node on macOS. In [two jewelry scenes](../benchmarks/denoise/README.md#metal-glass-comparison), Metal split took 81–83 ms at 12 samples versus 464–470 ms for CPU split on one M5 Max. Fine facets remain soft and the reference images differ.
 
 [Split glass sampling](../benchmarks/denoise/README.md#split-glass-sampling) is available in the Rust CPU host through its C++ tracer. At 16 camera samples RGB error fell 21% for Allegra and 25% for the blue stones, with median time rising 15% and 21%. With 21 split versus 30 progressive samples, split was faster on both scenes and more accurate only on blue stones. The extra sampler choice costs two tokens in the full and compact MCP listings.
 

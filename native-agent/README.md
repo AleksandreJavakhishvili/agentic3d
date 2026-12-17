@@ -10,6 +10,20 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
+## Render with Metal
+
+On macOS, install the Swift toolchain available through xcrun and build with the metal feature. The executable embeds the shader and calls Swift directly. The Rust CLI and MCP server default to CPU even with this feature enabled. Select Metal explicitly for stills, lighting comparisons and deliveries. The separate gpu feature controls real-time graphics.
+
+```sh
+cargo build --release --locked --manifest-path native-agent/Cargo.toml --features metal
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq -c '{base:1,label:"Band",scene:.,select:[]}' examples/allegra.json | "$agent" replace -
+"$agent" render '{"backend":"metal","sampler":"split","denoise":"guided","samples":12,"width":320,"height":240}'
+```
+
+Metal currently rebuilds acceleration data for each variant. Compare [images, timings and reference differences](../benchmarks/denoise/README.md#metal-glass-comparison) before selecting a backend.
+
 ### Pipe a large request
 
 Use `agentic3d TOOL -` to read a JSON request from standard input. This avoids shell argument size limits. Commands that require arguments also accept a pipe without the dash. For example, `jq -c '{base:1,label:"Import",scene:.,select:[]}' examples/assembly.json | agentic3d replace` saves a scene in a fresh workspace. For commands that accept empty arguments, including `inspect`, use the dash explicitly so a bare command can return immediately. The standalone `compile_glb` command reads a raw scene.
@@ -600,7 +614,7 @@ do
 done
 ```
 
-The CPU tracer uses progressive camera samples. On a valid first hit entering glass, it traces both the reflected and transmitted rays and combines them using their Fresnel weights. The split occurs at most once per camera sample. Later surfaces, internal reflection and invalid directions retain the usual single-path handling. Dispersion keeps the selected wavelength band on both branches. Sample counts still refer to camera samples. A split can increase tracing time. Use multiples of three for dispersion. Compare [error, contrast and timings](../benchmarks/denoise/README.md#split-glass-sampling) before picking a quality budget. The TypeScript host, Metal and live viewport do not offer this mode.
+The CPU and Metal tracers use progressive camera samples in split mode. On a valid first hit entering glass, it traces both the reflected and transmitted rays and combines them using their Fresnel weights. The split occurs at most once per camera sample. Later surfaces, internal reflection and invalid directions retain the usual single-path handling. Dispersion keeps the selected wavelength band on both branches. Sample counts still refer to camera samples. A split can increase tracing time. Use multiples of three for dispersion. Compare [error, contrast and timings](../benchmarks/denoise/README.md#split-glass-sampling) before picking a quality budget. The TypeScript host also exposes split sampling for traced renders. The live viewport uses rasterization.
 
 ## Deliver an editable project
 
@@ -863,7 +877,7 @@ Use `replace` with `base`, `label` and a complete `scene` to start a different s
 
 Omit `select` for the scene or use up to 32 JSON pointers. Large selected values above 512 bytes return a byte count and SHA-256 digest of the host’s compact JSON representation. Key order and numeric formatting can affect digests.
 
-History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, advanced physics, skinned animation and Metal rendering. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
+History and inspection work for other scene types too. Inspection reports `unsupported` when geometry counts are unavailable. Use the [full host](../docs/AGENT-BUILD.md) for other procedural shapes, advanced physics and skinned animation. There is no implicit Node fallback. The [interoperability test](../tools/native-parity.mjs) exercises both hosts on the same temporary database.
 
 ## Indexed assets and OBJ
 

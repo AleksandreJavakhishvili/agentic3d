@@ -31,11 +31,52 @@ function expectedValue(roughness: number) {
       const masking = 2 / (1 + Math.sqrt(1 + alpha2 * (1 / (c * c) - 1)))
       total += ((((D * masking) / 4) * c) / r2) * step * step
     }
-  const v = total * 0.73
+  return displayValue(total, 0)
+}
+function displayValue(radiance: number, exposure: number) {
+  const v = radiance * 0.73 * 2 ** exposure
   const display = (v * (2.51 * v + 0.03)) / (v * (2.43 * v + 0.59) + 0.14)
   return 255 * (display <= 0.0031308 ? 12.92 * display : 1.055 * display ** (1 / 2.4) - 0.055)
 }
 for (const backend of ['metal', 'cpu'] as const) {
+  for (const { samples, dispersion, indices } of [
+    { samples: 1, dispersion: 0, indices: [1.5, 1.5, 1.5] },
+    // Four samples visit red twice, so each band needs its own normalization.
+    { samples: 4, dispersion: 0.2, indices: [1.4, 1.5, 1.6] },
+  ]) {
+    test(
+      `${backend} split matches normal-incidence Fresnel at ${samples} spp with dispersion ${dispersion}`,
+      { skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin') },
+      async () => {
+        const exposure = 2
+        // The reflected ray sees a unit-radiance panel. Black glass absorbs all transmission.
+        const frame = evaluate({
+          ...mirror,
+          exposure,
+          parts: { plate: { ...mirror.parts.plate, material: 'glass' } },
+          materials: { glass: { kind: 'glass', color: '#000000', roughness: 0, ior: 1.5, dispersion } },
+          lights: { key: { ...light, position: [0, 0, 10], target: [0, 0, 0] } },
+        })
+        const width = 16,
+          height = 16
+        const image = await traceImage(frame, { backend, width, height, samples, sampler: 'split' })
+        assert.equal(image.backend, backend)
+        assert.equal(image.sampler, 'split')
+        assert.equal(image.sampling.total, width * height * samples)
+        const { data } = PNG.sync.read(image.png)
+        for (const [channel, n] of indices.entries()) {
+          const reflectance = ((n - 1) / (n + 1)) ** 2
+          const expected = displayValue(reflectance, exposure)
+          for (let i = channel; i < data.length; i += 4) {
+            assert.ok(
+              Math.abs(data[i] - expected) <= 1,
+              `pixel ${Math.floor(i / 4)} channel ${channel}: ${data[i]} vs ${expected}`,
+            )
+          }
+        }
+      },
+    )
+  }
   test(
     backend + ' preserves unit radiance through eight index-matched interfaces at one sample',
     { skip: !process.env.TEST_RENDER || (backend === 'metal' && process.platform !== 'darwin') },
