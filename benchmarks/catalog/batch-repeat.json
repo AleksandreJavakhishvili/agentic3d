@@ -1,0 +1,94 @@
+[
+  {
+    "catalog": "prior",
+    "elapsedMs": 35338,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 9,
+    "input": 109348,
+    "cached": 103447,
+    "uncached": 5901,
+    "output": 878,
+    "total": 110226,
+    "effort": "medium",
+    "reasoning": 7,
+    "invocations": 10,
+    "inspections": 8,
+    "errors": 1,
+    "write": "restore",
+    "artifacts": {
+      "glb": "a2d9a98b2e8ba61cc8c0ee301772b1499a565a0786d71e454d45dfe9ed06b525",
+      "png": "3667956d1b49bae540b4ab9195d69d6689cadc563f467521988e82353b87999b"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 17495,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 57242,
+    "cached": 53689,
+    "uncached": 3553,
+    "output": 381,
+    "total": 57623,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 4,
+    "inspections": 2,
+    "errors": 0,
+    "write": "restore",
+    "artifacts": {
+      "glb": "a2d9a98b2e8ba61cc8c0ee301772b1499a565a0786d71e454d45dfe9ed06b525",
+      "png": "3667956d1b49bae540b4ab9195d69d6689cadc563f467521988e82353b87999b"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 18933,
+    "model": "gpt-6.3-astra",
+    "calls": 4,
+    "records": 5,
+    "input": 57562,
+    "cached": 53870,
+    "uncached": 3692,
+    "output": 474,
+    "total": 58036,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 4,
+    "inspections": 2,
+    "errors": 0,
+    "write": "restore",
+    "artifacts": {
+      "glb": "a2d9a98b2e8ba61cc8c0ee301772b1499a565a0786d71e454d45dfe9ed06b525",
+      "png": "3667956d1b49bae540b4ab9195d69d6689cadc563f467521988e82353b87999b"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "prior",
+    "elapsedMs": 34530,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 9,
+    "input": 107809,
+    "cached": 102597,
+    "uncached": 5212,
+    "output": 927,
+    "total": 108736,
+    "effort": "medium",
+    "reasoning": 15,
+    "invocations": 10,
+    "inspections": 8,
+    "errors": 0,
+    "write": "restore",
+    "artifacts": {
+      "glb": "a2d9a98b2e8ba61cc8c0ee301772b1499a565a0786d71e454d45dfe9ed06b525",
+      "png": "3667956d1b49bae540b4ab9195d69d6689cadc563f467521988e82353b87999b"
+    },
+    "passed": true
+  }
+]

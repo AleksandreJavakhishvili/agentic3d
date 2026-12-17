@@ -12,8 +12,10 @@ const cases = {
   shape: ['openwork', 'star0Seat', 'star1Seat', 'soloSeat'],
   glass: ['openwork', 'star0', 'star1', 'blush', '#ffc7df'],
 }
-export const isRepair = (mode) => ['repair', 'missing', 'pendant'].includes(mode)
+export const isPendant = (mode) => mode === 'pendant' || mode === 'batch'
+export const isRepair = (mode) => isPendant(mode) || ['repair', 'missing'].includes(mode)
 export async function brief(mode) {
+  if (mode === 'batch') mode = 'pendant'
   if (mode === 'missing') mode = 'repair'
   if (mode === 'library') {
     const fixture = JSON.parse(readFileSync(new URL('../lamp/agentic3d/scene.json', import.meta.url)))
@@ -53,11 +55,14 @@ export function order(mode) {
 }
 export function draft(fixture, task) {
   const draft = structuredClone(fixture)
-  if (task === 'pendant') {
+  if (isPendant(task)) {
     draft.materials.blush = { ...fixture.materials.ice, color: '#ffc7df' }
     draft.parts.star0.material = 'blush'
     draft.camera.span = 43
-    delete draft.parts.star7Seat
+    if (task === 'batch') {
+      for (const [name, part] of Object.entries(draft.parts))
+        if (name.endsWith('Seat')) part.position[2] = +(part.position[2] + 0.2).toFixed(5)
+    } else delete draft.parts.star7Seat
     draft.shapes.brilliant.tableRatio = 0.57
     draft.materials.gold.roughness = 0.65
     return draft
@@ -73,7 +78,9 @@ export function draft(fixture, task) {
 }
 function prepare(mode, fixture, task) {
   const compare = ['baseline', 'copy'].includes(mode)
-  const executable = ['baseline', 'prior'].includes(mode) ? process.env.AGENTIC3D_BASELINE : binary
+  const executable = ['baseline', 'prior'].includes(mode)
+    ? process.env.AGENTIC3D_BASELINE
+    : process.env.AGENTIC3D_CANDIDATE || binary
   if (!executable) throw Error('Set AGENTIC3D_BASELINE to the original binary')
   const scoped = mode === 'scoped'
   const home = mkdtempSync(join(tmpdir(), 'catalog-'))

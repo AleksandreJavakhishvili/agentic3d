@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { usage } from '../../tools/agent-cost.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
-import { brief, order, draft, isRepair } from './setup.mjs'
+import { brief, order, draft, isRepair, isPendant } from './setup.mjs'
 import { run } from '../native-cli.mjs'
 
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
@@ -44,7 +44,7 @@ async function verify(home, fused, stage = 0) {
   if (isRepair(mode)) {
     assert.deepEqual(run(home, 'inspect', { revision: 2 }).scene, fixture)
     assert.deepEqual(original, draft(fixture, mode))
-    if (mode === 'pendant') {
+    if (isPendant(mode)) {
       expected.materials[newId] = { ...fixture.materials.ice, color }
       expected.parts[part].material = newId
       expected.camera.span = 43
@@ -94,7 +94,7 @@ async function verify(home, fused, stage = 0) {
   const image = PNG.sync.read(readFileSync(png))
   assert.deepEqual([image.width, image.height], [width, height])
   const glb = await loadGlb(asset)
-  if (mode === 'pendant') {
+  if (isPendant(mode)) {
     assert.equal(glb.scene.getObjectByName('star7Seat').material.name, 'gold')
   } else if (isRepair(mode)) {
     const cap = glb.scene.getObjectByName('cap')
@@ -105,7 +105,7 @@ async function verify(home, fused, stage = 0) {
     const part = glb.scene.getObjectByName(id)
     const material = expected.parts[id].material
     assert.equal(part.material.name, material)
-    if (mode === 'glass' || mode === 'pendant') {
+    if (mode === 'glass' || isPendant(mode)) {
       assert.equal(part.material.ior, expected.materials[material].ior)
       assert.equal(part.material.transmission, 1)
     }
@@ -115,9 +115,24 @@ async function verify(home, fused, stage = 0) {
   const temp = mkdtempSync(join(tmpdir(), 'catalog-check-'))
   try {
     cpSync(join(home, 'studio.sqlite'), join(temp, 'studio.sqlite'))
-    if (mode === 'pendant') {
+    if (isPendant(mode)) {
       const reference = await loadGlb(run(temp, 'export_glb', { revision: 2 }).asset)
+      if (mode === 'batch') {
+        const seats = Object.keys(fixture.parts).filter((id) => fixture.parts[id].asset === 'seat')
+        assert.equal(seats.length, 12)
+        for (const id of seats) {
+          const shift = original.parts[id].position[2] - fixture.parts[id].position[2]
+          assert.ok(Math.abs(shift - 0.2) < 1e-8, id)
+        }
+      }
+      reference.scene.updateMatrixWorld(true)
+      glb.scene.updateMatrixWorld(true)
       for (const id of Object.keys(fixture.parts)) {
+        assert.deepEqual(
+          glb.scene.getObjectByName(id).matrixWorld.elements,
+          reference.scene.getObjectByName(id).matrixWorld.elements,
+          id,
+        )
         assert.deepEqual(vertices(glb, id), vertices(reference, id), id)
       }
     }
@@ -146,6 +161,7 @@ async function verify(home, fused, stage = 0) {
 
 const args = process.argv.slice(2)
 const mode = [
+  '--batch',
   '--pendant',
   '--missing',
   '--repair',

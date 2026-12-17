@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Batch repair](../benchmarks/catalog/README.md#recovering-a-batch-edit) exercised 12 displaced settings. Listing affected sections alone saved no calls. Rust now includes up to 32 changes when the expanded scene comparison fits in 1 KiB. Across two matched rounds median tokens fell 47.1% and median time fell 43.1%. All eight agents delivered matching exports with verified geometry and world transforms.
+
 [Pendant repair](../benchmarks/catalog/README.md#repairing-a-pendant) repeated the missing-part benchmark on jewelry. All eight agents delivered identical exports. Four of four updated agents and three of four previous agents stayed within ten calls. Median total tokens fell 51.5% and elapsed time fell 48.6%. Aggregate uncached input was effectively unchanged. In a separate follow-up, [Rust comparisons](../native-agent/README.md#compare-saved-scenes) now identify changed top-level sections when full detail exceeds the budget.
 
 [Shared project test](../tools/native-restore-parity.mjs) passed on macOS ARM64. The Rust CLI, Rust MCP and SDK agreed on nine carriage revisions. Chrome and the packaged desktop app displayed the restored render. Both writers won in separate runs. When the SDK won, the native writer removed its staged files. The viewer now accepts native render IDs and checks the committed delivery before exposing a staged save.

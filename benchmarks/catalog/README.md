@@ -257,3 +257,29 @@ Build 595361c and d266017 with web export. Use the same four-agent procedure as 
 AGENTIC3D_BASELINE=/absolute/path/to/prior node benchmarks/catalog/setup.mjs pendant
 node benchmarks/catalog/check.mjs --pendant HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
 ```
+
+## Recovering a batch edit
+
+Using the [same pendant brief](pendant.txt), the draft now raises all 12 seats by 0.2 mm instead of removing one. Its 16 changed fields include the seat heights, gold roughness, diamond table ratio, private material link and framing. The new tint definition is checked separately. The verifier compares each exported part's world transform and vertex positions with revision 2 and checks the editable scene, delivery checksums, regenerated files and undo. Reporting the problem is scored separately from producing the correct files.
+
+In the [first four trials](batch-roots.json), 595361c returned only an incomplete result and e7d9f9b named the four affected sections. All four agents used the full ten calls. Median tokens rose from 109,661.5 to 120,645. Neither agent with the section list identified all the individual edits in its reply. The builds also differ in how they handle missing entries. This draft has no deleted parts.
+
+The [second round](batch.json) and [repeat](batch-repeat.json) isolate the larger report in f5d3d01. The full set of changes fits in 1 KiB. Each round launched four fresh medium-effort agents concurrently with the earlier build first and last. No human intervened. All eight delivered identical GLB and PNG hashes within the budget. Reading the replies separately, three previous and four updated agents named all three types of damage.
+
+| Measure across four attempts per build | e7d9f9b | f5d3d01 |
+|---|---:|---:|
+| Median total tokens including cached input | 109,481 | 57,916.5 |
+| Median elapsed seconds | 34.40 | 19.57 |
+| Median CLI invocations | 10 | 4 |
+| Total uncached input | 21,225 | 14,813 |
+| Total output | 3,472 | 1,780 |
+| Failed commands | 1 | 0 |
+
+Median total tokens fell 47.1% and elapsed time fell 43.1%. These small runs on one project measure agent repair effort. Scheduling, cache reuse and differing agent strategies affect costs. There was no billed price or blind visual comparison.
+
+Build both Rust releases with web export. Use the four isolated folders in printed order, giving one fresh agent per folder the pendant brief with HOME substituted. For the first four trials set the two variables to 595361c and e7d9f9b respectively. For the other rounds use e7d9f9b and f5d3d01.
+
+```sh
+AGENTIC3D_BASELINE=/absolute/path/to/prior AGENTIC3D_CANDIDATE=/absolute/path/to/new node benchmarks/catalog/setup.mjs batch
+node benchmarks/catalog/check.mjs --batch HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```
