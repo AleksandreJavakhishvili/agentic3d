@@ -90,3 +90,26 @@ Use the reproduction instructions above with baseline 4fb7599, the turn brief an
 node benchmarks/recovery/setup.mjs --turn
 node benchmarks/recovery/check.mjs --turn HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
 ```
+
+## Finding and revising a glass panel
+
+The [brief](panel.txt) identifies the coupe’s glass by appearance and asks for a change to the third loft section. It supplies the winning controls and the source-coordinate adjustment. Agents must discover the part ID, asset ID, current value and edit syntax. They get no path or example command. Each round uses four fresh medium-effort sessions, two per build in prior, updated, updated, prior order, with identical indexed help scopes. Each has three minutes and ten CLI calls.
+
+The checker compares every field in the saved and delivered scenes with an independently edited fixture. It requires a single new revision and one export, unchanged controls, a win at tick 264 with score 2, a changed preview, identical regenerated HTML and PNG hashes and exact restoration of the original scene. It retains failed sessions. Only aggregate usage counters, tool names, exit codes and artifact hashes leave the private session directories.
+
+| Change | Total tokens | Uncached input | Output | Seconds | CLI calls |
+|---|---:|---:|---:|---:|---:|
+| [Numeric edits](panel.json), 244ee09 → bcdb3b8 | 140,868 / 121,581 | 5,980 / 5,409.5 | 1,265 / 950 | 48.121 / 38.923 | 10 / 10 |
+| [Shape discovery](panel-find.json), bcdb3b8 → ee54d65 | 108,749.5 / 71,033.5 | 5,212 / 4,459.5 | 869.5 / 743.5 | 34.976 / 26.954 | 8 / 5.5 |
+| [Both changes](panel-combined.json), 244ee09 → ee54d65 | 151,484 / 63,717 | 6,441.5 / 3,899.5 | 1,779.5 / 672.5 | 62.123 / 25.511 | 10 / 5 |
+
+Cells show prior / updated medians within each round. All 12 sessions passed without manual repairs and produced byte-identical HTML and preview PNGs. In the first round, both agents on the numeric-edit build still needed all ten calls. In the second round, searching linked shape controls reduced median calls from 8 to 5.5. In the direct comparison one agent finished with help, a search and one edit.
+
+The direct comparison used 57.9% fewer total tokens including cache hits, 39.5% fewer uncached input tokens and 62.2% fewer output tokens. Median elapsed time fell 58.9%. These are small samples. The prior sessions took 37.158 and 87.087 seconds, including one rejected inspection in the longer session. Both updated sessions (21.984 and 29.037 seconds) beat the faster prior session on time and total tokens. The identical outputs establish preservation of the requested edit on this fixture. No inference about visual improvements, billed cost or other tools follows from this test.
+
+Use the [reproduction procedure](#reproduction) with the two builds in the desired row, the same player for both and [panel.txt](panel.txt). Use the benchmark scripts from the revision containing this report, even when testing historical binaries. The SDK builds the initial fixture outside the measured sessions.
+
+```sh
+node benchmarks/recovery/setup.mjs --panel
+node benchmarks/recovery/check.mjs --panel HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```

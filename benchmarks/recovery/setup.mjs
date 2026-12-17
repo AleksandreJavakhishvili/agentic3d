@@ -11,12 +11,19 @@ export const player = join(
 )
 const read = (path) => JSON.parse(readFileSync(join(root, path)))
 export const nearest = process.argv[2] === '--nearest'
+export const panel = process.argv[2] === '--panel'
 export const turn = process.argv[2] === '--turn'
-const name = turn ? 'switchline' : nearest ? 'prism-lock' : 'glide-relay'
-export const scene = read('examples/' + name + '.json')
+const name = panel ? 'canal-sprint' : turn ? 'switchline' : nearest ? 'prism-lock' : 'glide-relay'
+async function coupe() {
+  const { tsImport } = await import('tsx/esm/api')
+  const { solara } = await tsImport('../../examples/solara.ts', import.meta.url)
+  return JSON.parse(JSON.stringify(solara()))
+}
+export const scene = panel ? await coupe() : read('examples/' + name + '.json')
 export const { inputs } = read('examples/replays/' + name + '.json')
 export const revised = structuredClone(scene)
-if (turn) revised.parts.hazard1.position = [0, -0.5, 4]
+if (panel) revised.shapes.part4.sections[2].z = 10.8
+else if (turn) revised.parts.hazard1.position = [0, -0.5, 4]
 else if (nearest) revised.instances.coral.position = [-12, 0, 0]
 else revised.parts.second.position = [32, 23, 0]
 export const order = ['prior', 'updated', 'updated', 'prior']

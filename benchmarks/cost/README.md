@@ -11,7 +11,9 @@ The [Solara test](panel.mjs) lowers the third glass section from 11.8 to 10.8 in
 | Edit and playable delivery | 752 | 253 |
 | Total | 1,853 | 772 |
 
-The [counts](panel.json) use o200k_base and normalized receipt paths. This saved 1,081 tokens (58.3%) across three exchanges. Both outputs contain the same project, replay, HTML and final PNG. The test checks that the changed frame differs from the original, that a temporary preview agrees with the committed revision, that the replay wins with score 2 at tick 264 and that undo restores the original. Setup and independent checks are excluded. This measures scripted messages and leaves actual model usage, discovery of the correct part and elapsed time unmeasured.
+The [counts](panel.json) at bcdb3b8 use o200k_base and normalized receipt paths. This saved 1,081 tokens (58.3%) across three exchanges. Both outputs contain the same project, replay, HTML and final PNG. The test checks that the changed frame differs from the original, that a temporary preview agrees with the committed revision, that the replay wins with score 2 at tick 264 and that undo restores the original. Setup and independent checks are excluded. This measures scripted messages and leaves actual model usage, discovery of the correct part and elapsed time unmeasured.
+
+Adding the shape search hint later cost 18 more discovery tokens per arm (1,871 / 790 total). The [fresh-session study](../recovery/README.md#finding-and-revising-a-glass-panel) tests discovery without supplying a part ID.
 
 Build the release native host and [WebAssembly player](../../native-agent/README.md#save-a-playable-revision) with web export enabled, then run `uv run --script benchmarks/cost/discovery.py panel`.
 

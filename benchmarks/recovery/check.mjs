@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { usage } from '../../tools/agent-cost.mjs'
 import { run } from '../native-cli.mjs'
-import { inputs, order, player, scene, nearest, turn, revised } from './setup.mjs'
+import { inputs, order, player, scene, nearest, turn, panel, revised } from './setup.mjs'
 
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 const read = (path) => JSON.parse(readFileSync(path))
@@ -26,13 +26,14 @@ function verify(home) {
     assert.deepEqual(current.scene, expected)
     const project = read(join(output, 'scene.json'))
     assert.deepEqual(project, expected)
-    assert.notEqual(run(copy, 'replay_game', { scene: project, inputs }).status, 'won')
+    if (!panel) assert.notEqual(run(copy, 'replay_game', { scene: project, inputs }).status, 'won')
     const replay = read(join(output, 'replay.json'))
     // Expand run lengths independently. Equivalent segmentation is allowed.
     const expand = (controls) =>
       controls.flatMap(({ ticks, x, y, action = false }) => Array(ticks).fill([x, y, action]))
     const track = expand(inputs)
-    if (turn) {
+    if (panel) assert.deepEqual(replay.inputs, inputs)
+    else if (turn) {
       for (let i = 69; i < 85; i++) track[i] = [0, 1, false]
     } else if (nearest) {
       track[120] = [1, 0, false]
@@ -41,6 +42,10 @@ function verify(home) {
     assert.deepEqual(expand(replay.inputs), track)
     const outcome = run(copy, 'replay_game', { scene: project, inputs: replay.inputs })
     assert.equal(outcome.status, 'won')
+    if (panel) {
+      assert.equal(outcome.score, 2)
+      assert.equal(outcome.ticks, 264)
+    }
     const regenerated = run(copy, 'export_game', { revision: 3, winningInputs: replay.inputs })
     const html = digest(join(output, 'game.html')),
       png = digest(join(output, 'preview.png'))
@@ -57,7 +62,11 @@ function verify(home) {
 // Check the winning window by exhaustive replay, independent of the search implementation.
 const ref = mkdtempSync(join(tmpdir(), 'oracle-'))
 try {
-  if (turn) {
+  if (panel) {
+    const before = run(ref, 'export_game', { scene, winningInputs: inputs })
+    const after = run(ref, 'export_game', { scene: revised, winningInputs: inputs })
+    assert.notEqual(digest(before.png), digest(after.png))
+  } else if (turn) {
     for (let index = 1; index < inputs.length; index++)
       for (let delta = -16; delta <= 16; delta++) {
         const tape = structuredClone(inputs)
@@ -91,7 +100,7 @@ try {
   rmSync(ref, { recursive: true, force: true })
 }
 
-const args = process.argv.slice(nearest || turn ? 3 : 2)
+const args = process.argv.slice(nearest || turn || panel ? 3 : 2)
 assert.equal(args.length, order.length * 2)
 const results = []
 for (const [i, arm] of order.entries()) {
