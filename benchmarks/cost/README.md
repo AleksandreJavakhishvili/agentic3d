@@ -10,9 +10,11 @@ The [MCP benchmark](game.mjs) recolors a material in a saved game. Each arm know
 | Glide Relay | 1,215 | 1,185 | 667 | 629 |
 | Porter | 1,159 | 1,129 | 611 | 573 |
 
-[Counts](game.json) include one scoped listing with the same six operations plus the measured requests and responses on the same build. File paths are normalized to basenames. Combined delivery saved 30 tokens with compact discovery and 38 with indexed discovery. The latter exposes less detail, and the script needs no argument lookups. These o200k_base counts exclude setup, verification, reasoning, unexpected edits, retries and billing.
+[Counts](game.json) from 12baa81 include one scoped listing with the same six operations plus the measured requests and responses on the same build. File paths are normalized to basenames. Combined delivery saved 30 tokens with compact discovery and 38 with indexed discovery. The latter exposes less detail, and the script needs no argument lookups. These o200k_base counts exclude setup, verification, reasoning, unexpected edits, retries and billing.
 
 Compared to commit 623bcc9, each indexed exchange grew by 76 tokens to explain timing recovery. Compact exchanges shrank by 13 tokens after sharing the delivery instructions across write tools. See [fresh agent trials](../recovery/README.md) for the case where the original controls stop working.
+
+The [turn recovery build](game-turn.json) adds 23 tokens to both indexed and compact listings compared with 12baa81. HTML hashes change when the player is rebuilt, so response counts also vary. The combined command still saves 38 indexed tokens and 30 compact tokens.
 
 After each run the harness compares the entire saved scene with the expected edit, replays the exported files, checks the outcome, undoes the edit and compares the restored scene. HTML and PNG bytes must match across all four arms. The [browser check](../../tools/web-player-parity.mjs) tests actual playback separately.
 

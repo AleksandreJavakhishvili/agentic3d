@@ -284,7 +284,7 @@ const DELIVERY_KEYS: &[&str] = &[
 pub fn delivery_hint() -> String {
     let mut hint = DELIVERY_HINT.to_owned();
     if crate::web_player_enabled() {
-        hint.push_str(" For games, save and solve in one call with deliver:{winningInputs:[{ticks,x,y,action?}],retime:{press,hold,from,through}}. Uses original inputs, replaces one-based press, returns timing.selected (widest winning interval midpoint rounded down), timing.shared and HTML, PNG, scene and replay paths. Use retime:\"nearest\" with original inputs to automatically find the smallest winning shift of any single press, preserving holds and directions. Omit retime to verify unchanged controls.");
+        hint.push_str(" For games, save and solve in one call with deliver:{winningInputs:[{ticks,x,y,action?}],retime:{press,hold,from,through}}. Uses original inputs, replaces one-based press, returns timing.selected (widest winning interval midpoint rounded down), timing.shared and HTML, PNG, scene and replay paths. Use retime:\"nearest\" with original inputs to automatically find the smallest winning shift of any single press, preserving holds and directions. Use retime:\"turn\" to find the smallest winning shift of a direction change, preserving buttons and direction order. Omit retime to verify unchanged controls.");
     }
     hint
 }

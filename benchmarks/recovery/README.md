@@ -63,3 +63,30 @@ Repeat the setup above using the new baseline, the nearest brief and these comma
 node benchmarks/recovery/setup.mjs --nearest
 node benchmarks/recovery/check.mjs --nearest HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
 ```
+
+## Steering around a moved beam
+
+In [Switchline](../../examples/switchline.json) the player moves through three finite gates. The [brief](turn.txt) moves the middle hazard into the route. There are no button presses. Agents must move a single direction change by the smallest number of ticks, breaking ties by first turn and then earlier start. The old controls lose at tick 214.
+
+The baseline, 4fb7599, already supports finite beams and the same WebAssembly player. The updated Rust host adds [turn recovery](../../native-agent/README.md#recover-a-turn-after-moving-an-obstacle). Two rounds each launched four fresh medium-effort sessions with indexed help, the same model and the same prior, updated, updated, prior order. Both groups could use scripts to call the CLI up to 200 times in three minutes. This permits exhaustive verification on the baseline. No other project access was permitted.
+
+Each cell shows prior / updated medians. All eight deliveries passed and all CLI commands succeeded.
+
+| Sessions | Total tokens | Uncached input | Output | Elapsed seconds |
+|---|---:|---:|---:|---:|
+| [First](turn.json) | 75,288.5 / 58,860.5 | 5,501.5 / 4,158.5 | 737.5 / 500 | 29.937 / 22.102 |
+| [Repeat](turn-repeat.json) | 75,176.5 / 46,723.5 | 5,418 / 4,084 | 711 / 479.5 | 28.695 / 17.990 |
+| Pooled | 75,288.5 / 52,602.5 | 5,474 / 4,095.5 | 720.5 / 488.5 | 29.331 / 19.996 |
+
+Across four sessions per arm, median total tokens fell 30.1%, uncached input fell 25.2%, output fell 32.2% and time fell 31.8%. Median agent tool calls fell from 5 to 3.5. CLI invocations ranged from 66 to 127 on the baseline and were four on every updated run. One agent tool call can run a loop. The Rust host tested 121 shifted candidates internally and independently verified the chosen recording before publishing. Baseline scripts could prune later turns when the game ended early. These results measure the whole revision workflow, including repeated CLI startup, on one machine. The samples are small and unpriced.
+
+The checker runs all four boundaries at every shift from −16 to +16. Two changes win, moving turn 1 earlier by 16 or turn 2 later by 16. The tie rule selects turn 1 at tick 70. The checker compares all 415 input samples and every scene field, regenerates HTML and PNG, replays the exported controls and restores the original revision. All eight HTML files were byte-identical. Chrome reproduced the original failure and the winning frame at tick 410 with zero mean channel error using the CPU viewport.
+
+![Winning frame after correcting the first turn](switchline.png)
+
+Use the reproduction instructions above with baseline 4fb7599, the turn brief and these commands.
+
+```sh
+node benchmarks/recovery/setup.mjs --turn
+node benchmarks/recovery/check.mjs --turn HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```

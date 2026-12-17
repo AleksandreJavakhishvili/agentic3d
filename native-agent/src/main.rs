@@ -145,7 +145,7 @@ fn tools() -> Vec<Value> {
     "substeps":{"type":"array","maxItems":8,"items":{"type":"integer","minimum":1,"maximum":8}},
     "backends":{"type":"array","maxItems":2,"items":{"const":"native"}},
     "payloads":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":{"type":"number","exclusiveMinimum":0}}}});
-    let retime = json!({"oneOf":[{"type":"string","const":"nearest","description":"Find the smallest winning shift of one existing action press. Preserve hold lengths, order and directions."},{"type":"object","description":"Search winningInputs for a winning action timing. One-based press and tick range. Hold defaults to one tick.","properties":timing,"required":["from","through"],"additionalProperties":false}]});
+    let retime = json!({"oneOf":[{"type":"string","enum":["nearest","turn"],"description":"Smallest winning shift of one action press (nearest) or one direction change (turn). Preserve the other track."},{"type":"object","description":"Search winningInputs for a winning action timing. One-based press and tick range. Hold defaults to one tick.","properties":timing,"required":["from","through"],"additionalProperties":false}]});
     timing.as_object_mut().unwrap().extend(json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"inputs":inputs,"rule":{"type":"integer","minimum":0,"maximum":255}}).as_object().unwrap().clone());
     add("time_action","Find a winning press tick or target a fired rule across native substeps and payloads. Replace a one-based press or insert one when absent. Returns the midpoint replay of the widest common interval.",
         timing,&["inputs","from","through"]);

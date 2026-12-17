@@ -245,6 +245,7 @@ try {
   for (const [name, changes, retime, selected, oldStatus] of [
     ['glide-relay', { parts: { second: { position: [32, 23, 0] } } },
       { from: 330, through: 470, press: 2, hold: 8 }, 350, 'lost'],
+    ['switchline', { parts: { hazard1: { position: [0, -0.5, 4] } } }, 'turn', 70, 'lost'],
     ['prism-lock', { instances: { coral: { position: [-12, 0, 0] } } }, 'nearest', 135, 'playing'],
   ]) {
     const original = read('examples/replays/' + name + '.json')

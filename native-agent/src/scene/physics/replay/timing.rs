@@ -1,4 +1,4 @@
-//! Search press timing while preserving the movement track and other presses.
+//! Replay searches change one timing decision while preserving the other controls.
 use super::{
     json, load, present, tape::Tape, Axes, BTreeMap, Deserialize, Game, Object, Session, Value,
 };
@@ -105,7 +105,12 @@ fn check_budget(ticks: usize, resolutions: &[u8], bodies: usize) -> Result<(), S
 }
 
 #[cfg(feature = "web-export")]
-pub(super) fn nearest(source: Value, inputs: &Value) -> Result<Value, String> {
+pub(super) fn nearest(source: Value, inputs: &Value, mode: &str) -> Result<Value, String> {
+    let turns = match mode {
+        "turn" => true,
+        "nearest" => false,
+        _ => return Err("Expected retime nearest, turn or explicit options".into()),
+    };
     let mut tape = Tape::parse(serde_json::from_value(inputs.clone()).map_err(|e| e.to_string())?)?;
     let (scene, game) = load(source)?;
     let config = &scene.physics.as_ref().ok_or("Expected physics")?.0;
@@ -117,23 +122,37 @@ pub(super) fn nearest(source: Value, inputs: &Value) -> Result<Value, String> {
         return Ok(json!({"timing":{"tested":0,"shift":0},"replay":{"inputs":inputs}}));
     }
 
-    // Half-open, zero-based runs. Changes in direction do not split a held press.
+    // An action is a held interval. A turn is a zero-width boundary
+    // between two constant direction runs, independent of button changes.
     let mut runs = Vec::new();
-    let mut i = 0;
-    while i < n {
-        if !tape.0[i].1 {
-            i += 1;
-            continue;
+    if turns {
+        for (i, pair) in tape.0.windows(2).enumerate() {
+            if pair[0].0 != pair[1].0 {
+                runs.push(i + 1..i + 1);
+            }
         }
-        let start = i;
-        while i < n && tape.0[i].1 {
-            i += 1;
+        if runs.is_empty() {
+            return Err("No recorded direction change to move".into());
         }
-        runs.push(start..i);
+    } else {
+        let mut i = 0;
+        while i < n {
+            if !tape.0[i].1 {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < n && tape.0[i].1 {
+                i += 1;
+            }
+            runs.push(start..i);
+        }
+        if runs.is_empty() {
+            return Err("No recorded action press to move".into());
+        }
     }
-    if runs.is_empty() {
-        return Err("No recorded action press to move".into());
-    }
+    let original_inputs = tape.0.clone();
+    let field = if turns { "turn" } else { "press" };
     let mut tested = 0;
     // Increasing displacement proves minimality even when the budget only
     // covers a prefix. Never merge two presses or swap their order.
@@ -141,11 +160,13 @@ pub(super) fn nearest(source: Value, inputs: &Value) -> Result<Value, String> {
         let before = tested;
         for (index, run) in runs.iter().enumerate() {
             let left = if index == 0 {
-                0
+                usize::from(turns)
             } else {
                 runs[index - 1].end + 1
             };
-            let right = runs.get(index + 1).map_or(n, |next| next.start - 1);
+            let right = runs
+                .get(index + 1)
+                .map_or(n - usize::from(turns), |next| next.start - 1);
             for start in [run.start.checked_sub(distance), Some(run.start + distance)]
                 .into_iter()
                 .flatten()
@@ -154,25 +175,38 @@ pub(super) fn nearest(source: Value, inputs: &Value) -> Result<Value, String> {
                     continue;
                 }
                 if tested >= MAX_CANDIDATES || budget(tested + 2).is_err() {
-                    return Err(format!("Nearest search budget exhausted after {tested} candidates at shift {distance}. Try an explicit press and range."));
+                    return Err(format!("Nearest search budget exhausted after {tested} candidates at shift {distance}. Try a shorter recording."));
                 }
                 tested += 1;
-                for (_, action) in &mut tape.0[run.clone()] {
-                    *action = false;
-                }
-                let result = trial(&scene, &game, &tape, None, start + 1, run.len())?;
-                if result.hit.is_some() {
+                tape.0.copy_from_slice(&original_inputs);
+                if turns {
+                    // Extending either neighbor leaves at least one tick of
+                    // every direction. Buttons stay at their absolute ticks.
+                    let axes = original_inputs[if start < run.start {
+                        run.start
+                    } else {
+                        run.start - 1
+                    }]
+                    .0;
+                    for (direction, _) in &mut tape.0[start.min(run.start)..start.max(run.start)] {
+                        *direction = axes;
+                    }
+                } else {
+                    for (_, action) in &mut tape.0[run.clone()] {
+                        *action = false;
+                    }
                     for (_, action) in &mut tape.0[start..start + run.len()] {
                         *action = true;
                     }
-                    return Ok(
-                        json!({"timing":{"press":index+1,"original":run.start+1,"selected":start+1,
-                        "hold":run.len(),"shift":start as i64-run.start as i64,"tested":tested},
-                        "replay":tape.snapshot(tape.len())?}),
-                    );
                 }
-                for (_, action) in &mut tape.0[run.clone()] {
-                    *action = true;
+                let result = trial(&scene, &game, &tape, None, start + 1, 0)?;
+                if result.hit.is_some() {
+                    let mut timing = json!({(field):index+1,"original":run.start+1,"selected":start+1,
+                        "shift":start as i64-run.start as i64,"tested":tested});
+                    if !turns {
+                        timing["hold"] = json!(run.len());
+                    }
+                    return Ok(json!({"timing":timing,"replay":tape.snapshot(tape.len())?}));
                 }
             }
         }
@@ -182,7 +216,7 @@ pub(super) fn nearest(source: Value, inputs: &Value) -> Result<Value, String> {
         }
     }
     Err(format!(
-        "No winning single-press shift among {tested} candidates"
+        "No winning single-{field} shift among {tested} candidates"
     ))
 }
 
@@ -358,7 +392,7 @@ mod tests {
     #[test]
     fn nearest_preserves_wins_and_recovers_either_press() {
         let (scene, inputs) = prism();
-        let kept = nearest(scene.clone(), &inputs).unwrap();
+        let kept = nearest(scene.clone(), &inputs, "nearest").unwrap();
         assert_eq!(kept["timing"], json!({"tested":0,"shift":0}));
         assert_eq!(kept["replay"]["inputs"], inputs);
         for (name, position, press, original, selected) in
@@ -366,7 +400,7 @@ mod tests {
         {
             let mut changed = scene.clone();
             changed["instances"][name]["position"][0] = json!(position);
-            let recovered = nearest(changed.clone(), &inputs).unwrap();
+            let recovered = nearest(changed.clone(), &inputs, "nearest").unwrap();
             let timing = &recovered["timing"];
             assert_eq!(timing["press"], press);
             assert_eq!(timing["original"], original);
@@ -390,6 +424,47 @@ mod tests {
     }
 
     #[test]
+    fn turn_preserves_buttons_and_breaks_equal_distance_ties() {
+        let mut scene: Value =
+            serde_json::from_str(include_str!("../../../../../examples/switchline.json")).unwrap();
+        scene["parts"]["hazard1"]["position"][1] = json!(-0.5);
+        let inputs = json!([
+            {"x":1,"y":0,"ticks":75},
+            {"x":1,"y":0,"ticks":10,"action":true},
+            {"x":0,"y":1,"ticks":90},
+            {"x":1,"y":0,"ticks":90},
+            {"x":0,"y":-1,"ticks":90},
+            {"x":1,"y":0,"ticks":60}
+        ]);
+        let result = nearest(scene.clone(), &inputs, "turn").unwrap();
+        assert_eq!(
+            result["timing"],
+            json!({"turn":1,"original":86,"selected":70,"shift":-16,"tested":121})
+        );
+        let fixed =
+            Tape::parse(serde_json::from_value(result["replay"]["inputs"].clone()).unwrap())
+                .unwrap();
+        let original = Tape::parse(serde_json::from_value(inputs).unwrap()).unwrap();
+        assert_eq!(fixed.len(), original.len());
+        for (i, (&(axes, button), &(prior, old_button))) in
+            fixed.0.iter().zip(&original.0).enumerate()
+        {
+            assert_eq!(button, old_button);
+            assert_eq!(
+                axes,
+                if (69..85).contains(&i) {
+                    [0., 1.]
+                } else {
+                    prior
+                }
+            );
+        }
+        assert!(nearest(scene, &json!([{"ticks":10,"x":1,"y":0}]), "turn")
+            .unwrap_err()
+            .contains("No recorded direction"));
+    }
+
+    #[test]
     fn nearest_distinguishes_exhaustion_from_impossibility() {
         let (scene, _) = prism();
         let idle = json!({"ticks":1,"x":0,"y":0});
@@ -400,7 +475,7 @@ mod tests {
             (json!([idle, press, idle]), "among 2 candidates"),
             (json!([press,{"ticks":600,"x":0,"y":0}]), "budget exhausted"),
         ] {
-            assert!(nearest(scene.clone(), &inputs)
+            assert!(nearest(scene.clone(), &inputs, "nearest")
                 .unwrap_err()
                 .contains(reason));
         }

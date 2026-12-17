@@ -187,6 +187,20 @@ The Rust solver first tests the original recording. A win returns `timing.shift`
 
 `timing.tested` counts shifted candidates. Search stops at 256 candidates, 240,000 replay ticks or 100 million body-pair substeps, whichever comes first. Budget exhaustion leaves the revision unchanged. Try a specific press and range to narrow the search. This mode uses the actual scene settings. Use explicit ranges for substep and mass comparisons. It cannot insert or delete presses or change several at once.
 
+### Recover a turn after moving an obstacle
+
+Pass `retime:"turn"` to `export_game` or inside `deliver`. The search moves one boundary between adjacent runs of constant directional input. It preserves their order, leaves at least one tick in each run and keeps every button state at its original tick. A change in button state alone does not start a new turn. Budget limits and the original-win shortcut are shared with nearest press recovery. Ties favor the earliest turn, then the earlier start tick.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:"Switchline",scene:.,select:[]}' examples/switchline.json | "$agent" replace -
+jq '{base:2,label:"Shift beam",changes:{parts:{hazard1:{position:[0,-0.5,4]}}},
+     deliver:{winningInputs:.inputs,retime:"turn"}}' examples/replays/switchline.json | "$agent" edit -
+```
+
+With the WebAssembly player configured, the receipt reports `timing.turn` 1, `original` 86, `selected` 70 and `shift` −16. The five runs now last 69, 106, 90, 90 and 60 ticks. The corrected recording wins at tick 410. See the [agent comparison](../benchmarks/recovery/README.md#steering-around-a-moved-beam).
+
 ## Simulate without Node
 
 Run `simulate` through CLI or MCP against a saved revision. This [tray example](../examples/native-tray.json) uses jq to pass the final pose to the renderer and GLB exporter. The marble first touches the tray at tick 12 and reaches the stop at tick 53.

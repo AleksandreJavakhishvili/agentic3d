@@ -11,11 +11,13 @@ export const player = join(
 )
 const read = (path) => JSON.parse(readFileSync(join(root, path)))
 export const nearest = process.argv[2] === '--nearest'
-const name = nearest ? 'prism-lock' : 'glide-relay'
+export const turn = process.argv[2] === '--turn'
+const name = turn ? 'switchline' : nearest ? 'prism-lock' : 'glide-relay'
 export const scene = read('examples/' + name + '.json')
 export const { inputs } = read('examples/replays/' + name + '.json')
 export const revised = structuredClone(scene)
-if (nearest) revised.instances.coral.position = [-12, 0, 0]
+if (turn) revised.parts.hazard1.position = [0, -0.5, 4]
+else if (nearest) revised.instances.coral.position = [-12, 0, 0]
 else revised.parts.second.position = [32, 23, 0]
 export const order = ['prior', 'updated', 'updated', 'prior']
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'"

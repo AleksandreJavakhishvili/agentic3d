@@ -103,10 +103,11 @@ pub(crate) fn export(
         std::env::var_os("AGENTIC3D_WEB_PLAYER").ok_or("Configure AGENTIC3D_WEB_PLAYER")?;
     let mut winning = args.get("winningInputs");
     let search;
-    if args["retime"] == "nearest" {
+    if let Some(mode) = args["retime"].as_str() {
         search = super::timing::nearest(
             source.clone(),
             winning.ok_or("retime requires winningInputs")?,
+            mode,
         )?;
         winning = Some(&search["replay"]["inputs"]);
     } else if let Some(options) = args.get("retime") {

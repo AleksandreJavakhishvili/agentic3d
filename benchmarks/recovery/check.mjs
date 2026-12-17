@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { usage } from '../../tools/agent-cost.mjs'
 import { run } from '../native-cli.mjs'
-import { inputs, order, player, scene, nearest, revised } from './setup.mjs'
+import { inputs, order, player, scene, nearest, turn, revised } from './setup.mjs'
 
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 const read = (path) => JSON.parse(readFileSync(path))
@@ -32,7 +32,9 @@ function verify(home) {
     const expand = (controls) =>
       controls.flatMap(({ ticks, x, y, action = false }) => Array(ticks).fill([x, y, action]))
     const track = expand(inputs)
-    if (nearest) {
+    if (turn) {
+      for (let i = 69; i < 85; i++) track[i] = [0, 1, false]
+    } else if (nearest) {
       track[120] = [1, 0, false]
       track[134] = [1, 0, true]
     } else for (let i = 68; i < track.length; i++) track[i] = [0, 0, i >= 349 && i < 357]
@@ -55,7 +57,19 @@ function verify(home) {
 // Check the winning window by exhaustive replay, independent of the search implementation.
 const ref = mkdtempSync(join(tmpdir(), 'oracle-'))
 try {
-  if (nearest) {
+  if (turn) {
+    for (let index = 1; index < inputs.length; index++)
+      for (let delta = -16; delta <= 16; delta++) {
+        const tape = structuredClone(inputs)
+        tape[index - 1].ticks += delta
+        tape[index].ticks -= delta
+        const result = run(ref, 'replay_game', { scene: revised, inputs: tape })
+        assert.equal(
+          result.status === 'won',
+          (index === 1 && delta === -16) || (index === 2 && delta === 16),
+        )
+      }
+  } else if (nearest) {
     // Enumerate every shift up to and including the claimed minimum, both presses.
     for (const index of [1, 3])
       for (let delta = -14; delta <= 14; delta++) {
@@ -77,7 +91,7 @@ try {
   rmSync(ref, { recursive: true, force: true })
 }
 
-const args = process.argv.slice(nearest ? 3 : 2)
+const args = process.argv.slice(nearest || turn ? 3 : 2)
 assert.equal(args.length, order.length * 2)
 const results = []
 for (const [i, arm] of order.entries()) {
@@ -88,7 +102,7 @@ for (const [i, arm] of order.entries()) {
   try {
     calls.push(...readFileSync(join(home, 'calls'), 'utf8').trim().split('\n'))
     assert.equal(calls[0], 'help 0')
-    assert.ok(calls.length <= 10 && cost.elapsedMs <= 180000)
+    assert.ok(calls.length <= (turn ? 200 : 10) && cost.elapsedMs <= 180000)
     Object.assign(row, verify(home), { passed: true })
   } catch (error) {
     console.error(arm, error.message.slice(0, 220))
