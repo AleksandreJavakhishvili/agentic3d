@@ -29,6 +29,14 @@ const tasks = [
       'Both blind AI reviewers preferred Blender overall for anatomy, lighting and realism. They preferred Agentic3D’s gloves, guard placement and composition.',
     note: 'Each agent chose the models, lighting, camera and render settings. Select either portrait to inspect the original.',
   },
+  {
+    id: 'songbird',
+    path: 'songbird',
+    title: 'Build and revise a wind-up bird',
+    finding:
+      'Both blind reviewers preferred Blender in both pairs for smoother enamel, reflections and lighting. Agentic3D finished sooner in both pairs.',
+    note: 'Means for two artists per tool, including the wing revision. Agentic3D used 22% more uncached input and 22% fewer output tokens. All eight GLBs passed validation.',
+  },
 ]
 function table(title, headings, rows) {
   return `<table aria-label="${title}"><thead><tr>${headings.map((h) => `<th scope="col">${h}</th>`).join('')}</tr></thead>
@@ -62,18 +70,28 @@ export async function buildComparisons(out) {
   const html = await readFile(index, 'utf8')
   const panels = []
   for (const { id, path, title, alt, finding, note } of tasks) {
-    const usage = await read(path + '/usage.json')
+    const usage = await read(path + (id === 'songbird' ? '/results.json' : '/usage.json'))
     const rows = ['Agentic3D', 'Blender'].map((name) => {
+      if (id === 'songbird') {
+        const runs = usage.filter((r) => r.engine === name.toLowerCase())
+        const mean = (k) => runs.reduce((s, r) => s + r[k], 0) / runs.length
+        return [name, seconds(mean('elapsedMs')), mean('total').toLocaleString('en-US'), mean('calls')]
+      }
       const { elapsedMs, total, calls } = usage[name.toLowerCase()]
       return [name, seconds(elapsedMs), total.toLocaleString('en-US'), calls]
     })
     let media
-    if (id === 'portrait') {
+    if (id === 'portrait' || id === 'songbird') {
       media = '<div class="portraits">'
-      for (const [name] of rows) {
-        const file = name.toLowerCase() + '.png'
-        await cp('benchmarks/' + path + '/' + name.toLowerCase() + '/hero.png', join(out, file))
-        media += `<a href="${file}"><img loading="lazy" src="${file}" alt="Boxers rendered with ${name}"><span>${name} ↗</span></a>`
+      for (const sample of id === 'songbird' ? [1, 2] : [0]) {
+        for (const [name] of rows) {
+          const key = name.toLowerCase()
+          const file = sample ? 'bird-' + key + '-' + sample + '.png' : key + '.png'
+          const src = sample ? key + '-' + sample + '/revised.png' : key + '/hero.png'
+          const subject = sample ? 'Revised songbird ' + sample : 'Boxers'
+          await cp(join('benchmarks', path, src), join(out, file))
+          media += `<a href="${file}"><img loading="lazy" src="${file}" alt="${subject} rendered with ${name}"><span>${name}${sample ? ' ' + sample : ''} ↗</span></a>`
+        }
       }
       media += '</div>'
     } else {

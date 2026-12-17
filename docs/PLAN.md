@@ -1,6 +1,8 @@
 # Agentic3D implementation plan
 
-[Combined preview delivery](../benchmarks/combine/README.md) covers approved finish and lighting choices from two previews. The next authoring test should start from an unseen creative brief and include revisions after review.
+[Songbird comparison](../benchmarks/songbird/README.md) exposed rough enamel, uneven brass highlights and segmented winding keys. Closed lathe outlines now cover hollow parts. Next compare glossy surface reconstruction against high-sample references while checking highlight and silhouette detail.
+
+[Combined preview delivery](../benchmarks/combine/README.md) covers approved finish and lighting choices from two previews.
 
 [Approved preview delivery](../benchmarks/scale/README.md) now covers selecting a finish and scaling a verified shot through export.
 

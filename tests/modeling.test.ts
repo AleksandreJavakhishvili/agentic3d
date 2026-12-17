@@ -513,3 +513,26 @@ test('loft rejects a folded strip or a loop traversed twice', () => {
   assert.throws(() => make(profile, [...profile.slice(2), ...profile.slice(0, 2)]), /aligned/)
   assert.throws(() => make(profile.concat(profile), profile.concat(profile)), /convex/)
 })
+
+test('closed lathe revolves a hollow profile without axis caps', () => {
+  const profile = [
+    [1, -1],
+    [2, -1],
+    [2, 1],
+    [1, 1],
+  ]
+  const volume = solid({ kind: 'lathe', closed: true, profile }, 1)
+  assert.ok(Math.abs(volume - (3 * Math.PI) / 16) < 0.001)
+  assert.equal(solid({ kind: 'lathe', closed: true, profile: profile.reverse() }, 1), volume)
+  assert.throws(() =>
+    solid({
+      kind: 'lathe',
+      closed: true,
+      profile: [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+      ],
+    }),
+  )
+})

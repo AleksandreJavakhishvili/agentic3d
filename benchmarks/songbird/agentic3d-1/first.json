@@ -1,0 +1,2953 @@
+{
+  "version": 1,
+  "name": "Tidepool",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "Lagoon": {
+      "kind": "matte",
+      "color": "#087D83",
+      "roughness": 0.19
+    },
+    "Jade": {
+      "kind": "matte",
+      "color": "#16A39F",
+      "roughness": 0.22
+    },
+    "Petrol": {
+      "kind": "matte",
+      "color": "#084859",
+      "roughness": 0.21
+    },
+    "Mint": {
+      "kind": "matte",
+      "color": "#70D4BA",
+      "roughness": 0.22
+    },
+    "Porcelain": {
+      "kind": "matte",
+      "color": "#FFE7BB",
+      "roughness": 0.25
+    },
+    "Brass": {
+      "kind": "metal",
+      "color": "#E9AA49",
+      "roughness": 0.24
+    },
+    "Gold": {
+      "kind": "metal",
+      "color": "#FFCE71",
+      "roughness": 0.19
+    },
+    "Bronze": {
+      "kind": "metal",
+      "color": "#9B5321",
+      "roughness": 0.29
+    },
+    "Ink": {
+      "kind": "matte",
+      "color": "#071429",
+      "roughness": 0.11
+    },
+    "Spark": {
+      "kind": "matte",
+      "color": "#FFFFF7",
+      "roughness": 0.16
+    },
+    "Clementine": {
+      "kind": "matte",
+      "color": "#FF7919",
+      "roughness": 0.2
+    },
+    "Tangerine": {
+      "kind": "matte",
+      "color": "#D94A0D",
+      "roughness": 0.24
+    },
+    "Paper": {
+      "kind": "matte",
+      "color": "#FFF9EE",
+      "roughness": 0.7
+    }
+  },
+  "shapes": {},
+  "parts": {
+    "Studio": {
+      "material": "Paper",
+      "position": [
+        0,
+        0,
+        -1
+      ],
+      "dimensions": [
+        1800,
+        1800,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "box"
+    },
+    "Hull": {
+      "material": "Lagoon",
+      "position": [
+        0,
+        0,
+        39
+      ],
+      "dimensions": [
+        76,
+        57,
+        55
+      ],
+      "rotation": [
+        0,
+        10,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "Bib": {
+      "material": "Porcelain",
+      "position": [
+        -10,
+        0,
+        36
+      ],
+      "dimensions": [
+        63,
+        53,
+        48
+      ],
+      "rotation": [
+        0,
+        13,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "Crown": {
+      "material": "Lagoon",
+      "position": [
+        -21,
+        0,
+        60
+      ],
+      "dimensions": [
+        50,
+        50,
+        49
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "Plume-1": {
+      "material": "Petrol",
+      "position": [
+        45,
+        -8,
+        41
+      ],
+      "dimensions": [
+        39,
+        13,
+        8
+      ],
+      "rotation": [
+        0,
+        -24,
+        -17
+      ],
+      "shape": "sphere"
+    },
+    "PlumeInlay-1": {
+      "material": "Jade",
+      "position": [
+        51,
+        -10,
+        46
+      ],
+      "dimensions": [
+        16,
+        7,
+        4
+      ],
+      "rotation": [
+        0,
+        -24,
+        -17
+      ],
+      "shape": "sphere"
+    },
+    "Plume0": {
+      "material": "Lagoon",
+      "position": [
+        45,
+        0,
+        43
+      ],
+      "dimensions": [
+        46,
+        13,
+        8
+      ],
+      "rotation": [
+        0,
+        -24,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PlumeInlay0": {
+      "material": "Mint",
+      "position": [
+        51,
+        0,
+        48
+      ],
+      "dimensions": [
+        22,
+        7,
+        4
+      ],
+      "rotation": [
+        0,
+        -24,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "Plume1": {
+      "material": "Petrol",
+      "position": [
+        45,
+        8,
+        41
+      ],
+      "dimensions": [
+        39,
+        13,
+        8
+      ],
+      "rotation": [
+        0,
+        -24,
+        17
+      ],
+      "shape": "sphere"
+    },
+    "PlumeInlay1": {
+      "material": "Jade",
+      "position": [
+        51,
+        10,
+        46
+      ],
+      "dimensions": [
+        16,
+        7,
+        4
+      ],
+      "rotation": [
+        0,
+        -24,
+        17
+      ],
+      "shape": "sphere"
+    },
+    "PortLeg": {
+      "material": "Brass",
+      "position": [
+        -4,
+        -12,
+        11
+      ],
+      "dimensions": [
+        4.6,
+        4.6,
+        17
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "PortCuff": {
+      "material": "Bronze",
+      "position": [
+        -4,
+        -12,
+        7
+      ],
+      "dimensions": [
+        6,
+        6,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "PortAnklet": {
+      "material": "Gold",
+      "position": [
+        -4,
+        -12,
+        6
+      ],
+      "dimensions": [
+        6.4,
+        6.4,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "PortFoot": {
+      "material": "Brass",
+      "position": [
+        -6,
+        -12,
+        3.4
+      ],
+      "dimensions": [
+        19,
+        11,
+        6.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortToe-1": {
+      "material": "Brass",
+      "position": [
+        -13,
+        -8.5,
+        2.25
+      ],
+      "dimensions": [
+        13,
+        5.5,
+        4.5
+      ],
+      "rotation": [
+        0,
+        0,
+        -14
+      ],
+      "shape": "sphere"
+    },
+    "PortToe0": {
+      "material": "Brass",
+      "position": [
+        -13,
+        -12.0,
+        2.25
+      ],
+      "dimensions": [
+        16,
+        5.5,
+        4.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortToe1": {
+      "material": "Brass",
+      "position": [
+        -13,
+        -15.5,
+        2.25
+      ],
+      "dimensions": [
+        13,
+        5.5,
+        4.5
+      ],
+      "rotation": [
+        0,
+        0,
+        14
+      ],
+      "shape": "sphere"
+    },
+    "PortWingShadow": {
+      "material": "Petrol",
+      "position": [
+        6,
+        -24,
+        40
+      ],
+      "dimensions": [
+        49,
+        12,
+        32
+      ],
+      "rotation": [
+        0,
+        -6,
+        10
+      ],
+      "shape": "sphere"
+    },
+    "PortFlight0": {
+      "material": "Jade",
+      "position": [
+        17,
+        -25,
+        34
+      ],
+      "dimensions": [
+        31,
+        10,
+        11
+      ],
+      "rotation": [
+        0,
+        5,
+        17
+      ],
+      "shape": "sphere"
+    },
+    "PortFlight1": {
+      "material": "Lagoon",
+      "position": [
+        20,
+        -26,
+        40
+      ],
+      "dimensions": [
+        35,
+        10,
+        11
+      ],
+      "rotation": [
+        0,
+        -2,
+        17
+      ],
+      "shape": "sphere"
+    },
+    "PortFlight2": {
+      "material": "Jade",
+      "position": [
+        19,
+        -26,
+        46
+      ],
+      "dimensions": [
+        37,
+        10,
+        11
+      ],
+      "rotation": [
+        0,
+        -9,
+        17
+      ],
+      "shape": "sphere"
+    },
+    "PortWing": {
+      "material": "Lagoon",
+      "position": [
+        0,
+        -28,
+        42
+      ],
+      "dimensions": [
+        34,
+        13,
+        31
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortShoulder": {
+      "material": "Jade",
+      "position": [
+        -3,
+        -30,
+        46
+      ],
+      "dimensions": [
+        26,
+        10,
+        20
+      ],
+      "rotation": [
+        0,
+        10,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortMark0": {
+      "material": "Mint",
+      "position": [
+        3,
+        -34.0,
+        39
+      ],
+      "dimensions": [
+        5,
+        1.8,
+        2.35
+      ],
+      "rotation": [
+        0,
+        -28,
+        12
+      ],
+      "shape": "sphere"
+    },
+    "PortMark1": {
+      "material": "Mint",
+      "position": [
+        7,
+        -33.31,
+        41
+      ],
+      "dimensions": [
+        5,
+        1.8,
+        2.35
+      ],
+      "rotation": [
+        0,
+        -28,
+        12
+      ],
+      "shape": "sphere"
+    },
+    "PortMark2": {
+      "material": "Mint",
+      "position": [
+        11,
+        -32.62,
+        43
+      ],
+      "dimensions": [
+        5,
+        1.8,
+        2.35
+      ],
+      "rotation": [
+        0,
+        -28,
+        12
+      ],
+      "shape": "sphere"
+    },
+    "PortSocket": {
+      "material": "Petrol",
+      "position": [
+        -6,
+        -34,
+        46
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.5
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "PortBezel": {
+      "material": "Gold",
+      "position": [
+        -6,
+        -35,
+        46
+      ],
+      "dimensions": [
+        8,
+        8,
+        1.5
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "PortPin": {
+      "material": "Brass",
+      "position": [
+        -6,
+        -36,
+        46
+      ],
+      "dimensions": [
+        5,
+        5,
+        1.4
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "PortSlot": {
+      "material": "Bronze",
+      "position": [
+        -6,
+        -36.7,
+        46
+      ],
+      "dimensions": [
+        3.6,
+        0.5,
+        0.7
+      ],
+      "rotation": [
+        0,
+        -35,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortOrbit": {
+      "material": "Petrol",
+      "position": [
+        -32.67500000000001,
+        -20.22169317836664,
+        64
+      ],
+      "dimensions": [
+        14,
+        14,
+        2
+      ],
+      "rotation": [
+        79.63590783014067,
+        -29.593562462427084,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortRim": {
+      "material": "Gold",
+      "position": [
+        -33.02500000000001,
+        -20.827910961015743,
+        64
+      ],
+      "dimensions": [
+        12.6,
+        12.6,
+        1.6
+      ],
+      "rotation": [
+        79.63590783014067,
+        -29.593562462427084,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortEye": {
+      "material": "Ink",
+      "position": [
+        -33.27500000000001,
+        -21.260923662907963,
+        64
+      ],
+      "dimensions": [
+        10.8,
+        10.8,
+        4.8
+      ],
+      "rotation": [
+        79.63590783014067,
+        -29.593562462427084,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortGleam": {
+      "material": "Spark",
+      "position": [
+        -32.969263164512576,
+        -23.631371930098396,
+        66
+      ],
+      "dimensions": [
+        2.65,
+        2.65,
+        2.65
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "PortGlint": {
+      "material": "Spark",
+      "position": [
+        -35.64903810567667,
+        -22.372878281044503,
+        63.5
+      ],
+      "dimensions": [
+        1.1,
+        1.1,
+        1.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardLeg": {
+      "material": "Brass",
+      "position": [
+        -4,
+        12,
+        11
+      ],
+      "dimensions": [
+        4.6,
+        4.6,
+        17
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "StarboardCuff": {
+      "material": "Bronze",
+      "position": [
+        -4,
+        12,
+        7
+      ],
+      "dimensions": [
+        6,
+        6,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "StarboardAnklet": {
+      "material": "Gold",
+      "position": [
+        -4,
+        12,
+        6
+      ],
+      "dimensions": [
+        6.4,
+        6.4,
+        1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "StarboardFoot": {
+      "material": "Brass",
+      "position": [
+        -6,
+        12,
+        3.4
+      ],
+      "dimensions": [
+        19,
+        11,
+        6.6
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardToe-1": {
+      "material": "Brass",
+      "position": [
+        -13,
+        8.5,
+        2.25
+      ],
+      "dimensions": [
+        13,
+        5.5,
+        4.5
+      ],
+      "rotation": [
+        0,
+        0,
+        14
+      ],
+      "shape": "sphere"
+    },
+    "StarboardToe0": {
+      "material": "Brass",
+      "position": [
+        -13,
+        12.0,
+        2.25
+      ],
+      "dimensions": [
+        16,
+        5.5,
+        4.5
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardToe1": {
+      "material": "Brass",
+      "position": [
+        -13,
+        15.5,
+        2.25
+      ],
+      "dimensions": [
+        13,
+        5.5,
+        4.5
+      ],
+      "rotation": [
+        0,
+        0,
+        -14
+      ],
+      "shape": "sphere"
+    },
+    "StarboardWingShadow": {
+      "material": "Petrol",
+      "position": [
+        6,
+        24,
+        40
+      ],
+      "dimensions": [
+        49,
+        12,
+        32
+      ],
+      "rotation": [
+        0,
+        -6,
+        -10
+      ],
+      "shape": "sphere"
+    },
+    "StarboardFlight0": {
+      "material": "Jade",
+      "position": [
+        17,
+        25,
+        34
+      ],
+      "dimensions": [
+        31,
+        10,
+        11
+      ],
+      "rotation": [
+        0,
+        5,
+        -17
+      ],
+      "shape": "sphere"
+    },
+    "StarboardFlight1": {
+      "material": "Lagoon",
+      "position": [
+        20,
+        26,
+        40
+      ],
+      "dimensions": [
+        35,
+        10,
+        11
+      ],
+      "rotation": [
+        0,
+        -2,
+        -17
+      ],
+      "shape": "sphere"
+    },
+    "StarboardFlight2": {
+      "material": "Jade",
+      "position": [
+        19,
+        26,
+        46
+      ],
+      "dimensions": [
+        37,
+        10,
+        11
+      ],
+      "rotation": [
+        0,
+        -9,
+        -17
+      ],
+      "shape": "sphere"
+    },
+    "StarboardWing": {
+      "material": "Lagoon",
+      "position": [
+        0,
+        28,
+        42
+      ],
+      "dimensions": [
+        34,
+        13,
+        31
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardShoulder": {
+      "material": "Jade",
+      "position": [
+        -3,
+        30,
+        46
+      ],
+      "dimensions": [
+        26,
+        10,
+        20
+      ],
+      "rotation": [
+        0,
+        10,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardMark0": {
+      "material": "Mint",
+      "position": [
+        3,
+        34.0,
+        39
+      ],
+      "dimensions": [
+        5,
+        1.8,
+        2.35
+      ],
+      "rotation": [
+        0,
+        -28,
+        -12
+      ],
+      "shape": "sphere"
+    },
+    "StarboardMark1": {
+      "material": "Mint",
+      "position": [
+        7,
+        33.31,
+        41
+      ],
+      "dimensions": [
+        5,
+        1.8,
+        2.35
+      ],
+      "rotation": [
+        0,
+        -28,
+        -12
+      ],
+      "shape": "sphere"
+    },
+    "StarboardMark2": {
+      "material": "Mint",
+      "position": [
+        11,
+        32.62,
+        43
+      ],
+      "dimensions": [
+        5,
+        1.8,
+        2.35
+      ],
+      "rotation": [
+        0,
+        -28,
+        -12
+      ],
+      "shape": "sphere"
+    },
+    "StarboardSocket": {
+      "material": "Petrol",
+      "position": [
+        -6,
+        34,
+        46
+      ],
+      "dimensions": [
+        10,
+        10,
+        1.5
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "StarboardBezel": {
+      "material": "Gold",
+      "position": [
+        -6,
+        35,
+        46
+      ],
+      "dimensions": [
+        8,
+        8,
+        1.5
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "StarboardPin": {
+      "material": "Brass",
+      "position": [
+        -6,
+        36,
+        46
+      ],
+      "dimensions": [
+        5,
+        5,
+        1.4
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "StarboardSlot": {
+      "material": "Bronze",
+      "position": [
+        -6,
+        36.7,
+        46
+      ],
+      "dimensions": [
+        3.6,
+        0.5,
+        0.7
+      ],
+      "rotation": [
+        0,
+        -35,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardOrbit": {
+      "material": "Petrol",
+      "position": [
+        -39.890546818655025,
+        13.724785641029252,
+        64
+      ],
+      "dimensions": [
+        14,
+        14,
+        2
+      ],
+      "rotation": [
+        -74.91928205493288,
+        -53.04011350885193,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardRim": {
+      "material": "Gold",
+      "position": [
+        -40.456858714717484,
+        14.136235317633982,
+        64
+      ],
+      "dimensions": [
+        12.6,
+        12.6,
+        1.6
+      ],
+      "rotation": [
+        -74.91928205493288,
+        -53.04011350885193,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardEye": {
+      "material": "Ink",
+      "position": [
+        -40.86136721190496,
+        14.430127943780219,
+        64
+      ],
+      "dimensions": [
+        10.8,
+        10.8,
+        4.8
+      ],
+      "rotation": [
+        -74.91928205493288,
+        -53.04011350885193,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardGleam": {
+      "material": "Spark",
+      "position": [
+        -43.250788117041445,
+        14.373845281292244,
+        66
+      ],
+      "dimensions": [
+        2.65,
+        2.65,
+        2.65
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "StarboardGlint": {
+      "material": "Spark",
+      "position": [
+        -41.71907587137238,
+        16.907391727771454,
+        63.5
+      ],
+      "dimensions": [
+        1.1,
+        1.1,
+        1.1
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "sphere"
+    },
+    "BillLower": {
+      "material": "Tangerine",
+      "position": [
+        -48.38813282054656,
+        -5.821527342897266,
+        55
+      ],
+      "dimensions": [
+        14,
+        13,
+        5.8
+      ],
+      "rotation": [
+        0,
+        9,
+        192
+      ],
+      "shape": "sphere"
+    },
+    "BillSmile": {
+      "material": "Bronze",
+      "position": [
+        -49.366280421280365,
+        -6.029439033715025,
+        56.6
+      ],
+      "dimensions": [
+        14,
+        14,
+        1.6
+      ],
+      "rotation": [
+        0,
+        9,
+        192
+      ],
+      "shape": "sphere"
+    },
+    "BillUpper": {
+      "material": "Clementine",
+      "position": [
+        -49.366280421280365,
+        -6.029439033715025,
+        58.6
+      ],
+      "dimensions": [
+        18,
+        16,
+        6.8
+      ],
+      "rotation": [
+        0,
+        9,
+        192
+      ],
+      "shape": "sphere"
+    },
+    "KeyMount": {
+      "material": "Petrol",
+      "position": [
+        20,
+        0,
+        60
+      ],
+      "dimensions": [
+        12,
+        12,
+        9
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyFlange": {
+      "material": "Brass",
+      "position": [
+        20,
+        0,
+        64.5
+      ],
+      "dimensions": [
+        11,
+        11,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeySeal": {
+      "material": "Bronze",
+      "position": [
+        20,
+        0,
+        66
+      ],
+      "dimensions": [
+        8,
+        8,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyStem": {
+      "material": "Gold",
+      "position": [
+        20,
+        0,
+        72
+      ],
+      "dimensions": [
+        4.8,
+        4.8,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyFerrule": {
+      "material": "Brass",
+      "position": [
+        20,
+        0,
+        78
+      ],
+      "dimensions": [
+        7,
+        7,
+        4
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc00": {
+      "material": "Brass",
+      "position": [
+        18.88836746952246,
+        0.724408443618513,
+        86.0
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -0.0,
+        -0.0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc01": {
+      "material": "Brass",
+      "position": [
+        18.79801998864998,
+        0.7830807837233689,
+        87.36880156910202
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -4.930263671602118,
+        -7.538766772684199,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc02": {
+      "material": "Brass",
+      "position": [
+        18.529202200857714,
+        0.9576530963022245,
+        88.70389870078078
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -10.035391303554965,
+        -15.02043051157015,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc03": {
+      "material": "Brass",
+      "position": [
+        18.088533292236196,
+        1.2438268316470964,
+        89.97241687272104
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -15.509730808945477,
+        -22.38005233170454,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc04": {
+      "material": "Brass",
+      "position": [
+        17.48686399381195,
+        1.6345554426376214,
+        91.14312095755913
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -21.58887503613062,
+        -29.535201058570667,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc05": {
+      "material": "Brass",
+      "position": [
+        16.739009400538098,
+        2.1202178941172973,
+        92.18718433538228
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -28.574436097540445,
+        -36.37229711135493,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc06": {
+      "material": "Brass",
+      "position": [
+        15.863384174488138,
+        2.688855564709428,
+        93.0788987007808
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -36.856376051965455,
+        -42.72644055357058,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc07": {
+      "material": "Brass",
+      "position": [
+        14.881549114760936,
+        3.326466707763804,
+        93.79630708664821
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -46.90778262276288,
+        -48.35366652262841,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc08": {
+      "material": "Brass",
+      "position": [
+        13.81768025905072,
+        4.017351220828365,
+        94.32174451758259
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -59.180625104637436,
+        -52.90372166179458,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc09": {
+      "material": "Brass",
+      "position": [
+        12.69797358936338,
+        4.744497234277221,
+        94.64227298020745
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -73.78523857375818,
+        -55.92911742296757,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc10": {
+      "material": "Brass",
+      "position": [
+        11.55,
+        5.49,
+        94.75
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -90.0,
+        -57.00000000000001,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc11": {
+      "material": "Brass",
+      "position": [
+        10.402026410636624,
+        6.235502765722778,
+        94.64227298020745
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -106.2147614262418,
+        -55.92911742296757,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc12": {
+      "material": "Brass",
+      "position": [
+        9.282319740949282,
+        6.9626487791716345,
+        94.3217445175826
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -120.81937489536256,
+        -52.903721661794584,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc13": {
+      "material": "Brass",
+      "position": [
+        8.218450885239065,
+        7.653533292236196,
+        93.79630708664821
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -133.09221737723712,
+        -48.35366652262841,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc14": {
+      "material": "Brass",
+      "position": [
+        7.236615825511865,
+        8.291144435290573,
+        93.0788987007808
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -143.14362394803456,
+        -42.72644055357058,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc15": {
+      "material": "Brass",
+      "position": [
+        6.360990599461904,
+        8.859782105882703,
+        92.18718433538228
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -151.42556390245954,
+        -36.37229711135493,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc16": {
+      "material": "Brass",
+      "position": [
+        5.613136006188052,
+        9.345444557362379,
+        91.14312095755915
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -158.41112496386938,
+        -29.53520105857067,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc17": {
+      "material": "Brass",
+      "position": [
+        5.011466707763805,
+        9.736173168352902,
+        89.97241687272104
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -164.49026919105455,
+        -22.380052331704544,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc18": {
+      "material": "Brass",
+      "position": [
+        4.570797799142288,
+        10.022346903697777,
+        88.7038987007808
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -169.96460869644503,
+        -15.020430511570156,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc19": {
+      "material": "Brass",
+      "position": [
+        4.301980011350022,
+        10.19691921627663,
+        87.36880156910202
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -175.06973632839788,
+        -7.538766772684204,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc20": {
+      "material": "Brass",
+      "position": [
+        4.21163253047754,
+        10.255591556381487,
+        86.0
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -180.0,
+        -5.884707572510183e-15,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc21": {
+      "material": "Brass",
+      "position": [
+        4.301980011350021,
+        10.196919216276632,
+        84.63119843089798
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        175.06973632839788,
+        7.538766772684193,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc22": {
+      "material": "Brass",
+      "position": [
+        4.570797799142286,
+        10.022346903697777,
+        83.29610129921922
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        169.96460869644505,
+        15.020430511570124,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc23": {
+      "material": "Brass",
+      "position": [
+        5.011466707763804,
+        9.736173168352904,
+        82.02758312727897
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        164.49026919105455,
+        22.380052331704537,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc24": {
+      "material": "Brass",
+      "position": [
+        5.613136006188051,
+        9.345444557362379,
+        80.85687904244087
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        158.41112496386938,
+        29.535201058570667,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc25": {
+      "material": "Brass",
+      "position": [
+        6.3609905994619025,
+        8.859782105882704,
+        79.81281566461772
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        151.42556390245957,
+        36.37229711135493,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc26": {
+      "material": "Brass",
+      "position": [
+        7.236615825511863,
+        8.291144435290573,
+        78.92110129921922
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        143.14362394803456,
+        42.726440553570576,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc27": {
+      "material": "Brass",
+      "position": [
+        8.218450885239065,
+        7.653533292236197,
+        78.20369291335179
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        133.09221737723715,
+        48.353666522628394,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc28": {
+      "material": "Brass",
+      "position": [
+        9.28231974094928,
+        6.962648779171635,
+        77.67825548241741
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        120.81937489536256,
+        52.90372166179458,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc29": {
+      "material": "Brass",
+      "position": [
+        10.402026410636621,
+        6.23550276572278,
+        77.35772701979255
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        106.21476142624185,
+        55.929117422967565,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc30": {
+      "material": "Brass",
+      "position": [
+        11.549999999999999,
+        5.490000000000001,
+        77.25
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        90.00000000000003,
+        57.00000000000001,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc31": {
+      "material": "Brass",
+      "position": [
+        12.697973589363379,
+        4.744497234277222,
+        77.35772701979255
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        73.7852385737582,
+        55.92911742296757,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc32": {
+      "material": "Brass",
+      "position": [
+        13.817680259050718,
+        4.017351220828366,
+        77.6782554824174
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        59.180625104637464,
+        52.903721661794584,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc33": {
+      "material": "Brass",
+      "position": [
+        14.881549114760935,
+        3.326466707763805,
+        78.20369291335179
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        46.90778262276289,
+        48.35366652262841,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc34": {
+      "material": "Brass",
+      "position": [
+        15.863384174488136,
+        2.688855564709429,
+        78.9211012992192
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        36.85637605196547,
+        42.7264405535706,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc35": {
+      "material": "Brass",
+      "position": [
+        16.739009400538094,
+        2.120217894117298,
+        79.8128156646177
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        28.574436097540463,
+        36.372297111354946,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc36": {
+      "material": "Brass",
+      "position": [
+        17.48686399381195,
+        1.6345554426376219,
+        80.85687904244085
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        21.588875036130634,
+        29.535201058570678,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc37": {
+      "material": "Brass",
+      "position": [
+        18.088533292236196,
+        1.2438268316470973,
+        82.02758312727896
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        15.509730808945484,
+        22.38005233170455,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc38": {
+      "material": "Brass",
+      "position": [
+        18.529202200857714,
+        0.9576530963022245,
+        83.2961012992192
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        10.035391303554974,
+        15.020430511570163,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyLeftArc39": {
+      "material": "Brass",
+      "position": [
+        18.79801998864998,
+        0.7830807837233698,
+        84.63119843089798
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        4.930263671602127,
+        7.538766772684212,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc00": {
+      "material": "Brass",
+      "position": [
+        35.78836746952246,
+        -10.255591556381487,
+        86.0
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -0.0,
+        -0.0,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc01": {
+      "material": "Brass",
+      "position": [
+        35.69801998864998,
+        -10.196919216276632,
+        87.36880156910202
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -4.930263671602118,
+        -7.538766772684199,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc02": {
+      "material": "Brass",
+      "position": [
+        35.42920220085771,
+        -10.022346903697777,
+        88.70389870078078
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -10.035391303554965,
+        -15.02043051157015,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc03": {
+      "material": "Brass",
+      "position": [
+        34.9885332922362,
+        -9.736173168352904,
+        89.97241687272104
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -15.509730808945477,
+        -22.38005233170454,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc04": {
+      "material": "Brass",
+      "position": [
+        34.38686399381195,
+        -9.345444557362379,
+        91.14312095755913
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -21.58887503613062,
+        -29.535201058570667,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc05": {
+      "material": "Brass",
+      "position": [
+        33.6390094005381,
+        -8.859782105882703,
+        92.18718433538228
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -28.574436097540445,
+        -36.37229711135493,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc06": {
+      "material": "Brass",
+      "position": [
+        32.76338417448814,
+        -8.291144435290573,
+        93.0788987007808
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -36.856376051965455,
+        -42.72644055357058,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc07": {
+      "material": "Brass",
+      "position": [
+        31.781549114760935,
+        -7.6535332922361965,
+        93.79630708664821
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -46.90778262276288,
+        -48.35366652262841,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc08": {
+      "material": "Brass",
+      "position": [
+        30.71768025905072,
+        -6.962648779171635,
+        94.32174451758259
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -59.180625104637436,
+        -52.90372166179458,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc09": {
+      "material": "Brass",
+      "position": [
+        29.597973589363377,
+        -6.23550276572278,
+        94.64227298020745
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -73.78523857375818,
+        -55.92911742296757,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc10": {
+      "material": "Brass",
+      "position": [
+        28.45,
+        -5.49,
+        94.75
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -90.0,
+        -57.00000000000001,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc11": {
+      "material": "Brass",
+      "position": [
+        27.30202641063662,
+        -4.7444972342772225,
+        94.64227298020745
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -106.2147614262418,
+        -55.92911742296757,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc12": {
+      "material": "Brass",
+      "position": [
+        26.182319740949282,
+        -4.017351220828366,
+        94.3217445175826
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -120.81937489536256,
+        -52.903721661794584,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc13": {
+      "material": "Brass",
+      "position": [
+        25.118450885239064,
+        -3.3264667077638044,
+        93.79630708664821
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -133.09221737723712,
+        -48.35366652262841,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc14": {
+      "material": "Brass",
+      "position": [
+        24.136615825511864,
+        -2.6888555647094283,
+        93.0788987007808
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -143.14362394803456,
+        -42.72644055357058,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc15": {
+      "material": "Brass",
+      "position": [
+        23.260990599461902,
+        -2.1202178941172978,
+        92.18718433538228
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -151.42556390245954,
+        -36.37229711135493,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc16": {
+      "material": "Brass",
+      "position": [
+        22.51313600618805,
+        -1.6345554426376219,
+        91.14312095755915
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -158.41112496386938,
+        -29.53520105857067,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc17": {
+      "material": "Brass",
+      "position": [
+        21.911466707763804,
+        -1.2438268316470973,
+        89.97241687272104
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -164.49026919105455,
+        -22.380052331704544,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc18": {
+      "material": "Brass",
+      "position": [
+        21.470797799142286,
+        -0.9576530963022245,
+        88.7038987007808
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -169.96460869644503,
+        -15.020430511570156,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc19": {
+      "material": "Brass",
+      "position": [
+        21.20198001135002,
+        -0.7830807837233698,
+        87.36880156910202
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -175.06973632839788,
+        -7.538766772684204,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc20": {
+      "material": "Brass",
+      "position": [
+        21.11163253047754,
+        -0.724408443618513,
+        86.0
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        -180.0,
+        -5.884707572510183e-15,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc21": {
+      "material": "Brass",
+      "position": [
+        21.20198001135002,
+        -0.7830807837233689,
+        84.63119843089798
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        175.06973632839788,
+        7.538766772684193,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc22": {
+      "material": "Brass",
+      "position": [
+        21.470797799142286,
+        -0.9576530963022227,
+        83.29610129921922
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        169.96460869644505,
+        15.020430511570124,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc23": {
+      "material": "Brass",
+      "position": [
+        21.911466707763804,
+        -1.2438268316470964,
+        82.02758312727897
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        164.49026919105455,
+        22.380052331704537,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc24": {
+      "material": "Brass",
+      "position": [
+        22.51313600618805,
+        -1.6345554426376214,
+        80.85687904244087
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        158.41112496386938,
+        29.535201058570667,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc25": {
+      "material": "Brass",
+      "position": [
+        23.260990599461902,
+        -2.120217894117297,
+        79.81281566461772
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        151.42556390245957,
+        36.37229711135493,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc26": {
+      "material": "Brass",
+      "position": [
+        24.13661582551186,
+        -2.6888555647094274,
+        78.92110129921922
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        143.14362394803456,
+        42.726440553570576,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc27": {
+      "material": "Brass",
+      "position": [
+        25.118450885239064,
+        -3.3264667077638035,
+        78.20369291335179
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        133.09221737723715,
+        48.353666522628394,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc28": {
+      "material": "Brass",
+      "position": [
+        26.18231974094928,
+        -4.017351220828365,
+        77.67825548241741
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        120.81937489536256,
+        52.90372166179458,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc29": {
+      "material": "Brass",
+      "position": [
+        27.302026410636618,
+        -4.744497234277221,
+        77.35772701979255
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        106.21476142624185,
+        55.929117422967565,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc30": {
+      "material": "Brass",
+      "position": [
+        28.45,
+        -5.489999999999999,
+        77.25
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        90.00000000000003,
+        57.00000000000001,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc31": {
+      "material": "Brass",
+      "position": [
+        29.597973589363377,
+        -6.235502765722779,
+        77.35772701979255
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        73.7852385737582,
+        55.92911742296757,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc32": {
+      "material": "Brass",
+      "position": [
+        30.717680259050717,
+        -6.9626487791716345,
+        77.6782554824174
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        59.180625104637464,
+        52.903721661794584,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc33": {
+      "material": "Brass",
+      "position": [
+        31.781549114760935,
+        -7.653533292236196,
+        78.20369291335179
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        46.90778262276289,
+        48.35366652262841,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc34": {
+      "material": "Brass",
+      "position": [
+        32.76338417448814,
+        -8.29114443529057,
+        78.9211012992192
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        36.85637605196547,
+        42.7264405535706,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc35": {
+      "material": "Brass",
+      "position": [
+        33.63900940053809,
+        -8.859782105882703,
+        79.8128156646177
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        28.574436097540463,
+        36.372297111354946,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc36": {
+      "material": "Brass",
+      "position": [
+        34.38686399381195,
+        -9.345444557362379,
+        80.85687904244085
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        21.588875036130634,
+        29.535201058570678,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc37": {
+      "material": "Brass",
+      "position": [
+        34.9885332922362,
+        -9.736173168352902,
+        82.02758312727896
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        15.509730808945484,
+        22.38005233170455,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc38": {
+      "material": "Brass",
+      "position": [
+        35.42920220085771,
+        -10.022346903697777,
+        83.2961012992192
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        10.035391303554974,
+        15.020430511570163,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyRightArc39": {
+      "material": "Brass",
+      "position": [
+        35.698019988649975,
+        -10.19691921627663,
+        84.63119843089798
+      ],
+      "dimensions": [
+        4.1,
+        4.1,
+        1.7199568674117587
+      ],
+      "rotation": [
+        4.930263671602127,
+        7.538766772684212,
+        0
+      ],
+      "shape": "cylinder"
+    },
+    "KeyBridge": {
+      "material": "Gold",
+      "position": [
+        20,
+        0,
+        81
+      ],
+      "dimensions": [
+        8,
+        5,
+        10
+      ],
+      "rotation": [
+        0,
+        0,
+        -33
+      ],
+      "shape": "sphere"
+    }
+  },
+  "camera": {
+    "eye": [
+      -126,
+      -200,
+      111
+    ],
+    "target": [
+      4,
+      0,
+      46
+    ],
+    "span": 131
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -95,
+        -100,
+        170
+      ],
+      "size": 95,
+      "power": 76000,
+      "color": "#FFF3DF"
+    },
+    "fill": {
+      "position": [
+        90,
+        -65,
+        107
+      ],
+      "size": 72,
+      "power": 35000,
+      "color": "#D8F3FF"
+    },
+    "rim": {
+      "position": [
+        38,
+        85,
+        145
+      ],
+      "size": 70,
+      "power": 83000,
+      "color": "#FFF4DC"
+    }
+  },
+  "exposure": 0.8
+}

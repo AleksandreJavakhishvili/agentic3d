@@ -10,14 +10,14 @@ try {
   page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(url)
   assert.equal(await page.locator('#sculta tbody tr').count(), 5)
-  assert.equal(await page.locator('#compare table').count(), 4)
+  assert.equal(await page.locator('#compare table').count(), 5)
   for (const width of [320, 390, 820, 1360]) {
     await page.setViewportSize({ width, height: 840 })
     assert.ok(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
       String(width),
     )
-    for (const id of ['squat', 'portrait', 'gesture']) {
+    for (const id of ['squat', 'portrait', 'songbird', 'gesture']) {
       const button = page.locator(`[aria-controls="${id}"]`)
       await button.click()
       assert.equal(await button.getAttribute('aria-pressed'), 'true')
@@ -27,7 +27,7 @@ try {
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
         id + ' ' + width,
       )
-      if (width === 820 && id !== 'portrait') {
+      if (width === 820 && ['gesture', 'squat'].includes(id)) {
         await page.locator('#' + id + ' video').evaluate(async (el) => {
           await el.play()
           el.pause()

@@ -1199,6 +1199,8 @@ Set `rounding` from 1–12 for perimeter sampling and `steps` from 1–16 for in
 
 A `lathe` revolves a profile of 2–128 radius and height pairs around Z. Only endpoints may touch the axis. Open ends close to the axis automatically. For example, `{"kind":"lathe","profile":[[12,0],[10,4],[6,6]],"segments":96}` makes a tapered solid. Use 8–256 segments (default 96).
 
+For a ring, sleeve or open winding key, set `closed:true`. The last profile point connects directly to the first, keeping the central opening clear. Use a simple outline of 3–128 positive-radius points without repeating the first point. Either winding works. For example, `{"kind":"lathe","closed":true,"profile":[[5,-1],[7,-1],[7,1],[5,1]]}` makes a hollow sleeve. Set the procedural part dimensions to [14,14,2] to retain those proportions. See the [songbird keys](../benchmarks/songbird/README.md#follow-up--hollow-geometry).
+
 Define a named shape such as `{"kind":"roundedBox","size":[118,78,6],"radius":2,"segments":3}` under `shapes`. Set the part's shape to `procedural`, its asset to the shape name and its dimensions to the desired final size. Matching dimensions preserve the authored radius. The default is a unit cube with radius 0.1 and five segments. Use 1–16 segments and a radius strictly below half the shortest side. The generator rejects collapsed vertices at mesh precision. In Moon Orchard the rounded base is visual geometry. A separate box supplies the physical deck.
 
 ## Extrude a polygon with holes

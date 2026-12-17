@@ -11,6 +11,8 @@ pub(in crate::scene) fn segments() -> u32 {
 #[serde(deny_unknown_fields)]
 pub(in crate::scene) struct Lathe {
     profile: Vec<[f64; 2]>,
+    #[serde(default)]
+    closed: bool,
     #[serde(default = "segments")]
     segments: u32,
 }
@@ -33,15 +35,21 @@ impl Lathe {
         {
             return Err("Invalid lathe profile or segment count".into());
         }
-        if p[1..p.len() - 1].iter().any(|v| v[0] == 0.) {
-            return Err("Only profile ends can touch the axis".into());
-        }
-        if p[0][0] > 0. {
-            p.insert(0, [0., p[0][1]])
-        }
-        let last = *p.last().unwrap();
-        if last[0] > 0. {
-            p.push([0., last[1]])
+        if self.closed {
+            if p.len() < 3 || p.iter().any(|v| v[0] == 0.) {
+                return Err("Closed lathe needs at least three vertices off the axis".into());
+            }
+        } else {
+            if p[1..p.len() - 1].iter().any(|v| v[0] == 0.) {
+                return Err("Only profile ends can touch the axis".into());
+            }
+            if p[0][0] > 0. {
+                p.insert(0, [0., p[0][1]])
+            }
+            let last = *p.last().unwrap();
+            if last[0] > 0. {
+                p.push([0., last[1]])
+            }
         }
         let p = crate::scene::extrude::outline(p)?;
         let mut positions = Vec::new();
@@ -54,8 +62,8 @@ impl Lathe {
                 positions.extend([0., 0., z]);
                 normals.extend([0., 0., if i == 0 { -1. } else { 1. }]);
             } else {
-                let a = tangent(p[i - 1], p[i]);
-                let b = tangent(p[i], p[i + 1]);
+                let a = tangent(p[(i + p.len() - 1) % p.len()], p[i]);
+                let b = tangent(p[i], p[(i + 1) % p.len()]);
                 let [dr, dz] = tangent([0.; 2], [a[0] + b[0], a[1] + b[1]]);
                 for j in 0..n {
                     let (y, x) = (TAU * f64::from(j) / f64::from(n)).sin_cos();
@@ -69,6 +77,9 @@ impl Lathe {
                 super::bridge(&mut indices, (previous, before), (start, after));
             }
             previous = start;
+        }
+        if self.closed {
+            super::bridge(&mut indices, (previous, n), (0, n));
         }
         Asset {
             positions,
@@ -88,6 +99,7 @@ mod tests {
         let mut shape = Lathe {
             profile: vec![[2., 0.], [1., 3.]],
             segments: 13,
+            closed: false,
         };
         let mesh = shape.geometry().unwrap();
         assert_eq!(mesh.positions.len(), 28);
@@ -106,6 +118,39 @@ mod tests {
         assert_eq!(reversed.normals, mesh.normals);
     }
     #[test]
+    fn annulus_keeps_the_bore_and_wraps_both_seams() {
+        let mut shape = Lathe {
+            profile: vec![[1., -1.], [2., -1.], [2., 1.], [1., 1.]],
+            segments: 16,
+            closed: true,
+        };
+        let mesh = shape.geometry().unwrap();
+        assert_eq!(mesh.positions.len(), 64);
+        assert_eq!(mesh.indices.len(), 128 * 3);
+        let mut edges = std::collections::HashSet::new();
+        for t in mesh.indices.chunks_exact(3) {
+            for i in 0..3 {
+                assert!(edges.insert((t[i], t[(i + 1) % 3])));
+            }
+        }
+        assert!(edges.iter().all(|&(a, b)| edges.contains(&(b, a))));
+        for (i, p) in mesh.positions.iter().enumerate() {
+            let r = p[0].hypot(p[1]);
+            assert!(r > 0.24);
+            let n = mesh.normals[i];
+            assert_eq!(p[0] * n[0] + p[1] * n[1] > 0., r > 0.4);
+        }
+        shape.profile.reverse();
+        let reversed = shape.geometry().unwrap();
+        assert_eq!(reversed.positions, mesh.positions);
+        assert_eq!(reversed.normals, mesh.normals);
+        shape.profile[0][0] = 0.;
+        assert!(shape.geometry().is_err());
+        shape.profile = vec![[1., 0.], [2., 1.]];
+        assert!(shape.geometry().is_err());
+    }
+
+    #[test]
     fn reject_bad_profiles() {
         for profile in [
             vec![],
@@ -116,6 +161,7 @@ mod tests {
         ] {
             assert!(Lathe {
                 profile,
+                closed: false,
                 segments: 8
             }
             .geometry()

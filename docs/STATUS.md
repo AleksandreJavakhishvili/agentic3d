@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Songbird creation and revision](../benchmarks/songbird/README.md) compared two fresh agent pairs. Both reviewers preferred Blender in both pairs. Agentic3D finished sooner, with higher uncached input. The follow-up added closed lathe profiles and verified two hollow key assemblies.
+
 [Combined preview delivery](../benchmarks/combine/README.md) preserves selected authored fields from two verified previews and retraces the result. The first trial cost 7.7% more total tokens. With effective settings in the receipt, a fresh trial used 7.8% fewer median total tokens than its baseline. All 16 pendant deliveries matched the reference.
 
 [Approved preview delivery](../benchmarks/scale/README.md) used 14.1% fewer median total tokens and 10.2% less elapsed time across eight fresh sessions. All agents delivered identical editable scenes, GLBs and PNGs. The trial covered one lamp design.

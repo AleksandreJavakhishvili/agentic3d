@@ -39,6 +39,7 @@ const blend = z.strictObject({
 export type Blend = z.output<typeof blend>
 const lathe = z.strictObject({
   kind: z.literal('lathe'),
+  closed: z.boolean().optional(),
   profile: z
     .array(z.tuple([z.number().min(0).max(10000), coord]))
     .min(2)
@@ -187,8 +188,15 @@ function outline(points: Vector2[]) {
   return ShapeUtils.isClockWise(points) ? points.reverse() : points
 }
 
-function profile({ profile }: z.output<typeof lathe>) {
+function profile({ profile, closed }: z.output<typeof lathe>) {
   const p = profile.map((v) => new Vector2(...v))
+  if (closed) {
+    requireShape(
+      p.length >= 3 && p.every((v) => v.x > 0),
+      'Closed lathe needs at least three vertices off the axis',
+    )
+    return outline(p)
+  }
   requireShape(
     p.slice(1, -1).every((v) => v.x > 0),
     'Only profile ends can touch the axis',
@@ -595,10 +603,11 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
     }
     case 'lathe': {
       const p = profile(shape)
-      let prev: number[] = []
+      let prev: number[] = [],
+        first: number[] = []
       p.forEach((a, i) => {
-        const before = difference(a, p[i - 1] ?? a).normalize()
-        const after = difference(p[i + 1] ?? a, a).normalize()
+        const before = difference(a, p[(i + p.length - 1) % p.length]).normalize()
+        const after = difference(p[(i + 1) % p.length], a).normalize()
         const t = before.add(after).normalize()
         const ring =
           a.x === 0
@@ -607,8 +616,10 @@ export function shapeGeometry(shape: z.output<typeof shapeSchema>): Geometry {
                 vertex(new Vector3(a.x * x, a.x * y, a.y), new Vector3(t.y * x, t.y * y, -t.x)),
               )
         if (i) bridge(prev, ring)
+        else first = ring
         prev = ring
       })
+      if (shape.closed) bridge(prev, first)
       break
     }
     case 'plate':

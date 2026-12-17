@@ -1,0 +1,3035 @@
+{
+  "version": 1,
+  "name": "Laguna",
+  "generator": "assembly",
+  "parameters": {},
+  "materials": {
+    "lagoon": {
+      "kind": "matte",
+      "color": "#087F85",
+      "roughness": 0.19
+    },
+    "deep": {
+      "kind": "matte",
+      "color": "#064657",
+      "roughness": 0.22
+    },
+    "jade": {
+      "kind": "matte",
+      "color": "#15A6A2",
+      "roughness": 0.21
+    },
+    "foam": {
+      "kind": "matte",
+      "color": "#66D1BE",
+      "roughness": 0.24
+    },
+    "ivory": {
+      "kind": "matte",
+      "color": "#FFE7B6",
+      "roughness": 0.29
+    },
+    "bill": {
+      "kind": "matte",
+      "color": "#FF7919",
+      "roughness": 0.21
+    },
+    "mandarin": {
+      "kind": "matte",
+      "color": "#DD4A10",
+      "roughness": 0.23
+    },
+    "brass": {
+      "kind": "metal",
+      "color": "#F4B74F",
+      "roughness": 0.22
+    },
+    "honey": {
+      "kind": "metal",
+      "color": "#AE601C",
+      "roughness": 0.29
+    },
+    "ink": {
+      "kind": "matte",
+      "color": "#071822",
+      "roughness": 0.13
+    },
+    "shine": {
+      "kind": "matte",
+      "color": "#FFFFFF",
+      "roughness": 0.12
+    },
+    "paper": {
+      "kind": "matte",
+      "color": "#FFF9F1",
+      "roughness": 0.8
+    }
+  },
+  "shapes": {
+    "beak": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -7
+        ],
+        [
+          6,
+          -7
+        ],
+        [
+          7,
+          -6
+        ],
+        [
+          7.2,
+          -4
+        ],
+        [
+          6.8,
+          -2
+        ],
+        [
+          5.6,
+          1
+        ],
+        [
+          3.8,
+          4
+        ],
+        [
+          1.6,
+          6.4
+        ],
+        [
+          0.7,
+          6.9
+        ],
+        [
+          0,
+          7
+        ]
+      ],
+      "segments": 80
+    }
+  },
+  "parts": {
+    "studio": {
+      "shape": "box",
+      "material": "paper",
+      "position": [
+        0,
+        0,
+        -1
+      ],
+      "dimensions": [
+        3000,
+        3000,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "body": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [
+        0,
+        0,
+        42
+      ],
+      "dimensions": [
+        84,
+        64,
+        62
+      ],
+      "rotation": [
+        0,
+        12,
+        0
+      ]
+    },
+    "bib": {
+      "shape": "sphere",
+      "material": "ivory",
+      "position": [
+        -15,
+        0,
+        41
+      ],
+      "dimensions": [
+        59,
+        57,
+        58
+      ],
+      "rotation": [
+        0,
+        12,
+        0
+      ]
+    },
+    "head": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [
+        -23,
+        0,
+        70
+      ],
+      "dimensions": [
+        55,
+        54,
+        54
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bill0": {
+      "shape": "procedural",
+      "material": "bill",
+      "position": [
+        -50,
+        0,
+        65
+      ],
+      "dimensions": [
+        6.8,
+        15,
+        16
+      ],
+      "rotation": [
+        0,
+        -94,
+        0
+      ],
+      "asset": "beak"
+    },
+    "bill1": {
+      "shape": "procedural",
+      "material": "mandarin",
+      "position": [
+        -49,
+        0,
+        61.8
+      ],
+      "dimensions": [
+        4.8,
+        13,
+        13
+      ],
+      "rotation": [
+        0,
+        -83,
+        0
+      ],
+      "asset": "beak"
+    },
+    "nearrecess": {
+      "shape": "sphere",
+      "material": "deep",
+      "position": [
+        -41.382,
+        -18.381999999999998,
+        73
+      ],
+      "dimensions": [
+        15,
+        15,
+        2.4
+      ],
+      "rotation": [
+        45,
+        -90,
+        0
+      ]
+    },
+    "nearbezel": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -42.018299999999996,
+        -19.018299999999996,
+        73
+      ],
+      "dimensions": [
+        13.7,
+        13.7,
+        1.7
+      ],
+      "rotation": [
+        45,
+        -90,
+        0
+      ]
+    },
+    "nearpupil": {
+      "shape": "sphere",
+      "material": "ink",
+      "position": [
+        -42.5132,
+        -19.5132,
+        73
+      ],
+      "dimensions": [
+        11.8,
+        11.8,
+        5.6
+      ],
+      "rotation": [
+        45,
+        -90,
+        0
+      ]
+    },
+    "nearglint": {
+      "shape": "sphere",
+      "material": "shine",
+      "position": [
+        -45.37655,
+        -19.972749999999998,
+        75
+      ],
+      "dimensions": [
+        2.45,
+        2.45,
+        2.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "nearspark": {
+      "shape": "sphere",
+      "material": "shine",
+      "position": [
+        -43.00809999999999,
+        -22.4119,
+        72.35
+      ],
+      "dimensions": [
+        1.05,
+        1.05,
+        1.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "nearrectrix": {
+      "shape": "sphere",
+      "material": "deep",
+      "position": [
+        48,
+        -9,
+        45
+      ],
+      "dimensions": [
+        47,
+        15,
+        9
+      ],
+      "rotation": [
+        0,
+        -21,
+        -15
+      ]
+    },
+    "neartailInlay": {
+      "shape": "sphere",
+      "material": "jade",
+      "position": [
+        51,
+        -10,
+        48
+      ],
+      "dimensions": [
+        38,
+        12,
+        6
+      ],
+      "rotation": [
+        0,
+        -21,
+        -15
+      ]
+    },
+    "nearwingBase": {
+      "shape": "sphere",
+      "material": "deep",
+      "position": [
+        7,
+        -27,
+        43
+      ],
+      "dimensions": [
+        59,
+        13,
+        35
+      ],
+      "rotation": [
+        0,
+        7,
+        8
+      ]
+    },
+    "nearprimary0": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [
+        15,
+        -29,
+        34
+      ],
+      "dimensions": [
+        44,
+        10,
+        12
+      ],
+      "rotation": [
+        0,
+        12,
+        14
+      ]
+    },
+    "nearprimary1": {
+      "shape": "sphere",
+      "material": "jade",
+      "position": [
+        18,
+        -29,
+        41
+      ],
+      "dimensions": [
+        49,
+        10,
+        12
+      ],
+      "rotation": [
+        0,
+        4,
+        14
+      ]
+    },
+    "nearprimary2": {
+      "shape": "sphere",
+      "material": "foam",
+      "position": [
+        17,
+        -29,
+        48
+      ],
+      "dimensions": [
+        52,
+        10,
+        12
+      ],
+      "rotation": [
+        0,
+        -4,
+        14
+      ]
+    },
+    "nearmantle": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [
+        -2,
+        -33,
+        46
+      ],
+      "dimensions": [
+        36,
+        15,
+        29
+      ],
+      "rotation": [
+        0,
+        12,
+        2
+      ]
+    },
+    "nearfleck0": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -5,
+        -40.24,
+        48
+      ],
+      "dimensions": [
+        4,
+        1.2,
+        1.7
+      ],
+      "rotation": [
+        0,
+        28,
+        0
+      ]
+    },
+    "nearfleck1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -1,
+        -40.24,
+        46
+      ],
+      "dimensions": [
+        4,
+        1.2,
+        1.7
+      ],
+      "rotation": [
+        0,
+        28,
+        0
+      ]
+    },
+    "nearfleck2": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        3,
+        -40.24,
+        44
+      ],
+      "dimensions": [
+        4,
+        1.2,
+        1.7
+      ],
+      "rotation": [
+        0,
+        28,
+        0
+      ]
+    },
+    "nearleg": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        -5,
+        -13,
+        12
+      ],
+      "dimensions": [
+        5,
+        5,
+        19
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "nearcuff": {
+      "shape": "cylinder",
+      "material": "honey",
+      "position": [
+        -5,
+        -13,
+        6
+      ],
+      "dimensions": [
+        7,
+        7,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "nearheel": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -4,
+        -13,
+        3.1
+      ],
+      "dimensions": [
+        19,
+        11,
+        6.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "neartoe-1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -12,
+        -17,
+        2.65
+      ],
+      "dimensions": [
+        20,
+        5.8,
+        5.3
+      ],
+      "rotation": [
+        0,
+        0,
+        19
+      ]
+    },
+    "neartoe0": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -12,
+        -13,
+        2.65
+      ],
+      "dimensions": [
+        24,
+        5.8,
+        5.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "neartoe1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -12,
+        -9,
+        2.65
+      ],
+      "dimensions": [
+        20,
+        5.8,
+        5.3
+      ],
+      "rotation": [
+        0,
+        0,
+        -19
+      ]
+    },
+    "farrecess": {
+      "shape": "sphere",
+      "material": "deep",
+      "position": [
+        -41.382,
+        18.381999999999998,
+        73
+      ],
+      "dimensions": [
+        15,
+        15,
+        2.4
+      ],
+      "rotation": [
+        -45,
+        -90,
+        0
+      ]
+    },
+    "farbezel": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -42.018299999999996,
+        19.018299999999996,
+        73
+      ],
+      "dimensions": [
+        13.7,
+        13.7,
+        1.7
+      ],
+      "rotation": [
+        -45,
+        -90,
+        0
+      ]
+    },
+    "farpupil": {
+      "shape": "sphere",
+      "material": "ink",
+      "position": [
+        -42.5132,
+        19.5132,
+        73
+      ],
+      "dimensions": [
+        11.8,
+        11.8,
+        5.6
+      ],
+      "rotation": [
+        -45,
+        -90,
+        0
+      ]
+    },
+    "farglint": {
+      "shape": "sphere",
+      "material": "shine",
+      "position": [
+        -45.37655,
+        19.972749999999998,
+        75
+      ],
+      "dimensions": [
+        2.45,
+        2.45,
+        2.45
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "farspark": {
+      "shape": "sphere",
+      "material": "shine",
+      "position": [
+        -43.00809999999999,
+        22.4119,
+        72.35
+      ],
+      "dimensions": [
+        1.05,
+        1.05,
+        1.05
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "farrectrix": {
+      "shape": "sphere",
+      "material": "deep",
+      "position": [
+        48,
+        9,
+        45
+      ],
+      "dimensions": [
+        47,
+        15,
+        9
+      ],
+      "rotation": [
+        0,
+        -21,
+        15
+      ]
+    },
+    "fartailInlay": {
+      "shape": "sphere",
+      "material": "jade",
+      "position": [
+        51,
+        10,
+        48
+      ],
+      "dimensions": [
+        38,
+        12,
+        6
+      ],
+      "rotation": [
+        0,
+        -21,
+        15
+      ]
+    },
+    "farwingBase": {
+      "shape": "sphere",
+      "material": "deep",
+      "position": [
+        7,
+        27,
+        43
+      ],
+      "dimensions": [
+        59,
+        13,
+        35
+      ],
+      "rotation": [
+        0,
+        7,
+        -8
+      ]
+    },
+    "farprimary0": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [
+        15,
+        29,
+        34
+      ],
+      "dimensions": [
+        44,
+        10,
+        12
+      ],
+      "rotation": [
+        0,
+        12,
+        -14
+      ]
+    },
+    "farprimary1": {
+      "shape": "sphere",
+      "material": "jade",
+      "position": [
+        18,
+        29,
+        41
+      ],
+      "dimensions": [
+        49,
+        10,
+        12
+      ],
+      "rotation": [
+        0,
+        4,
+        -14
+      ]
+    },
+    "farprimary2": {
+      "shape": "sphere",
+      "material": "foam",
+      "position": [
+        17,
+        29,
+        48
+      ],
+      "dimensions": [
+        52,
+        10,
+        12
+      ],
+      "rotation": [
+        0,
+        -4,
+        -14
+      ]
+    },
+    "farmantle": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [
+        -2,
+        33,
+        46
+      ],
+      "dimensions": [
+        36,
+        15,
+        29
+      ],
+      "rotation": [
+        0,
+        12,
+        -2
+      ]
+    },
+    "farfleck0": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -5,
+        40.24,
+        48
+      ],
+      "dimensions": [
+        4,
+        1.2,
+        1.7
+      ],
+      "rotation": [
+        0,
+        28,
+        0
+      ]
+    },
+    "farfleck1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -1,
+        40.24,
+        46
+      ],
+      "dimensions": [
+        4,
+        1.2,
+        1.7
+      ],
+      "rotation": [
+        0,
+        28,
+        0
+      ]
+    },
+    "farfleck2": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        3,
+        40.24,
+        44
+      ],
+      "dimensions": [
+        4,
+        1.2,
+        1.7
+      ],
+      "rotation": [
+        0,
+        28,
+        0
+      ]
+    },
+    "farleg": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        -5,
+        13,
+        12
+      ],
+      "dimensions": [
+        5,
+        5,
+        19
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "farcuff": {
+      "shape": "cylinder",
+      "material": "honey",
+      "position": [
+        -5,
+        13,
+        6
+      ],
+      "dimensions": [
+        7,
+        7,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "farheel": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -4,
+        13,
+        3.1
+      ],
+      "dimensions": [
+        19,
+        11,
+        6.2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "fartoe-1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -12,
+        9,
+        2.65
+      ],
+      "dimensions": [
+        20,
+        5.8,
+        5.3
+      ],
+      "rotation": [
+        0,
+        0,
+        19
+      ]
+    },
+    "fartoe0": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -12,
+        13,
+        2.65
+      ],
+      "dimensions": [
+        24,
+        5.8,
+        5.3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "fartoe1": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        -12,
+        17,
+        2.65
+      ],
+      "dimensions": [
+        20,
+        5.8,
+        5.3
+      ],
+      "rotation": [
+        0,
+        0,
+        -19
+      ]
+    },
+    "train": {
+      "shape": "sphere",
+      "material": "lagoon",
+      "position": [
+        52,
+        0,
+        50
+      ],
+      "dimensions": [
+        49,
+        15,
+        9
+      ],
+      "rotation": [
+        0,
+        -27,
+        0
+      ]
+    },
+    "spindle": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        26,
+        -7,
+        69
+      ],
+      "dimensions": [
+        5.5,
+        5.5,
+        35
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "socket": {
+      "shape": "cylinder",
+      "material": "honey",
+      "position": [
+        26,
+        -7,
+        58
+      ],
+      "dimensions": [
+        12,
+        12,
+        7
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "flange": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        26,
+        -7,
+        62
+      ],
+      "dimensions": [
+        11,
+        11,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "neck": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        26,
+        -7,
+        64
+      ],
+      "dimensions": [
+        8,
+        8,
+        2
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "stop": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        26,
+        -7,
+        80
+      ],
+      "dimensions": [
+        8,
+        8,
+        3
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bridge": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        26,
+        -7,
+        87
+      ],
+      "dimensions": [
+        8,
+        6,
+        14
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_0": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        24.999694132471006,
+        -6.350218476992488,
+        90.08056951330303
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.259804975912662
+      ],
+      "rotation": [
+        -4.079249473878153,
+        -6.303136944539387,
+        0
+      ]
+    },
+    "bow_-1_0_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        25.119049999999998,
+        -6.42775,
+        89.0
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_1": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        24.530404567482233,
+        -6.045376030128506,
+        92.16806951330302
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.259938397076539
+      ],
+      "rotation": [
+        -12.037276374936344,
+        -19.16362654787242,
+        0
+      ]
+    },
+    "bow_-1_1_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        24.88033826494201,
+        -6.272686953984977,
+        91.16113902660605
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_2": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        23.623806745820993,
+        -5.4564656453783575,
+        94.03967081145383
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260169469992466
+      ],
+      "rotation": [
+        -19.37301370664452,
+        -32.77292194607931,
+        0
+      ]
+    },
+    "bow_-1_2_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        24.180470870022454,
+        -5.8180651062720345,
+        93.175
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_3": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        22.34168381080977,
+        -4.62362059224234,
+        95.56782687225386
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260436259549303
+      ],
+      "rotation": [
+        -25.610366156546963,
+        -47.554796851658146,
+        0
+      ]
+    },
+    "bow_-1_3_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        23.067142621619535,
+        -5.0948661844846805,
+        94.90434162290767
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_4": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        20.771410321661236,
+        -3.6035978847501475,
+        96.64839638555688
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260667279709576
+      ],
+      "rotation": [
+        -30.219309032345986,
+        -63.72448712994421,
+        0
+      ]
+    },
+    "bow_-1_4_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        21.616225,
+        -4.152375,
+        96.23131212160006
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_5": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        19.019997821661235,
+        -2.4659103847501473,
+        97.20774032475686
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260800648117796
+      ],
+      "rotation": [
+        -32.68952061001498,
+        -81.08209682294482,
+        0
+      ]
+    },
+    "bow_-1_5_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        19.92659564332247,
+        -3.0548207695002954,
+        97.06548064951372
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_6": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        17.206802178338762,
+        -1.2880896152498518,
+        97.20774032475686
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260800648117796
+      ],
+      "rotation": [
+        -32.68952061001499,
+        -98.9179031770552,
+        0
+      ]
+    },
+    "bow_-1_6_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        18.1134,
+        -1.8769999999999998,
+        97.35
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_7": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        15.455389678338763,
+        -0.1504021152498516,
+        96.6483963855569
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2606672797095677
+      ],
+      "rotation": [
+        -30.219309032346107,
+        -116.27551287005545,
+        0
+      ]
+    },
+    "bow_-1_7_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        16.300204356677526,
+        -0.6991792304997038,
+        97.06548064951372
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_8": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        13.885116189190231,
+        0.8696205922423412,
+        95.56782687225387
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260436259549313
+      ],
+      "rotation": [
+        -25.610366156546856,
+        -132.44520314834213,
+        0
+      ]
+    },
+    "bow_-1_8_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        14.610575,
+        0.3983750000000006,
+        96.23131212160007
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_9": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        12.602993254179005,
+        1.7024656453783589,
+        94.03967081145383
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2601694699924653
+      ],
+      "rotation": [
+        -19.373013706644528,
+        -147.22707805392074,
+        0
+      ]
+    },
+    "bow_-1_9_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        13.159657378380464,
+        1.3408661844846819,
+        94.90434162290767
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_10": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        11.696395432517768,
+        2.2913760301285064,
+        92.16806951330302
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2599383970765383
+      ],
+      "rotation": [
+        -12.0372763749363,
+        -160.83637345212765,
+        0
+      ]
+    },
+    "bow_-1_10_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        12.046329129977547,
+        2.064065106272036,
+        93.175
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_11": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        11.227105867528996,
+        2.5962184769924885,
+        90.08056951330303
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2598049759126626
+      ],
+      "rotation": [
+        -4.079249473878176,
+        -173.6968630554605,
+        0
+      ]
+    },
+    "bow_-1_11_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        11.346461735057991,
+        2.518686953984977,
+        91.16113902660605
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_12": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        11.227105867528994,
+        2.5962184769924894,
+        87.91943048669697
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.259804975912662
+      ],
+      "rotation": [
+        4.0792494738781295,
+        173.69686305546062,
+        0
+      ]
+    },
+    "bow_-1_12_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        11.107750000000001,
+        2.67375,
+        89.0
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_13": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        11.696395432517768,
+        2.2913760301285073,
+        85.83193048669698
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2599383970765397
+      ],
+      "rotation": [
+        12.03727637493634,
+        160.83637345212753,
+        0
+      ]
+    },
+    "bow_-1_13_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        11.346461735057987,
+        2.5186869539849788,
+        86.83886097339395
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_14": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        12.602993254179005,
+        1.7024656453783598,
+        83.96032918854617
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260169469992464
+      ],
+      "rotation": [
+        19.373013706644493,
+        147.2270780539208,
+        0
+      ]
+    },
+    "bow_-1_14_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        12.046329129977547,
+        2.064065106272036,
+        84.825
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_15": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        13.88511618919023,
+        0.869620592242343,
+        82.43217312774614
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260436259549303
+      ],
+      "rotation": [
+        25.610366156546984,
+        132.44520314834185,
+        0
+      ]
+    },
+    "bow_-1_15_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        13.159657378380462,
+        1.3408661844846836,
+        83.09565837709233
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_16": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        15.455389678338761,
+        -0.1504021152498507,
+        81.35160361444312
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2606672797095766
+      ],
+      "rotation": [
+        30.219309032346025,
+        116.2755128700558,
+        0
+      ]
+    },
+    "bow_-1_16_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        14.610574999999997,
+        0.39837500000000237,
+        81.76868787839994
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_17": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        17.206802178338762,
+        -1.2880896152498513,
+        80.79225967524314
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2608006481177956
+      ],
+      "rotation": [
+        32.689520610014974,
+        98.9179031770552,
+        0
+      ]
+    },
+    "bow_-1_17_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        16.300204356677526,
+        -0.6991792304997038,
+        80.93451935048628
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_18": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        19.019997821661235,
+        -2.4659103847501465,
+        80.79225967524314
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2608006481177956
+      ],
+      "rotation": [
+        32.68952061001495,
+        81.08209682294482,
+        0
+      ]
+    },
+    "bow_-1_18_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        18.1134,
+        -1.876999999999999,
+        80.65
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_19": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        20.771410321661236,
+        -3.6035978847501466,
+        81.35160361444312
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260667279709577
+      ],
+      "rotation": [
+        30.219309032346025,
+        63.72448712994421,
+        0
+      ]
+    },
+    "bow_-1_19_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        19.92659564332247,
+        -3.0548207695002936,
+        80.93451935048628
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_20": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        22.34168381080977,
+        -4.6236205922423395,
+        82.43217312774613
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2604362595492935
+      ],
+      "rotation": [
+        25.61036615654705,
+        47.55479685165845,
+        0
+      ]
+    },
+    "bow_-1_20_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        21.616225,
+        -4.152375,
+        81.76868787839994
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_21": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        23.623806745820993,
+        -5.456465645378356,
+        83.96032918854615
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260169469992475
+      ],
+      "rotation": [
+        19.373013706644386,
+        32.77292194607901,
+        0
+      ]
+    },
+    "bow_-1_21_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        23.067142621619535,
+        -5.09486618448468,
+        83.09565837709232
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_22": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        24.53040456748223,
+        -6.045376030128504,
+        85.83193048669698
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2599383970765397
+      ],
+      "rotation": [
+        12.037276374936388,
+        19.16362654787242,
+        0
+      ]
+    },
+    "bow_-1_22_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        24.18047087002245,
+        -5.818065106272032,
+        84.825
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_-1_23": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        24.999694132471003,
+        -6.350218476992488,
+        87.91943048669697
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2598049759126626
+      ],
+      "rotation": [
+        4.079249473878176,
+        6.303136944539481,
+        0
+      ]
+    },
+    "bow_-1_23_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        24.880338264942008,
+        -6.2726869539849766,
+        86.83886097339395
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_0": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        40.77289413247101,
+        -16.59621847699249,
+        90.08056951330303
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2598049759126617
+      ],
+      "rotation": [
+        -4.0792494738780825,
+        -6.303136944539294,
+        0
+      ]
+    },
+    "bow_1_0_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        40.89225,
+        -16.67375,
+        89.0
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_1": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        40.30360456748223,
+        -16.291376030128507,
+        92.16806951330302
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2599383970765414
+      ],
+      "rotation": [
+        -12.037276374936331,
+        -19.1636265478726,
+        0
+      ]
+    },
+    "bow_1_1_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        40.653538264942014,
+        -16.51868695398498,
+        91.16113902660605
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_2": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        39.39700674582099,
+        -15.702465645378359,
+        94.03967081145383
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2601694699924644
+      ],
+      "rotation": [
+        -19.373013706644535,
+        -32.77292194607922,
+        0
+      ]
+    },
+    "bow_1_2_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        39.95367087002245,
+        -16.064065106272036,
+        93.175
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_3": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        38.11488381080977,
+        -14.869620592242342,
+        95.56782687225386
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2604362595493
+      ],
+      "rotation": [
+        -25.61036615654699,
+        -47.554796851658075,
+        0
+      ]
+    },
+    "bow_1_3_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        38.840342621619534,
+        -15.340866184484682,
+        94.90434162290767
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_4": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        36.54461032166124,
+        -13.84959788475015,
+        96.64839638555688
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260667279709576
+      ],
+      "rotation": [
+        -30.219309032346004,
+        -63.72448712994421,
+        0
+      ]
+    },
+    "bow_1_4_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        37.389425,
+        -14.398375000000001,
+        96.23131212160006
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_5": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        34.79319782166124,
+        -12.711910384750148,
+        97.20774032475686
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2608006481177956
+      ],
+      "rotation": [
+        -32.689520610014974,
+        -81.08209682294482,
+        0
+      ]
+    },
+    "bow_1_5_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        35.699795643322474,
+        -13.300820769500296,
+        97.06548064951372
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_6": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        32.980002178338765,
+        -11.534089615249853,
+        97.20774032475686
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2608006481177965
+      ],
+      "rotation": [
+        -32.689520610015016,
+        -98.9179031770552,
+        0
+      ]
+    },
+    "bow_1_6_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        33.8866,
+        -12.123000000000001,
+        97.35
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_7": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        31.228589678338764,
+        -10.396402115249852,
+        96.6483963855569
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.26066727970957
+      ],
+      "rotation": [
+        -30.219309032346036,
+        -116.27551287005542,
+        0
+      ]
+    },
+    "bow_1_7_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        32.07340435667753,
+        -10.945179230499704,
+        97.06548064951372
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_8": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        29.65831618919023,
+        -9.37637940775766,
+        95.56782687225387
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2604362595493113
+      ],
+      "rotation": [
+        -25.610366156546853,
+        -132.44520314834216,
+        0
+      ]
+    },
+    "bow_1_8_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        30.383775,
+        -9.847625,
+        96.23131212160007
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_9": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        28.376193254179007,
+        -8.543534354621643,
+        94.03967081145383
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260169469992466
+      ],
+      "rotation": [
+        -19.37301370664452,
+        -147.2270780539207,
+        0
+      ]
+    },
+    "bow_1_9_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        28.932857378380465,
+        -8.90513381551532,
+        94.90434162290767
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_10": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        27.46959543251777,
+        -7.954623969871495,
+        92.16806951330302
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.259938397076538
+      ],
+      "rotation": [
+        -12.037276374936349,
+        -160.83637345212767,
+        0
+      ]
+    },
+    "bow_1_10_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        27.819529129977546,
+        -8.181934893727966,
+        93.175
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_11": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        27.000305867528997,
+        -7.649781523007512,
+        90.08056951330303
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2598049759126626
+      ],
+      "rotation": [
+        -4.079249473878176,
+        -173.6968630554605,
+        0
+      ]
+    },
+    "bow_1_11_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        27.119661735057992,
+        -7.7273130460150234,
+        91.16113902660605
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_12": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        27.000305867528994,
+        -7.649781523007512,
+        87.91943048669697
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.259804975912662
+      ],
+      "rotation": [
+        4.079249473878153,
+        173.69686305546062,
+        0
+      ]
+    },
+    "bow_1_12_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        26.880950000000002,
+        -7.57225,
+        89.0
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_13": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        27.469595432517767,
+        -7.954623969871493,
+        85.83193048669698
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2599383970765388
+      ],
+      "rotation": [
+        12.03727637493632,
+        160.8363734521276,
+        0
+      ]
+    },
+    "bow_1_13_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        27.11966173505799,
+        -7.727313046015023,
+        86.83886097339395
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_14": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        28.376193254179004,
+        -8.543534354621642,
+        83.96032918854617
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260169469992464
+      ],
+      "rotation": [
+        19.373013706644493,
+        147.2270780539208,
+        0
+      ]
+    },
+    "bow_1_14_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        27.819529129977546,
+        -8.181934893727965,
+        84.825
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_15": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        29.65831618919023,
+        -9.376379407757657,
+        82.43217312774614
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2604362595493033
+      ],
+      "rotation": [
+        25.610366156547006,
+        132.44520314834185,
+        0
+      ]
+    },
+    "bow_1_15_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        28.93285737838046,
+        -8.905133815515317,
+        83.09565837709233
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_16": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        31.228589678338764,
+        -10.396402115249852,
+        81.35160361444312
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2606672797095793
+      ],
+      "rotation": [
+        30.219309032345954,
+        116.27551287005575,
+        0
+      ]
+    },
+    "bow_1_16_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        30.383774999999996,
+        -9.847624999999999,
+        81.76868787839994
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_17": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        32.980002178338765,
+        -11.53408961524985,
+        80.79225967524314
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2608006481177956
+      ],
+      "rotation": [
+        32.689520610014974,
+        98.9179031770552,
+        0
+      ]
+    },
+    "bow_1_17_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        32.07340435667753,
+        -10.945179230499704,
+        80.93451935048628
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_18": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        34.79319782166124,
+        -12.711910384750148,
+        80.79225967524314
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2608006481177956
+      ],
+      "rotation": [
+        32.689520610014974,
+        81.08209682294482,
+        0
+      ]
+    },
+    "bow_1_18_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        33.8866,
+        -12.123,
+        80.65
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_19": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        36.54461032166124,
+        -13.849597884750148,
+        81.35160361444312
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.260667279709577
+      ],
+      "rotation": [
+        30.219309032346036,
+        63.72448712994421,
+        0
+      ]
+    },
+    "bow_1_19_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        35.699795643322474,
+        -13.300820769500294,
+        80.93451935048628
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_20": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        38.11488381080977,
+        -14.869620592242342,
+        82.43217312774613
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2604362595492917
+      ],
+      "rotation": [
+        25.610366156547098,
+        47.55479685165838,
+        0
+      ]
+    },
+    "bow_1_20_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        37.389425,
+        -14.398375000000001,
+        81.76868787839994
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_21": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        39.39700674582099,
+        -15.702465645378357,
+        83.96032918854615
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2601694699924746
+      ],
+      "rotation": [
+        19.373013706644343,
+        32.77292194607901,
+        0
+      ]
+    },
+    "bow_1_21_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        38.840342621619534,
+        -15.340866184484682,
+        83.09565837709232
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_22": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        40.303604567482225,
+        -16.291376030128504,
+        85.83193048669698
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.259938397076539
+      ],
+      "rotation": [
+        12.037276374936344,
+        19.16362654787242,
+        0
+      ]
+    },
+    "bow_1_22_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        39.95367087002245,
+        -16.064065106272032,
+        84.825
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    },
+    "bow_1_23": {
+      "shape": "cylinder",
+      "material": "brass",
+      "position": [
+        40.772894132471,
+        -16.596218476992487,
+        87.91943048669697
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        2.2598049759126626
+      ],
+      "rotation": [
+        4.079249473878176,
+        6.303136944539481,
+        0
+      ]
+    },
+    "bow_1_23_join": {
+      "shape": "sphere",
+      "material": "brass",
+      "position": [
+        40.65353826494201,
+        -16.518686953984975,
+        86.83886097339395
+      ],
+      "dimensions": [
+        4.55,
+        4.55,
+        4.55
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "camera": {
+    "eye": [
+      -148,
+      -239,
+      117
+    ],
+    "target": [
+      9,
+      0,
+      50
+    ],
+    "span": 147
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -110,
+        -130,
+        205
+      ],
+      "size": 115,
+      "power": 114000,
+      "color": "#fff4e7"
+    },
+    "fill": {
+      "position": [
+        130,
+        -90,
+        110
+      ],
+      "size": 100,
+      "power": 49000,
+      "color": "#e3f6ff"
+    },
+    "rim": {
+      "position": [
+        65,
+        110,
+        175
+      ],
+      "size": 95,
+      "power": 111000,
+      "color": "#fff5dd"
+    }
+  },
+  "exposure": 0.58
+}
