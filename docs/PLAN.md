@@ -1,6 +1,6 @@
 # Agentic3D implementation plan
 
-[Songbird comparison](../benchmarks/songbird/README.md) exposed rough enamel, uneven brass highlights and segmented winding keys. Closed lathe outlines now cover hollow parts. Next compare glossy surface reconstruction against high-sample references while checking highlight and silhouette detail.
+[Songbird comparison](../benchmarks/songbird/README.md) exposed rough enamel, uneven brass highlights and segmented winding keys. Closed lathe outlines now cover hollow parts. [Reflection detail](../benchmarks/gloss/README.md) improved highlight and edge error. Next target matte grain and check blind preference on unseen designs.
 
 [Combined preview delivery](../benchmarks/combine/README.md) covers approved finish and lighting choices from two previews.
 

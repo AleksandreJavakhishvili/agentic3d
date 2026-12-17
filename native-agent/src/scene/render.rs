@@ -205,7 +205,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
     "motion":{"type":"object","description":"Requires bundle. Animate GLB tracks. time selects PNG pose.","properties":{"fps":{"type":"integer","minimum":1,"maximum":240}},"additionalProperties":false},
     "ground":super::ground::schema(),"product":super::glb::product::schema(),"bundle":{"type":"boolean"},"inline":{"type":"boolean"},
-    "denoise":{"enum":[false,true,"guided","robust","diffuse","smooth"],"default":false}
+    "denoise":{"enum":[false,true,"guided","robust","diffuse","smooth","studio"],"default":false}
     })
 }
 
@@ -345,7 +345,7 @@ fn trace(
     let mut pixels = vec![[0f32; 4]; area * passes];
     let diffuse_variance = matches!(
         receipt["denoise"].as_str(),
-        Some("robust" | "diffuse" | "smooth")
+        Some("robust" | "diffuse" | "smooth" | "studio")
     );
     let mut guides = (diffuse_variance || receipt["denoise"] == "guided")
         .then(|| vec![Guide::default(); pixels.len()]);

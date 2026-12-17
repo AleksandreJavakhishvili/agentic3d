@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Reflection detail](../benchmarks/gloss/README.md) reduced full-frame error by 1.68–2.76% and bright pixel error by 2.57–8.58% across 16 CPU and Metal comparisons at 32 samples. The new studio mode is opt-in. Teal enamel remains unresolved.
+
 [Songbird creation and revision](../benchmarks/songbird/README.md) compared two fresh agent pairs. Both reviewers preferred Blender in both pairs. Agentic3D finished sooner, with higher uncached input. The follow-up added closed lathe profiles and verified two hollow key assemblies.
 
 [Combined preview delivery](../benchmarks/combine/README.md) preserves selected authored fields from two verified previews and retraces the result. The first trial cost 7.7% more total tokens. With effective settings in the receipt, a fresh trial used 7.8% fewer median total tokens than its baseline. All 16 pendant deliveries matched the reference.

@@ -54,18 +54,33 @@ pub fn develop(
         }
     }
 
+    let studio = options["denoise"] == "studio";
+    if studio && guides.is_none() {
+        return Err("Missing guides".into());
+    }
     if denoise {
         let mut fine = vec![[0.0; 4]; pixels.len()];
-        let diffuse = matches!(options["denoise"].as_str(), Some("diffuse" | "smooth"));
+        let diffuse = matches!(
+            options["denoise"].as_str(),
+            Some("diffuse" | "smooth" | "studio")
+        );
         if options["denoise"] == "robust" {
             outliers::suppress(&mut pixels, width as usize, guides.ok_or("Missing guides")?);
         }
         filter(&pixels, &mut fine, width as usize, 1, diffuse, guides);
         filter(&fine, &mut pixels, width as usize, 2, diffuse, guides);
+        if studio && samples > 16 {
+            retain_detail(
+                &fine,
+                &mut pixels,
+                width as usize,
+                guides.ok_or("Missing guides")?,
+            );
+        }
         if guides.is_some() && (2..=16).contains(&samples) {
             // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
             filter(&pixels, &mut fine, width as usize, 4, diffuse, guides);
-            if options["denoise"] == "smooth" {
+            if studio || options["denoise"] == "smooth" {
                 smooth_matte(
                     &fine,
                     &mut pixels,
@@ -211,6 +226,28 @@ fn resolve_edge(src: &[[f32; 4]], guides: &[Guide], i: usize, width: usize) -> [
         }
     }
     result
+}
+
+// A stride of two can jump across thin reflections. Keep the fine pass
+// at mixed or textured pixels and at discontinuities in reflective surfaces.
+fn retain_detail(fine: &[[f32; 4]], out: &mut [[f32; 4]], width: usize, guides: &[Guide]) {
+    for (i, &[a, b, c, _, id, _]) in guides.iter().enumerate() {
+        if id > 0. || fine[i][3] <= 16. {
+            continue;
+        }
+        let boundary = |j: usize| {
+            let [u, v, w, _, other, _] = guides[j];
+            id != other || a * u + b * v + c * w < 0.995
+        };
+        if id == 0.
+            || (i >= width && boundary(i - width))
+            || (i + width < guides.len() && boundary(i + width))
+            || (i % width != 0 && boundary(i - 1))
+            || (i % width + 1 < width && boundary(i + 1))
+        {
+            out[i] = fine[i];
+        }
+    }
 }
 
 // Recombine adjacent pixels after the strided passes. Restrict this final
@@ -409,6 +446,19 @@ fn filter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reflective_detail_respects_rows_and_sample_counts() {
+        let metal = [0., 0., 1., 2., -2., 0.];
+        let tilted = [1., 0., 0., 2., -2., 0.];
+        let mut guides = [metal, metal, tilted, metal, metal, metal];
+        guides[5][4] = 0.;
+        let mut fine = [[1., 1., 1., 32.]; 6];
+        fine[1][3] = 8.;
+        let mut out = [[0.; 4]; 6];
+        retain_detail(&fine, &mut out, 3, &guides);
+        assert_eq!(out.map(|p| p[0]), [0., 0., 1., 0., 1., 1.]);
+    }
 
     #[test]
     fn boundary_uses_observed_coverage_and_both_materials() {
