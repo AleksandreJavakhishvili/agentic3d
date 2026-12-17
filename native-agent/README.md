@@ -692,6 +692,8 @@ To reproduce the still elsewhere, import the delivered `scene.json` and use `del
 
 Use `render` with `lighting:"studio"` to compare the original panels and six camera-relative additions. The sheet reads left to right, starting with the original, then soft, strip and side lighting from the left, followed by those styles from the right. The host skips rigs outside the scene bounds. Choose `lighting:"camera-fill"` for a single extra panel behind the camera. The renderer preserves authored lights and generates unique names.
 
+Use `lighting:"fill-sweep"` to test the original and five camera fill powers in one request. The order is original, standard, half, double, quarter and quadruple. Powers are relative to the standard panel after its power cap. Duplicate capped levels are skipped. Each setup gets its own automatic exposure. Use `winnerOnly:true` to reduce response size and `verify.alternatives:5` with final width, height and samples to recheck all levels. [Compare five projects](../benchmarks/cost/README.md#compare-camera-fill-powers).
+
 Run the [studio search](../examples/studio-search.json) in a fresh workspace.
 
 ```sh

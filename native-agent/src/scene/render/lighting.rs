@@ -24,20 +24,44 @@ pub(super) fn rigs(scene: &Scene, strategy: &str) -> Result<Vec<(&'static str, V
     let target = camera.target;
     let [right, up, forward] = basis(camera.eye, target, 0.)?;
     match strategy {
-        "camera-fill" => {
+        "camera-fill" | "fill-sweep" => {
             // Keep the emitter behind the orthographic ray origins.
             let position = from_fn(|i| camera.eye[i] - forward[i] * (camera.span * 0.05));
             if coordinates(position) {
                 let id = available_name(&scene.lights, "fill", "cameraFill");
                 let distance = distance_squared(position, target).sqrt();
-                let light = json!({
-                    "position": position,
-                    "target": target,
-                    "size": (distance * 0.8).clamp(0.01, 1000.),
-                    "power": (2. * distance.powi(2) * (-scene.exposure).exp2()).min(1e6),
-                    "color": "#ffffff",
-                });
-                result.push(("camera fill", json!({"lights": {(id): light}})));
+                // The first two passes match camera-fill, including at the power cap.
+                let base = (2. * distance.powi(2) * (-scene.exposure).exp2()).min(1e6);
+                let levels = [
+                    ("camera fill", 1.),
+                    ("half fill", 0.5),
+                    ("double fill", 2.),
+                    ("quarter fill", 0.25),
+                    ("quadruple fill", 4.),
+                ];
+                let count = if strategy == "camera-fill" {
+                    1
+                } else {
+                    levels.len()
+                };
+                let mut capped = false;
+                for &(label, factor) in &levels[..count] {
+                    let power = (base * factor).min(1e6);
+                    if power == 1e6 {
+                        if capped {
+                            continue;
+                        }
+                        capped = true;
+                    }
+                    let light = json!({
+                        "position": position,
+                        "target": target,
+                        "size": (distance * 0.8).clamp(0.01, 1000.),
+                        "power": power,
+                        "color": "#ffffff",
+                    });
+                    result.push((label, json!({"lights": {(id.clone()): light}})));
+                }
             }
         }
         "studio" => {
@@ -140,6 +164,20 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn sweep_keeps_weaker_levels_when_baseline_is_capped() {
+        let mut scene = scene();
+        scene.camera.0.eye[1] = -1500.;
+        let candidates = rigs(&scene, "fill-sweep").unwrap();
+        assert_eq!(&candidates[..2], rigs(&scene, "camera-fill").unwrap());
+        let powers: Vec<_> = candidates
+            .iter()
+            .skip(1)
+            .map(|(_, patch)| patch["lights"]["fill"]["power"].as_f64().unwrap())
+            .collect();
+        assert_eq!(powers, [1e6, 5e5, 2.5e5]);
     }
 
     #[test]

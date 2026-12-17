@@ -2964,6 +2964,11 @@ fn native_lighting_camera_fill_with_object_and_region_metering() {
     check_lighting_search("camera-fill", 2);
 }
 
+#[test]
+fn native_fill_sweep_replays_every_power() {
+    check_lighting_search("fill-sweep", 6);
+}
+
 fn check_lighting_search(strategy: &str, count: usize) {
     let home = workspace();
     let call = |name, args| preview_call(&home, name, args);
@@ -3063,8 +3068,14 @@ fn check_lighting_search(strategy: &str, count: usize) {
             let mut metered = base.clone();
             metered["autoExposure"] = meter.clone();
             metered["changes"] = json!({"exposure":original["scene"]["exposure"]});
+            // A lighting search scores shadow detail as well as exposure.
+            // Re-meter this saved rig as the control of an independent search.
+            metered["lighting"] = json!("camera-fill");
             let reference = preview_call(&replay, "render", metered);
-            assert_eq!(reference["metering"]["exposure"], shot["exposure"]);
+            let control = &reference["shots"][0];
+            assert_eq!(control["label"], "original");
+            assert_eq!(control["exposure"], shot["exposure"]);
+            assert_eq!(control["score"], shot["score"]);
         }
         fs::remove_dir_all(replay).unwrap();
     }

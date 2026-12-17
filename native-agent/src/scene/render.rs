@@ -181,7 +181,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "label":{"type":"string","minLength":1,"maxLength":64,"default":"Studio render"},
     "verify":{"type":"object","required":["width","height","samples"],"description":"Lighting only. Recheck original and 1–6 alternatives at fixed preview exposures. alternatives defaults to 1."},
     "winnerOnly":{"type":"boolean","description":"Lighting search returns just the selected shot."},
-    "lighting":{"enum":["studio","camera-fill"],"description":"Rank added panels with autoExposure. Returns winning renderId and ordered comparison."},
+    "lighting":{"enum":["studio","camera-fill","fill-sweep"],"description":"Rank added panels with autoExposure. Returns winning renderId and ordered comparison."},
     "variants":{"type":"array","minItems":2,"maxItems":8,"items":{"type":"object","properties":{"materials":{"type":"object"},"lights":{"type":"object"}},"additionalProperties":false},"description":"Compare existing finishes or lights at fixed exposure. {} is control. Max 4194304 total pixels."},
     "width":dimension(800),"height":dimension(600),
     "samples":{"type":"integer","minimum":1,"maximum":512,"default":16},

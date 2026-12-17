@@ -17,6 +17,22 @@ Timing covers the winner-only request through receipt of the path. [Counts](rigs
 
 The first ring pair matched in every RGB channel. The lamp winners scored 99.987 and 99.978 with mean absolute channel difference 0.011 and peak 30 on a 0–255 scale. These preview results do not establish a visual preference. The native search supports final-quality checks below. Extra camera-fill refinement remains available in the full host.
 
+## Compare camera fill powers
+
+Run `node benchmarks/cost/fill.mjs benchmarks/cost/allegra-fill.png` after building the release CLI. The [five project results](fill.jsonl) compare the original and one added panel against the same pair plus four power levels. Both use the [verification settings](../../examples/verified-studio.json) below, rechecking every candidate at its preview exposure. The same two shots matched byte for byte across searches. Each search builds two acceleration structures. The wider search used 12 traces instead of four.
+
+| Project | Single fill search score | Sweep score | Winning power |
+|---|---:|---:|---|
+| Lamp | 99.80 | 99.80 | Original |
+| Animation | 85.08 | 86.29 | 4× |
+| Openwork | 93.64 | 94.95 | 4× |
+| Allegra | 90.32 | 90.84 | 0.5× |
+| Stereo | 93.24 | 93.95 | 0.25× |
+
+The score measures luminance, contrast, clipping and shadow detail. It cannot establish visual preference. The ring preview preferred quarter power and the final pass preferred half. Differences are subtle and the floor still shows bright speckles at 24 samples.
+
+![Allegra lighting in row order, original, standard, half, double, quarter and quadruple](allegra-fill.png)
+
 ## Recheck lighting at delivery resolution
 
 [The native verification request](../../examples/verified-studio.json) tests all seven setups at 96 × 64 and four samples. It then rechecks the original panels and two leading alternatives at 240 × 160 and 24 samples. The reference rechecks all seven with the same exposures and subject. Both use progressive sampling, guided denoising and filmic tone mapping.
@@ -102,14 +118,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 7,093 | 2,542 | 994 | 2,035 | 1,185 | 755 |
-| Beacon Steps | 7,500 | 3,083 | 1,542 | 3,460 | 1,861 | 1,323 |
-| Harbor Porter | 7,421 | 3,004 | 1,463 | 3,381 | 1,782 | 1,244 |
-| Total | 22,014 | 8,629 | 3,999 | 8,876 | 4,828 | 3,322 |
+| Allegra | 7,097 | 2,546 | 994 | 2,035 | 1,185 | 755 |
+| Beacon Steps | 7,504 | 3,087 | 1,542 | 3,460 | 1,861 | 1,323 |
+| Harbor Porter | 7,425 | 3,008 | 1,463 | 3,381 | 1,782 | 1,244 |
+| Total | 22,026 | 8,641 | 3,999 | 8,876 | 4,828 | 3,322 |
 
-[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.7%. Listing responses fell from 2,085 to 509 tokens. Each wrapped operation added seven tokens in this sample, so around 225 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.7%. Listing responses fell from 2,089 to 509 tokens. Each wrapped operation added seven tokens in this sample, so around 226 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 60.8% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,831 to 2,085 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.8% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,835 to 2,089 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

@@ -1,0 +1,5 @@
+{"name":"assembly","basic":{"label":"original","score":99.79977643407591,"exposure":1.75},"sweep":{"label":"original","score":99.79977643407591,"exposure":1.75},"preview":"half fill","levels":5}
+{"name":"animation","basic":{"label":"camera fill","score":85.08184431483647,"exposure":2.4375},"sweep":{"label":"quadruple fill","score":86.29149418687332,"exposure":2.125},"preview":"quadruple fill","levels":5}
+{"name":"openwork","basic":{"label":"camera fill","score":93.644296257077,"exposure":1.125},"sweep":{"label":"quadruple fill","score":94.95294240005516,"exposure":0.7925},"preview":"quadruple fill","levels":5}
+{"name":"allegra","basic":{"label":"camera fill","score":90.31632263919109,"exposure":-0.375},"sweep":{"label":"half fill","score":90.83991688472865,"exposure":-0.3125},"preview":"quarter fill","levels":5}
+{"name":"stereo","basic":{"label":"original","score":93.24475302582135,"exposure":2.375},"sweep":{"label":"quarter fill","score":93.95206449379907,"exposure":2.4375},"preview":"quarter fill","levels":5}
