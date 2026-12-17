@@ -113,6 +113,54 @@ fn copy_references(scene: &mut Value, changes: &Value, field: &str, group: &str)
     Ok(())
 }
 
+// Only publish complete diffs. A missing key, changed structure or oversized
+// value suppresses the entire report so agents never infer a partial result.
+fn scalar_diff(before: &Value, after: &Value) -> Option<Value> {
+    fn visit(
+        a: &Value,
+        b: &Value,
+        path: &str,
+        out: &mut serde_json::Map<String, Value>,
+    ) -> Option<()> {
+        if a == b {
+            return Some(());
+        }
+        if path.len() > 240 || out.len() >= 8 {
+            return None;
+        }
+        match (a, b) {
+            (Value::Object(x), Value::Object(y)) if x.len() == y.len() => {
+                for (key, old) in x {
+                    let new = y.get(key)?;
+                    if old != new {
+                        let token = key.replace('~', "~0").replace('/', "~1");
+                        visit(old, new, &format!("{path}/{token}"), out)?;
+                    }
+                }
+            }
+            (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+                for (i, (old, new)) in x.iter().zip(y).enumerate() {
+                    if old != new {
+                        visit(old, new, &format!("{path}/{i}"), out)?
+                    }
+                }
+            }
+            _ => {
+                if [a, b].iter().any(|v| {
+                    v.is_array() || v.is_object() || v.as_str().is_some_and(|s| s.len() > 80)
+                }) {
+                    return None;
+                }
+                out.insert(path.into(), json!([a, b]));
+            }
+        }
+        Some(())
+    }
+    let mut out = serde_json::Map::new();
+    visit(before, after, "", &mut out)?;
+    Some(Value::Object(out))
+}
+
 // Independently reconstruct the allowed differences from the saved base.
 // Issue a receipt only when the full normalized candidate matches that result.
 fn copy_report(
@@ -774,7 +822,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if !(1..=120).contains(&label.encode_utf16().count()) {
         return Err("Expected a label of 1–120 characters".into());
     }
-    let mut copy_base = None;
+    let mut edit_base = None;
     let mut imported = None;
     let mut picked = None;
     let mut scene = match name {
@@ -791,14 +839,14 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             let changes = &args["changes"];
             let source = read(&db, Some(base))?.1;
             let candidate = patch(serde_json::from_str(&source)?, changes)?;
-            if changes.as_object().is_some_and(|c| c.len() == 1) {
-                if let Some(parts) = changes["parts"].as_object().filter(|p| {
-                    p.len() <= 32
-                        && p.values()
-                            .any(|part| part["asset"].is_object() || part["material"].is_object())
-                }) {
-                    copy_base = Some((source, parts));
-                }
+            let parts = changes["parts"].as_object().filter(|p| {
+                changes.as_object().is_some_and(|c| c.len() == 1)
+                    && p.len() <= 32
+                    && p.values()
+                        .any(|part| part["asset"].is_object() || part["material"].is_object())
+            });
+            if parts.is_some() || args.get("deliver").is_some() {
+                edit_base = Some((source, parts));
             }
             candidate
         }
@@ -826,13 +874,19 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         return Err("Scene exceeds 32 MB".into());
     }
     scene::counts(&source)?;
-    let report = match copy_base {
-        Some((original, parts)) => copy_report(serde_json::from_str(&original)?, &scene, parts),
+    let report = match edit_base {
+        Some((original, Some(parts))) => {
+            copy_report(serde_json::from_str(&original)?, &scene, parts)
+                .map(|v| ("verifiedCopies", v))
+        }
+        Some((original, None)) => {
+            scalar_diff(&serde_json::from_str(&original)?, &scene).map(|v| ("verifiedChanges", v))
+        }
         None => None,
     };
     let finish = |mut receipt: Value| {
-        if let Some(report) = report {
-            receipt["verifiedCopies"] = report;
+        if let Some((key, value)) = report {
+            receipt[key] = value;
         }
         Ok(receipt)
     };
@@ -902,4 +956,27 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         return Ok(json!({"revision":revision,"name":name,"triangles":triangles}));
     }
     finish(response(json!({"revision":revision}), scene, select))
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+    #[test]
+    fn complete_scalar_changes_only() {
+        let source = json!({"a~/":[1,true]});
+        assert_eq!(scalar_diff(&source, &source), Some(json!({})));
+        assert_eq!(
+            scalar_diff(&source, &json!({"a~/":[2,false]})),
+            Some(json!({"/a~0~1/0":[1,2],"/a~0~1/1":[true,false]}))
+        );
+        for changed in [
+            json!({"a~/":[2]}),
+            json!({"b":[1,true]}),
+            json!({"a~/":[3,"x".repeat(81)]}),
+            json!({"a~/":[2,{}]}),
+        ] {
+            assert!(scalar_diff(&source, &changed).is_none());
+        }
+        assert!(scalar_diff(&json!(vec![0; 9]), &json!(vec![1; 9])).is_none());
+    }
 }

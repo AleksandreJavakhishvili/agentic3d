@@ -2025,6 +2025,11 @@ fn edit_restore_and_replace_deliver_the_saved_revision() {
         json!({"base":1,"label":"Recolor","deliver":deliver,
             "changes":{"materials":{"shell":{"color":"#123456"}}}}),
     );
+    let mut edit = edit;
+    assert_eq!(
+        edit.as_object_mut().unwrap().remove("verifiedChanges"),
+        Some(json!({"/materials/shell/color":[original["materials"]["shell"]["color"],"#123456"]}))
+    );
     check(edit, 2, &edited, None);
     let undo = call(
         "restore",
