@@ -5,6 +5,26 @@ using U = std::uint32_t;
 #include "../native/sampling.h"
 
 int main() {
+    for (U mode=0; mode<4; mode++) {
+        U flags = 0xbffff7ffu | ((mode&1u)<<11) | ((mode>>1)<<30);
+        if (pairedSampling(flags)!=(mode==1) || progressiveSampling(flags)!=(mode!=0)) return 2;
+    }
+    // Every 8x8 cell should receive its share from each conditional distribution.
+    for (U pixel=0; pixel<16; pixel++) {
+        for (U k=1; k<8; k++) {
+            U bins[2][64]{};
+            float p=k/8.f;
+            for (U i=0; i<1024; i++) {
+                float choice=progressiveSample(pixel,i,4);
+                U x=U(lobeCoordinate(choice,p)*8);
+                U y=U(progressiveSample(pixel,i,5)*8);
+                if (x>=8 || y>=8) return 3;
+                bins[choice<p][y*8+x]++;
+            }
+            for (U j=0; j<64; j++)
+                if (bins[1][j]!=2*k || bins[0][j]!=16-2*k) return 4;
+        }
+    }
     U checks = 0;
     for (U pixel=0; pixel<128; pixel++) {
         for (U dimension=0; dimension<16; dimension+=2) {

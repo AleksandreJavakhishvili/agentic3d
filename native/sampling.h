@@ -55,3 +55,17 @@ inline BandSequence bandSequence(U pixel, U sample) {
     U key=sampleHash(pixel^0xda3e39cbu), index=sample/3u;
     return BandSequence{sampleHash(key+index*0x9e3779b9u),key,index,0u};
 }
+
+// Bits 30 and 11 encode random (00), progressive (10), split (11)
+// or paired (01). Both split modes also use progressive camera samples.
+inline bool pairedSampling(U flags) { return (flags & 0x40000800u) == 0x800u; }
+inline bool progressiveSampling(U flags) { return (flags & 0x40000800u) != 0; }
+
+// Condition the first coordinate on the chosen BSDF lobe, keeping its
+// companion coordinate for azimuth. The mixture PDF is unchanged.
+// Matte probabilities are clamped to [0.1, 0.9], conductors bypass this.
+inline float lobeCoordinate(float choice, float probability) {
+    float u = choice < probability ? choice / probability
+                                   : (choice - probability) / (1.f - probability);
+    return u < 1.f ? u : 0x1.fffffep-1f;
+}

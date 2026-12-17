@@ -71,8 +71,10 @@ const sampleSeed = Number(process.env.SEED ?? 0)
 const config = { width, height, fps, referenceSamples: 512, referenceSeed: 7431 }
 const key = createHash('sha256').update(scene).update(JSON.stringify(config)).digest('hex')
 const cache = join(base, key)
+const compareSamplers = process.env.COMPARE_SAMPLERS === '1'
 const output = join(
   base,
+  ...(compareSamplers ? ['sampling', process.argv[3] ?? 'raw'] : []),
   ...(samples === 8 ? [] : [String(samples) + 'spp']),
   ...(lamp ? ['lamp'] : []),
   ...(orbit ? ['orbit'] : []),
@@ -80,6 +82,7 @@ const output = join(
 )
 const supported = ['raw', 'guided', 'robust', 'diffuse', 'smooth']
 const modes = process.argv.slice(3)
+if (compareSamplers && modes.length !== 1) throw Error('Pass one denoise mode for sampler comparison')
 if (modes.some((m) => !supported.includes(m))) throw Error('Unknown filter')
 if (!Number.isSafeInteger(sampleSeed) || sampleSeed < 0 || sampleSeed === config.referenceSeed)
   throw Error('Expected a different nonnegative candidate seed')
@@ -91,6 +94,7 @@ function render(path, time, options) {
   const elapsed = performance.now() - start
   if (
     shot.backend !== options.backend ||
+    shot.sampler !== options.sampler ||
     shot.samples !== options.samples ||
     shot.sampleSeed !== options.sampleSeed ||
     shot.denoise !== (options.denoise ?? false)
@@ -172,7 +176,10 @@ try {
   mkdirSync(cache, { recursive: true })
   const rows = {}
   const masks = orbit ? await diskMasks() : null
-  for (const mode of modes.length ? modes : supported) {
+  const methods = compareSamplers ? ['split', 'paired'] : modes.length ? modes : supported
+  if (compareSamplers && sampleSeed % 2) methods.reverse()
+  for (const mode of methods) {
+    const filter = compareSamplers ? modes[0] : mode
     const dir = join(output, String(sampleSeed), mode)
     mkdirSync(dir, { recursive: true })
     const metrics = {
@@ -202,9 +209,9 @@ try {
         render(path, time, {
           backend,
           samples,
-          sampler: 'split',
+          sampler: compareSamplers ? mode : 'split',
           sampleSeed,
-          denoise: mode === 'raw' ? false : mode,
+          denoise: filter === 'raw' ? false : filter,
         }),
       )
       const pixels = read(path)
@@ -213,7 +220,7 @@ try {
       }
       prior = measure(pixels, read(ref), prior, metrics, masks?.[frame])
     }
-    const row = { medianMs: times.sort((a, b) => a - b)[Math.floor(times.length / 2)] }
+    const row = { filter, medianMs: times.sort((a, b) => a - b)[Math.floor(times.length / 2)] }
     for (const [region, { sse, count }] of Object.entries(metrics)) {
       if (!count) throw Error('Empty mask ' + region)
       row[region] = { pixels: count / 3, rmse: Math.sqrt(sse / count) }

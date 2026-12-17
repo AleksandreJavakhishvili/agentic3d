@@ -58,11 +58,10 @@ fn encode(
     let lens = camera.aperture > 0.;
     let textured = !variants.is_empty() || scene.materials.values().any(|m| m.grain.is_some());
     let flags = options.samples
-        | ((options.split as u32) << 11)
+        | options.sampler_flags
         | (options.seed << 12)
         | ((lens as u32) << 28)
         | ((textured as u32) << 29)
-        | ((options.progressive as u32) << 30)
         | ((options.adaptive as u32) << 31);
     let panels = variants
         .iter()
@@ -199,7 +198,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "sampleSeed":{"type":"integer","minimum":0,"maximum":65535,"default":0},
     "backend":{"enum":backends,"default":"cpu"},
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
-    "sampler":{"enum":["random","progressive","split"],"default":"random"},
+    "sampler":{"enum":["random","progressive","split","paired"],"default":"random"},
     "adaptive":{"type":"boolean","default":false},
     "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
@@ -214,8 +213,7 @@ struct Settings {
     height: u32,
     samples: u32,
     seed: u32,
-    progressive: bool,
-    split: bool,
+    sampler_flags: u32,
     adaptive: bool,
 }
 
@@ -258,8 +256,13 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
             height: number("height"),
             samples: number("samples"),
             seed: number("sampleSeed"),
-            progressive: v["sampler"] != "random",
-            split: v["sampler"] == "split",
+            // Shared packet layout in native/sampling.h.
+            sampler_flags: match v["sampler"].as_str() {
+                Some("progressive") => 1 << 30,
+                Some("split") => (1 << 30) | (1 << 11),
+                Some("paired") => 1 << 11,
+                _ => 0,
+            },
             adaptive: v["adaptive"] == true,
         },
         v,

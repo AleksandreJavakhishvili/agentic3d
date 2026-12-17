@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Paired sampling](../benchmarks/paired/README.md) lowered unfiltered RGB error 2.5–6% at 16 samples per pixel. Character CLI timing was similar. The mode is opt-in on CPU and Metal.
+
 [Matte preview smoothing](../benchmarks/smooth/README.md) reduced character RGB error by 9.9% and temporal residual error by 4.5% at 16 samples. Both blind reviewers slightly preferred the character and tied the lamp. Glass and brass interior hashes stayed identical within CPU and Metal runs. Median CPU time increased from 94.39 to 96.90 ms. The filter is opt-in.
 
 [Animated delivery recovery](../benchmarks/retake/README.md) stores normalized settings alongside each saved bundle in SQLite. All eight agents recovered a lost delivery and revised a character on a later camera draft. Across two rounds, median tokens fell 36.6% against 6c51a92. Median time fell 8.2%, though the first round was slower. All 16 PNG and GLB pairs matched their respective references. Visible grain remains at 16 samples.

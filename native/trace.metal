@@ -65,7 +65,8 @@ kernel void trace(
     uint idx=gid.y*config.x+gid.x;
     bool adaptive=(config.z>>31)!=0;
     bool textured=(config.z&0x20000000u)!=0;
-    bool progressive=(config.z&0x40000000u)!=0;
+    bool progressive=progressiveSampling(config.z);
+    bool paired=pairedSampling(config.z);
     bool splitGlass=(config.z&0x800u)!=0;
     uint samples=config.z&0x7ffu;
     uint pixelKey=idx^sampleHash((config.z>>12)&0xffffu);
@@ -212,8 +213,9 @@ kernel void trace(
                         sum+=throughput*bs.value*l[3].xyz/(pdf+(depth<21 ? bs.pdf : 0));
                     }
                     if(depth==21) break;
-                    bool spec=conductor || random01(seed)<prob;
-                    float u=min(random01(seed),0x1.fffffep-1f);
+                    float choice=conductor ? 0.f : random01(seed);
+                    bool spec=conductor || choice<prob;
+                    float u=paired && !conductor ? lobeCoordinate(choice,prob) : min(random01(seed),0x1.fffffep-1f);
                     float3 d=spec ? reflect(r.direction,visibleNormal(n,v,rough*rough,u,random01(seed)))
                                   : hemisphere(n,sqrt(u),seed);
                     if(dot(d,geometric)<=0) break;

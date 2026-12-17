@@ -1,0 +1,59 @@
+{
+  "config": {
+    "width": 320,
+    "height": 240,
+    "fps": 30,
+    "referenceSamples": 512,
+    "referenceSeed": 7431
+  },
+  "key": "cd02468205e85d4b12c2148284414d38d0526e08363e5bf1b803699f6b6b7cdb",
+  "sampleSeed": 38,
+  "samples": 16,
+  "backend": "cpu",
+  "orbit": false,
+  "lamp": true,
+  "rows": {
+    "split": {
+      "filter": "raw",
+      "medianMs": 98.23354200000017,
+      "all": {
+        "pixels": 2380800,
+        "rmse": 8.47562622579328
+      },
+      "edge": {
+        "pixels": 42804,
+        "rmse": 13.362333544742734
+      },
+      "temporal": {
+        "pixels": 2304000,
+        "rmse": 5.268061565343556
+      },
+      "flat": {
+        "pixels": 2337996,
+        "rmse": 8.35957474764646,
+        "above32": 8770
+      }
+    },
+    "paired": {
+      "filter": "raw",
+      "medianMs": 98.85612499999934,
+      "all": {
+        "pixels": 2380800,
+        "rmse": 8.24194049076523
+      },
+      "edge": {
+        "pixels": 42804,
+        "rmse": 13.29691550220284
+      },
+      "temporal": {
+        "pixels": 2304000,
+        "rmse": 5.245743617404213
+      },
+      "flat": {
+        "pixels": 2337996,
+        "rmse": 8.120113245930003,
+        "above32": 7147
+      }
+    }
+  }
+}

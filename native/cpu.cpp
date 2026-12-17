@@ -254,7 +254,7 @@ struct Shading {
 struct Scene {
     BVH bvh;
     Shading shading;
-    bool splitGlass=false;
+    bool splitGlass=false, paired=false;
     F4 eye,right,up,forward,lens{};
     float floorHit(Ray r) const {
         if (!r.d.z) return inf;
@@ -393,8 +393,9 @@ struct Scene {
                         sum=sum+weight*bs.value*light.color*(1/(pdf+(depth<15 ? bs.pdf : 0)));
                 }
                 if (depth==15) break;
-                bool spec=m.kind || rng.next()<prob;
-                float u=rng.next();
+                float choice=m.kind ? 0.f : rng.next();
+                bool spec=m.kind || choice<prob;
+                float u=paired && !m.kind ? lobeCoordinate(choice,prob) : rng.next();
                 V d=spec ? reflect(r.d,visibleNormal(n,-r.d,sq(m.roughness),u,rng.next()))
                          : rng.hemisphere(n,std::sqrt(u));
                 if (dot(d,g)<=0) break;
@@ -444,7 +445,8 @@ Frame loadGeometry(Reader& in,Scene& scene,ShadingLayout& layout) {
     auto [nt,nm,nl,w,h,s]=header;
     bool adaptive=s>>31;
     layout={nm,nl,(s & 0x20000000u)!=0};
-    bool progressive=(s & 0x40000000u)!=0;
+    bool progressive=progressiveSampling(s);
+    scene.paired=pairedSampling(s);
     U scramble=sampleHash((s>>12)&0xffffu);
     scene.splitGlass=(s & 0x800u)!=0;
     s &= 0x7ffu;

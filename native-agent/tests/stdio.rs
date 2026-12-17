@@ -4002,6 +4002,14 @@ fn split_sampler_keeps_primary_counts_and_reproduces_saved_glass() {
         pixels(&result),
         fs::read(folder.join("render.png")).unwrap()
     );
+    let mut paired = args.clone();
+    paired["sampler"] = json!("paired");
+    let before = pixels(&result);
+    let shot = call("render", paired.clone());
+    assert_eq!(shot["sampler"], "paired");
+    assert_eq!(shot["sampling"]["total"], result["sampling"]["total"]);
+    assert_ne!(before, pixels(&shot));
+    assert_eq!(pixels(&shot), pixels(&call("render", paired)));
     args["sampler"] = json!("progressive");
     assert_ne!(pixels(&result), pixels(&call("render", args)));
     fs::remove_dir_all(home).unwrap();
@@ -4045,6 +4053,14 @@ fn metal_guides_variants_verification_and_delivery_without_node() {
         original,
         fs::read(path.parent().unwrap().join("render.png")).unwrap()
     );
+    let mut paired = options.clone();
+    paired["sampler"] = json!("paired");
+    let before = pixels(&repeat);
+    let shot = call("render", paired.clone());
+    assert_eq!(shot["sampler"], "paired");
+    assert_eq!(shot["sampling"]["total"], repeat["sampling"]["total"]);
+    assert_ne!(before, pixels(&shot));
+    assert_eq!(pixels(&shot), pixels(&call("render", paired)));
     options["denoise"] = json!("diffuse");
     let diffuse = call("render", options.clone());
     assert_eq!(diffuse["sampling"], repeat["sampling"]);
@@ -4858,7 +4874,7 @@ fn rebuild_animation_bundle_after_deleting_all_outputs() {
         serde_json::from_slice(&fs::read(v["manifest"].as_str().unwrap()).unwrap()).unwrap()
     };
     let scene: Value = serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
-    let settings = json!({"time":2,"motion":{"fps":24},"sampleSeed":31,"width":96,"height":64,"samples":2,"sampler":"split"});
+    let settings = json!({"time":2,"motion":{"fps":24},"sampleSeed":31,"width":96,"height":64,"samples":2,"sampler":"paired"});
     let first = call(
         "replace",
         json!({"base":1,"label":"Shot","scene":scene,"deliver":settings}),
