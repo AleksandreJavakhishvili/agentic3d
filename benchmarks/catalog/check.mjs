@@ -6,7 +6,8 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { usage } from '../../tools/agent-cost.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
-import { run, fixture } from './setup.mjs'
+import { fixture } from './setup.mjs'
+import { run } from '../native-cli.mjs'
 
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
 function only(home, dir, file) {

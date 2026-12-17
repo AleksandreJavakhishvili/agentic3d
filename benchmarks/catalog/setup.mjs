@@ -1,25 +1,12 @@
-import { execFileSync } from 'node:child_process'
+import { binary, run } from '../native-cli.mjs'
 import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const binary = fileURLToPath(
-  new URL('../../native-agent/target/release/agentic3d', import.meta.url),
-)
 export const fixture = JSON.parse(
   readFileSync(new URL('../../examples/beacon-steps.json', import.meta.url)),
 )
-export function run(home, tool, args) {
-  return JSON.parse(
-    execFileSync(binary, [tool, '-'], {
-      env: { ...process.env, AGENTIC3D_HOME: home },
-      input: JSON.stringify(args),
-      encoding: 'utf8',
-    }),
-  )
-}
-
 function prepare(scoped) {
   const home = mkdtempSync(join(tmpdir(), 'catalog-'))
   run(home, 'replace', { base: 1, scene: fixture, label: 'Original', select: [] })

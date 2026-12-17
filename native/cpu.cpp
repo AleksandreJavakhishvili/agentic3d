@@ -252,7 +252,7 @@ struct Scene {
         Hit h{end};
         return bvh.intersect(r,h,true);
     }
-    V trace(Ray r,Random& rng,U sample,U samples,bool& spectral) const {
+    V trace(Ray r,Random& rng,U sample,U samples,bool& spectral,float* guide) const {
         V sum{}, weight=white;
         float prevPdf=0;
         int channel=-1;
@@ -275,11 +275,25 @@ struct Scene {
                 // Balance light sampling and BSDF sampling to count each path once.
                 float balance=prevPdf==0 ? 1 : prevPdf/(prevPdf+emitter->pdf(r.d,hit.t));
                 return sum+weight*emitter->color*balance;
-            } else if (hit.t==inf) return sum+weight*tent(r.d,forward.w)*up.w;
+            } else if (hit.t==inf) {
+                if (guide && depth==0) guide[4]=0;
+                return sum+weight*tent(r.d,forward.w)*up.w;
+            }
 
             bool entering=dot(r.d,g)<0;
             if (!entering) { g=-g; n=-n; }
             if (dot(n,r.d)>=0) n=g;
+            // Only guide pixels whose primary rays agree on one untextured
+            // matte material. Mixed coverage retains the color-only filter.
+            if (guide && depth==0) {
+                float id=(m.kind || m.grain.v.x>0) ? 0 : (hit.tri ? float(hit.tri->material+2) : 1);
+                if (!sample) {
+                    guide[0]=n.x; guide[1]=n.y; guide[2]=n.z;
+                    guide[3]=hit.t; guide[4]=id;
+                } else if (guide[4]!=id || dot(n,{guide[0],guide[1],guide[2]})<.95f) {
+                    guide[4]=0;
+                }
+            }
             V p=r.o+r.d*hit.t;
             float eps=std::max(.0001f,1e-6f*std::max(peak(p),peak(-p)));
             if (m.grain.v.x>0) {
@@ -427,7 +441,7 @@ void buildScene(Scene& scene) {
     }
 }
 
-unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
+unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* guides=nullptr) {
     auto [width,height,samples,adaptive,progressive,scramble]=frame;
     float scale=scene.right.w/height;
     constexpr size_t batch=64;
@@ -439,6 +453,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
             size_t start=next.fetch_add(batch,std::memory_order_relaxed);
             if (start>=pixels.size()) return;
             for (size_t i=start;i<std::min(start+batch,pixels.size());++i) {
+                float* guide=guides ? guides+i*5 : nullptr;
                 U key=U(i)^scramble;
                 Random rng{key^0x9e3779b9u,key};
                 float x=float(i%width)-.5f*width, y=.5f*height-float(i/width);
@@ -460,7 +475,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
                         o=o+offset;
                         direction=unit(direction*scene.lens.v.y-offset);
                     }
-                    V value=scene.trace({o,direction},rng,s,samples,spectral);
+                    V value=scene.trace({o,direction},rng,s,samples,spectral,guide);
                     count=s+1;
                     sum=sum+value;
                     if (!adaptive) continue;
@@ -477,6 +492,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels) {
                     if (stable && confident) break;
                     stable=confident;
                 }
+                if (guide) guide[3]/=scale; // depth in pixel widths
                 pixels[i]={sum*(float(samples)/count),float(count)};
             }
         }

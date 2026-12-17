@@ -7,12 +7,16 @@ pub fn develop(
     samples: u32,
     exposure: f64,
     options: &Value,
+    guides: Option<&[[f32; 5]]>,
 ) -> Result<(Vec<u8>, Value), String> {
     if pixels.is_empty() || pixels.len() as u64 != u64::from(width) * u64::from(height) {
         return Err("Incomplete render".into());
     }
     let adaptive = options["adaptive"] == true;
-    let denoise = options["denoise"] == true;
+    if guides.is_some_and(|g| g.len() != pixels.len()) {
+        return Err("Incomplete surface guides".into());
+    }
+    let denoise = options["denoise"] == true || guides.is_some();
     let use_filmic = options["toneMapping"] == "filmic";
     let mut minimum = samples;
     let mut maximum = 0;
@@ -44,8 +48,8 @@ pub fn develop(
 
     if denoise {
         let mut fine = vec![[0.0; 4]; pixels.len()];
-        filter(&pixels, &mut fine, width as usize, 1, 0.13, 0.065);
-        filter(&fine, &mut pixels, width as usize, 2, 0.018, 0.012);
+        filter(&pixels, &mut fine, width as usize, 1, 0.13, 0.065, guides);
+        filter(&fine, &mut pixels, width as usize, 2, 0.018, 0.012, guides);
     }
 
     let factor = 0.73 * exposure.exp2() / if denoise { 1.0 } else { f64::from(samples) };
@@ -132,6 +136,7 @@ fn filter(
     step: usize,
     bandwidth: f64,
     floor: f64,
+    guides: Option<&[[f32; 5]]>,
 ) {
     let height = src.len() / width;
     // Only the first pass sees independent samples.
@@ -158,8 +163,25 @@ fn filter(
                     }
                     let [nr, ng, nb, samples] = src[ny * width + nx].map(f64::from);
                     let (dr, dg, db) = (nr - r, ng - g, nb - b);
+                    // A matched primary surface can tolerate much larger color
+                    // fluctuations from indirect lighting at low sample counts.
+                    let mut range = bandwidth;
+                    if let Some(guide) = guides {
+                        let [a, b, c, z, id] = guide[i];
+                        if id != 0.0 {
+                            let [u, v, w, d, other] = guide[ny * width + nx];
+                            if id != other
+                                || a * u + b * v + c * w < 0.95
+                                || (z - d).abs() > 4.0 * step as f32
+                            {
+                                continue;
+                            }
+                            let noise = if step == 1 { 4.0 } else { 0.8 };
+                            range = range.max(noise / count.min(samples).max(1.0));
+                        }
+                    }
                     let distance = (dr * dr + dg * dg + db * db)
-                        / (bandwidth * (energy + nr * nr + ng * ng + nb * nb + floor));
+                        / (range * (energy + nr * nr + ng * ng + nb * nb + floor));
                     let squared = distance * distance;
                     let spatial = if nx != x && ny != y { 1.0 } else { 2.0 };
                     let weight = spatial * confidence(samples) / (1.0 + squared * squared);
@@ -183,6 +205,29 @@ fn filter(
 mod tests {
     use super::*;
 
+    #[test]
+    fn guides_smooth_noise_only_on_compatible_surfaces() {
+        let src = [[0.04, 0.04, 0.04, 4.0], [0.14, 0.14, 0.14, 4.0]];
+        let surface = [0., 0., 1., 10., 2.];
+        let pass = |guides: Option<&[[f32; 5]]>| {
+            let mut dst = [[0.; 4]; 2];
+            filter(&src, &mut dst, 2, 1, 0.13, 0.065, guides);
+            dst
+        };
+        let guided = pass(Some(&[surface, surface]));
+        assert!(guided[0][0] > pass(None)[0][0]);
+        assert_eq!(guided[0][3], 4.);
+        for other in [
+            [0., 0., 1., 10., 3.], // different material
+            [0., 0., 1., 30., 2.], // depth discontinuity
+            [1., 0., 0., 10., 2.], // normal discontinuity
+        ] {
+            assert_eq!(pass(Some(&[surface, other])), src);
+        }
+        assert_eq!(pass(Some(&[[0.; 5]; 2])), pass(None));
+        assert!(develop(src.to_vec(), 2, 1, 4, 0., &json!({}), Some(&[surface])).is_err());
+    }
+
     fn decode(bytes: &[u8], width: u32, height: u32) -> Vec<u8> {
         let mut reader = png::Decoder::new(bytes).read_info().unwrap();
         let mut rgba = vec![0; reader.output_buffer_size()];
@@ -200,7 +245,7 @@ mod tests {
             [1.0, 0.5, 0.1, 0.0],
             [10.0, 0.0, 0.0, 1.0],
         ];
-        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({})).unwrap();
+        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({}), None).unwrap();
         assert_eq!(
             decode(&png, 3, 1),
             [0, 0, 1, 255, 222, 189, 80, 255, 255, 0, 0, 255]
@@ -222,7 +267,7 @@ mod tests {
     fn filmic_uses_full_sample_sum_for_stopped_pixels() {
         let pixels = vec![[4.0, 2.0, 0.0, 1.0], [4.0, 2.0, 0.0, 4.0]];
         let options = json!({"toneMapping":"filmic","adaptive":true});
-        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options).unwrap();
+        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options, None).unwrap();
         assert_eq!(decode(&png, 1, 2), [215, 160, 39, 255, 215, 160, 39, 255]);
         assert_eq!(
             info["sampling"],
@@ -241,7 +286,7 @@ mod tests {
             [0.12, 0.0, 0.0, 4.0],
         ];
         let options = json!({"adaptive":true,"denoise":true});
-        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options).unwrap();
+        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options, None).unwrap();
         let rgba = decode(&png, 3, 2);
         assert_eq!(
             rgba.iter().step_by(4).copied().collect::<Vec<_>>(),
@@ -252,7 +297,7 @@ mod tests {
     #[test]
     fn rejects_incomplete_frames_invalid_counts_and_nonfinite_radiance() {
         let options = json!({"adaptive":true});
-        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options).unwrap_err();
+        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options, None).unwrap_err();
         assert_eq!(render(vec![]), "Incomplete render");
         for count in [0.0, 1.5, 5.0, f32::NAN] {
             assert_eq!(

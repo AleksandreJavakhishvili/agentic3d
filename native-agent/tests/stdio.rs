@@ -268,6 +268,15 @@ fn native_render_is_reviewable_without_node() {
     let scene = call("inspect", json!({}));
     assert_eq!(scene["revision"], 1);
     assert_eq!(scene["scene"]["exposure"], 0.65);
+    let mut guided = options.clone();
+    guided["denoise"] = json!("guided");
+    let first = call("render", guided.clone());
+    assert_eq!(first["denoise"], "guided");
+    assert_eq!(first["sampling"], info["sampling"]);
+    let filtered = fs::read(first["png"].as_str().unwrap()).unwrap();
+    assert_ne!(filtered, bytes);
+    let repeat = call("render", guided);
+    assert_eq!(filtered, fs::read(repeat["png"].as_str().unwrap()).unwrap());
     let other = call("render", options);
     assert_eq!(fs::read(other["png"].as_str().unwrap()).unwrap(), bytes);
     fs::remove_dir_all(home).unwrap();

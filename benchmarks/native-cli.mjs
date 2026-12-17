@@ -1,0 +1,16 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+
+export const binary =
+  fileURLToPath(new URL('../native-agent/target/release/agentic3d', import.meta.url)) +
+  (process.platform === 'win32' ? '.exe' : '')
+
+export function run(home, tool, args) {
+  return JSON.parse(
+    execFileSync(binary, [tool, '-'], {
+      env: { ...process.env, AGENTIC3D_HOME: home },
+      input: JSON.stringify(args),
+      encoding: 'utf8',
+    }),
+  )
+}

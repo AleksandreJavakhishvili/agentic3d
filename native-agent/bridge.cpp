@@ -21,7 +21,7 @@ struct Packet {
 }
 
 extern "C" unsigned trace_cpu(const U* data, size_t words, float* out, size_t count,
-                              char* error, size_t capacity) noexcept {
+                              float* guides, char* error, size_t capacity) noexcept {
     try {
         Packet packet{data, words};
         Scene scene;
@@ -30,7 +30,7 @@ extern "C" unsigned trace_cpu(const U* data, size_t words, float* out, size_t co
             throw std::runtime_error("invalid frame size");
         buildScene(scene);
         std::vector<F4> pixels(count);
-        auto threads = render(scene, frame, pixels);
+        auto threads = render(scene, frame, pixels, guides);
         std::memcpy(out, pixels.data(), count*sizeof(F4));
         return threads;
     } catch (const std::exception& e) {

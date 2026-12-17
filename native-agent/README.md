@@ -515,9 +515,17 @@ agent=native-agent/target/release/agentic3d
 
 The `render` tool reads a revision, applies optional temporary `changes` and writes a PNG and a scene snapshot under `renders/r<revision>-…`. The receipt includes the file path, display luminance, clipping fractions and sample counts. MCP also returns the image inline for PNGs smaller than 3 MB. Both hosts read the same gallery through `renders`. A render leaves the revision history untouched.
 
+For fast matte previews on the native CPU host, try the following setting.
+
+```sh
+"$agent" render '{"width":320,"height":240,"samples":4,"sampler":"progressive","denoise":"guided"}'
+```
+
+Guided filtering uses the primary hit’s material, normal and depth. It adds 20 bytes per pixel of guide storage. Mixed coverage, grain, metals and glass use color-based weights. Raise the sample count for small highlights, reflections and transparent materials. See the [five-scene comparison](../benchmarks/denoise/README.md#guided-native-previews). Boolean `true` keeps the original filter and `false` disables filtering. The TypeScript host accepts only the boolean modes.
+
 The Rust host evaluates transforms, packs geometry and area lights, calls the shared C++ ray tracer in memory and develops the linear image in Rust. Both `auto` and `cpu` select CPU. The limit is four million triangles per frame. The display supports standard and filmic curves. Glass dispersion, grain, aperture and environment rotation affect native images. Static GLB export omits the studio shot and those render effects.
 
-After installing full host dependencies and building both hosts, run `node --import tsx tools/native-render-parity.mjs` from the repository root. It compares CPU output and gallery snapshots on four trials. Small pixel differences can result from differences in mesh tessellation and floating-point arithmetic.
+After installing full host dependencies and building both hosts, run `node --import tsx tools/native-render-parity.mjs` from the repository root. It compares CPU output and gallery snapshots on seven trials. Small pixel differences can result from differences in mesh tessellation and floating-point arithmetic.
 
 ## Shared project history
 

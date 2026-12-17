@@ -17,6 +17,7 @@ unsafe extern "C" {
         words: usize,
         out: *mut f32,
         count: usize,
+        guides: *mut f32,
         error: *mut u8,
         capacity: usize,
     ) -> u32;
@@ -141,7 +142,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
     "sampler":{"enum":["random","progressive"],"default":"random"},
     "adaptive":{"type":"boolean","default":false},
-    "denoise":{"type":"boolean","default":false}
+    "denoise":{"enum":[false,true,"guided"],"default":false}
     })
 }
 
@@ -207,15 +208,20 @@ pub fn run(
     let scene = parse(&source.to_string())?;
     let packet = encode(&scene, &source, &options)?;
     let mut pixels = vec![[0f32; 4]; (options.width * options.height) as usize];
+    let mut guides = (receipt["denoise"] == "guided").then(|| vec![[0f32; 5]; pixels.len()]);
     let mut error = [0u8; 256];
     // SAFETY: the bridge checks the frame word count and output pixel count,
-    // writes four floats per pixel, and joins every worker before returning.
+    // writes four floats per pixel plus five per optional guide (normal XYZ,
+    // depth and material ID), and joins every worker before returning.
     let threads = unsafe {
         trace_cpu(
             packet.as_ptr(),
             packet.len(),
             pixels.as_mut_ptr().cast(),
             pixels.len(),
+            guides
+                .as_mut()
+                .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
             error.as_mut_ptr(),
             error.len(),
         )
@@ -233,6 +239,7 @@ pub fn run(
         options.samples,
         scene.exposure,
         &receipt,
+        guides.as_deref(),
     )?;
     receipt
         .as_object_mut()

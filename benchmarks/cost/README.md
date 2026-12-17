@@ -39,10 +39,10 @@ The [native server](../../native-agent/README.md#limit-the-tools-for-a-session) 
 
 | Fresh MCP session | Full catalog | Scoped catalog |
 |---|---:|---:|
-| Allegra | 5,470 | 1,666 |
-| Beacon Steps | 5,877 | 3,091 |
-| Harbor Porter | 5,798 | 3,012 |
-| Total | 17,145 | 7,769 |
+| Allegra | 5,474 | 1,666 |
+| Beacon Steps | 5,881 | 3,091 |
+| Harbor Porter | 5,802 | 3,012 |
+| Total | 17,157 | 7,769 |
 
 This 54.7% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
 
