@@ -962,6 +962,26 @@ Scale requires a picked render. Omit width, height, preview and settingsFrom whe
 
 This works on unbundled native previews with a checksum, including metered exposures. Stale bases and damaged files are rejected. The checksum detects accidental changes within a trusted workspace.
 
+### Combine two approved previews
+
+Use `scene.renderId` for the primary design and `scene.take` for fields from another preview of the same base revision. For example, keep the primary finish, framing and exposure while importing the second preview's entire lighting setup.
+
+```json
+{
+  "base": 2,
+  "label": "Amethyst at sunset",
+  "scene": {
+    "renderId": "<Amethyst ID>",
+    "take": { "renderId": "<Sunset ID>", "only": ["/lights", "/environment"] }
+  },
+  "deliver": { "scale": 2, "samples": 16 }
+}
+```
+
+Pass this to `replace`. Both preview checksums and base revisions must match. The 1–32 JSON pointers follow selective restore rules. Each replaces the entire selected value. Paths must exist in the source and cannot overlap. Use an individual pointer like `/lights/key/power` to leave the rest of the light alone. For animated and replay previews the paths address the editable source. The primary pose and any pinned exposure carry through unless overridden. Taking `/exposure` explicitly clears the primary exposure override.
+
+A combined delivery always renders fresh pixels. Empty `deliver:{}` and product-only options retrace at the primary settings. Set scale to 1 to keep the size while changing samples. Retraced picks report the effective image settings in `renderSettings`. Omit deliver to save just the combined design. See the [pendant comparison](../benchmarks/combine/README.md).
+
 ### Choose an animation or replay frame
 
 The editable scene retains the authored animation, game rules and initial positions. The PNG and static GLB show the reviewed pose. The host reapplies the preview's changes, grounding and chosen variant to the base revision and checks that sampling or replay reproduces the saved frame. A metered or explicit frame exposure stays in the manifest request so exposure tracks survive. Rendering at a new size inherits the pose and its exposure override unless you specify another time or replay.

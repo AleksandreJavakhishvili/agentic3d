@@ -1,6 +1,8 @@
 # Agentic3D implementation plan
 
-[Approved preview delivery](../benchmarks/scale/README.md) now covers selecting a finish and scaling a verified shot through export. Next measure more complex review tasks with multiple saved decisions and a new creative brief.
+[Combined preview delivery](../benchmarks/combine/README.md) covers approved finish and lighting choices from two previews. The next authoring test should start from an unseen creative brief and include revisions after review.
+
+[Approved preview delivery](../benchmarks/scale/README.md) now covers selecting a finish and scaling a verified shot through export.
 
 [Native quick previews](../benchmarks/detail/README.md) now cover focused discovery cost, render arguments, saved settings and a matched texture control. Next test detail retention at equal wall time.
 

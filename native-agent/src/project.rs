@@ -652,6 +652,43 @@ fn pose(name: &str, scene: &mut Value, args: &Value) -> Result<Option<Value>> {
     Ok(replay)
 }
 
+// A pick can import disjoint authored fields from another verified review.
+// A composite has no reviewed pixels of its own and must always be retraced.
+fn combine_reviews(
+    db: &Connection,
+    base: i64,
+    reference: &Value,
+) -> Result<(Value, scene::render::Preview)> {
+    let id = reference["renderId"].as_str().ok_or("Expected render ID")?;
+    let take = reference.get("take");
+    if reference.as_object().unwrap().len() != 1 + usize::from(take.is_some()) {
+        return Err("Expected renderId and optional take".into());
+    }
+    let mut primary = scene::render::Preview::load(base, id)?;
+    let mut authored = reviewed_source(db, base, &mut primary)?;
+    if let Some(take) = take {
+        let donor_id = take["renderId"].as_str().ok_or("Expected take.renderId")?;
+        if take.as_object().unwrap().len() != 2 || !take["only"].is_array() {
+            return Err("Expected take:{renderId,only:[paths]}".into());
+        }
+        let mut donor = scene::render::Preview::load(base, donor_id)?;
+        let source = reviewed_source(db, base, &mut donor)?;
+        authored = transfer(source, authored, &take["only"])?;
+        if take["only"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p == "/exposure")
+        {
+            // An explicit exposure transfer supersedes any metering override.
+            if let Some(recipe) = primary.recipe.as_mut().and_then(Value::as_object_mut) {
+                recipe.shift_remove("exposure");
+            }
+        }
+    }
+    Ok((authored, primary))
+}
+
 fn reviewed_source(db: &Connection, base: i64, pick: &mut scene::render::Preview) -> Result<Value> {
     if let Some(recipe) = &pick.recipe {
         let original = serde_json::from_str(&read(db, Some(base))?.1)?;
@@ -1231,8 +1268,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         }
         "replace" if args["scene"].get("library").is_some() => library::import(&args["scene"])?,
         "replace" if args["scene"].get("renderId").is_some() => {
-            let mut pick = scene::render::Preview::load(base, &args["scene"])?;
-            let value = reviewed_source(&db, base, &mut pick)?;
+            let (value, pick) = combine_reviews(&db, base, &args["scene"])?;
             picked = Some(pick);
             value
         }
@@ -1334,10 +1370,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             }
             return finish(receipt);
         }
-        let reuse_pixels = options
+        let composite = args["scene"].get("take").is_some() && picked.is_some();
+        let no_render_overrides = options
             .as_object()
             .is_some_and(|o| o.keys().all(|k| k == "product"));
-        let inherited = if options.get("scale").is_some() {
+        let reuse_pixels = !composite && no_render_overrides;
+        let inherited = if composite && no_render_overrides {
+            let mut same_size = options.clone();
+            same_size["scale"] = json!(1);
+            Some(picked.as_ref().unwrap().scaled_delivery(&same_size)?)
+        } else if options.get("scale").is_some() {
             Some(
                 picked
                     .as_ref()
@@ -1355,6 +1397,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         if let Some(pick) = picked.as_ref().filter(|_| inherit_pose) {
             pick.inherit_pose(&mut options)
         }
+        let retraced = picked.is_some() && !reuse_pixels;
         let reuse = picked.filter(|_| reuse_pixels);
         let mut receipt = if let Some(preview) = reuse {
             preview.deliver(base + 1, scene, &source, options.get("product"))?
@@ -1377,7 +1420,28 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             }
             return Err(e);
         }
-        receipt.as_object_mut().unwrap().shift_remove("_request");
+        if let Some(mut request) = receipt.as_object_mut().unwrap().shift_remove("_request") {
+            if retraced {
+                // Confirm the resolved trace without echoing large inputs such as replay tapes.
+                request.as_object_mut().unwrap().retain(|key, _| {
+                    matches!(
+                        key.as_str(),
+                        "width"
+                            | "height"
+                            | "samples"
+                            | "sampleSeed"
+                            | "sampler"
+                            | "backend"
+                            | "denoise"
+                            | "toneMapping"
+                            | "adaptive"
+                            | "time"
+                            | "exposure"
+                    )
+                });
+                receipt["renderSettings"] = request;
+            }
+        }
         if let Some(fields) = fields {
             receipt["fields"] = fields
         }

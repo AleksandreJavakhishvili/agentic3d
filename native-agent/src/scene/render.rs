@@ -303,7 +303,7 @@ pub fn delivery_hint() -> String {
     hint
 }
 
-pub const PICK_HINT: &str = "Pick scene:{renderId} from base. deliver:{} copies its PNG. deliver:{scale:2} retraces at double size with reviewed settings.";
+pub const PICK_HINT: &str = "Pick scene:{renderId} from base. deliver:{} copies its PNG. deliver:{scale:2} retraces at double size. Add scene.take:{renderId,only:[\"/lights\"]} to copy authored paths from another base preview and retrace.";
 
 pub fn delivery_schema(inputs: &Value, retime: &Value, revision: &Value, pick: bool) -> Value {
     let mut keys = DELIVERY_KEYS.to_vec();

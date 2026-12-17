@@ -5001,3 +5001,106 @@ fn scaled_pick_rejects_conflicts_without_publishing() {
     assert_eq!(preview_call(&home, "inspect", json!({}))["revision"], 1);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn combined_reviews_retrace_primary_settings_and_only_take_requested_paths() {
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    let picked = selected_preview(&home);
+    let donor = call(
+        "render",
+        json!({"width":80,"height":64,"samples":1,"changes":{"exposure":1,"lights":{"key":{"power":350}}}}),
+    );
+    let combined = json!({"renderId":picked["id"],"take":{"renderId":donor["renderId"],"only":["/lights/key/power"]}});
+    for paths in [
+        json!([]),
+        json!(["/lights", "/lights/key"]),
+        json!(["/missing"]),
+        json!(["/version"]),
+    ] {
+        let mut bad = combined.clone();
+        bad["take"]["only"] = paths;
+        reject_preview(&home, 1, bad);
+    }
+    let mut bad = combined.clone();
+    bad["take"]["renderId"] = json!("r2-1-2-3");
+    reject_preview(&home, 1, bad);
+    let mut bad = combined.clone();
+    bad["take"]["extra"] = json!(1);
+    reject_preview(&home, 1, bad);
+    let file = Path::new(donor["png"].as_str().unwrap());
+    let bytes = fs::read(file).unwrap();
+    fs::write(file, b"damaged").unwrap();
+    reject_preview(&home, 1, combined.clone());
+    fs::write(file, bytes).unwrap();
+    let receipt = call(
+        "replace",
+        json!({"base":1,"label":"Mix","scene":combined,"deliver":{}}),
+    );
+    assert_eq!(
+        receipt["renderSettings"],
+        json!({"width":96,"height":80,"samples":4,"sampleSeed":9,
+        "backend":"cpu","sampler":"random","adaptive":false,"denoise":false,"toneMapping":"standard"})
+    );
+    assert!(receipt.get("_request").is_none());
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let mut expected = picked["scene"].clone();
+    expected["lights"]["key"]["power"] = json!(350);
+    assert_eq!(call("inspect", json!({}))["scene"], expected);
+    assert!(receipt.get("reusedRenderId").is_none());
+    let png = fs::read(path.with_file_name("render.png")).unwrap();
+    assert_ne!(png, fs::read(picked["png"].as_str().unwrap()).unwrap());
+    let direct = call(
+        "render",
+        json!({"width":96,"height":80,"samples":4,"sampleSeed":9}),
+    );
+    assert_eq!(png, fs::read(direct["png"].as_str().unwrap()).unwrap());
+    let rebuilt = call("render", json!({"settingsFrom":2}));
+    assert_eq!(
+        png,
+        fs::read(Path::new(rebuilt["manifest"].as_str().unwrap()).with_file_name("render.png"))
+            .unwrap()
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn combined_reviews_keep_primary_pose_and_donor_authored_tracks() {
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    let scene: Value = serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
+    call(
+        "replace",
+        json!({"base":1,"label":"Original","scene":scene}),
+    );
+    let primary = call(
+        "render",
+        json!({"width":80,"height":64,"time":1.25,"samples":2,"exposure":1.2}),
+    );
+    let donor = call(
+        "render",
+        json!({"width":64,"height":64,"time":3,"samples":1,"changes":{"exposure":-0.5}}),
+    );
+    let receipt = call(
+        "replace",
+        json!({"base":2,"label":"With donor exposure","scene":{"renderId":primary["renderId"],"take":{"renderId":donor["renderId"],"only":["/exposure","/animation"]}},"deliver":{"scale":2}}),
+    );
+    assert_eq!(receipt["renderSettings"]["width"], 160);
+    assert_eq!(receipt["renderSettings"]["height"], 128);
+    assert_eq!(receipt["renderSettings"]["time"], 1.25);
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let request: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(request["request"]["time"], 1.25);
+    let final_scene = call("inspect", json!({}));
+    assert_eq!(final_scene["scene"]["animation"], scene["animation"]);
+    assert_eq!(final_scene["scene"]["exposure"], -0.5);
+    let direct = call(
+        "render",
+        json!({"time":1.25,"width":160,"height":128,"samples":2}),
+    );
+    assert_eq!(
+        fs::read(path.with_file_name("render.png")).unwrap(),
+        fs::read(direct["png"].as_str().unwrap()).unwrap()
+    );
+    fs::remove_dir_all(home).unwrap();
+}

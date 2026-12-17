@@ -52,13 +52,11 @@ pub(crate) struct Preview {
     png: Vec<u8>,
 }
 impl Preview {
-    pub fn load(base: i64, reference: &Value) -> Result<Self, String> {
-        let id = reference["renderId"].as_str().ok_or("Expected render ID")?;
+    pub fn load(base: i64, id: &str) -> Result<Self, String> {
         let suffix = id
             .strip_prefix(&format!("r{base}-"))
             .ok_or("Preview must belong to base revision")?;
-        if reference.as_object().unwrap().len() != 1
-            || suffix.split('-').count() != 3
+        if suffix.split('-').count() != 3
             || !suffix
                 .split('-')
                 .all(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
