@@ -17,7 +17,11 @@ pub(super) fn prepare(
     if options.width as usize * options.height as usize * list.len() > 4_194_304 {
         return Err("Variants exceed 4194304 total pixels".into());
     }
-    for key in ["meters", "autoExposure", "product"] {
+    let generated = args.get("lighting").is_some();
+    if !generated && args.get("autoExposure").is_some() {
+        return Err("Cannot combine variants with autoExposure".into());
+    }
+    for key in ["meters", "product"] {
         if args.get(key).is_some() {
             return Err(format!("Cannot combine variants with {key}"));
         }
@@ -34,7 +38,7 @@ pub(super) fn prepare(
                     return Err(format!("Unsupported variants[{index}] field {group}"));
                 }
                 for (name, fields) in entries.as_object().ok_or("Expected named patches")? {
-                    if base[group].get(name).is_none() || !fields.is_object() {
+                    if (!generated && base[group].get(name).is_none()) || !fields.is_object() {
                         return Err(format!("Invalid variants[{index}].{group}.{name}"));
                     }
                 }

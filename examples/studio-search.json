@@ -1,0 +1,10 @@
+{
+  "lighting": "studio",
+  "width": 288,
+  "height": 192,
+  "samples": 48,
+  "denoise": "guided",
+  "sampler": "progressive",
+  "toneMapping": "filmic",
+  "autoExposure": { "targetLuma": 165, "minContrast": 48, "maxClipping": 0.02 }
+}

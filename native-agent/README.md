@@ -673,6 +673,25 @@ jq '{revision:3,inputs:.inputs}' examples/replays/lantern-run.json | "$agent" re
 
 To reproduce the still elsewhere, import the delivered `scene.json` and use `delivery.json`'s `request` as the render arguments. Use the replay inputs from that request with `replay_game` to verify gameplay independently.
 
+## Search studio lighting
+
+Use `render` with `lighting:"studio"` to compare the original panels and six camera-relative additions. The sheet reads left to right, starting with the original, then soft, strip and side lighting from the left, followed by those styles from the right. The host skips rigs outside the scene bounds. Choose `lighting:"camera-fill"` for a single extra panel behind the camera. The renderer preserves authored lights and generates unique names.
+
+Run the [studio search](../examples/studio-search.json) in a fresh workspace.
+
+```sh
+export AGENTIC3D_HOME=$(mktemp -d)
+agent=native-agent/target/release/agentic3d
+jq '{base:1,scene:.,label:"Ring",select:[]}' examples/allegra.json | "$agent" replace -
+"$agent" render - < examples/studio-search.json > search.json
+jq '.shots[.winner]' search.json
+jq '{base:.revision,label:"Selected lighting",scene:{renderId},deliver:{}}' search.json | "$agent" replace -
+```
+
+Each candidate gets independent exposure optimization over the same visible foreground. The score rewards target brightness and contrast, with penalties for clipped pixels and shadows below 40% of target brightness. Higher scores win and ties keep the earlier setup. This metric cannot judge artistic intent or the appeal of reflections. Use the sheet to check the result visually. To compare finishes at fixed exposure, use `variants` instead.
+
+Set `autoExposure` to an object to select a subject or region. Omit manual exposure, bundle, product, variants and meters. The combined limit is 4,194,304 pixels. Use `winnerOnly:true` to return just the selected shot and skip sheet composition. All candidates remain in the gallery. With a full response, `png` is the sheet, `winner` is a zero-based index, and `renderId` selects the winning frame. A chosen setup can also be [saved at higher resolution](#save-a-reviewed-preview).
+
 ## Compare exposures
 
 Use `render.meters` in the Rust CLI or MCP for the full host's `exposure_study` workflow. Try four looks in a single request.

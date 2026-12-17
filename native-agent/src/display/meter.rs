@@ -2,6 +2,7 @@
 use serde_json::{json, Value};
 
 pub struct Meter {
+    pub ranked: bool,
     pub mask: Vec<u8>,
     pub excluded: Option<String>,
     pub target: f64,
@@ -37,11 +38,16 @@ impl Meter {
         mut pixel: impl FnMut(usize) -> Result<[u8; 3], String>,
     ) -> Result<Score, String> {
         let (mut sum, mut squares, mut clipped, mut pixels) = (0., 0., 0usize, 0usize);
+        let mut deficit = 0.;
+        let floor = self.target * 0.4;
         for index in indices {
             let [r, g, b] = pixel(index)?;
             let luma = super::luma(r.into(), g.into(), b.into());
             let peak = r.max(g).max(b);
             clipped += usize::from(peak <= 2 || peak >= 254);
+            if self.ranked && floor > 0. {
+                deficit += (1. - luma / floor).max(0.);
+            }
             sum += luma;
             squares += luma * luma;
             pixels += 1;
@@ -54,7 +60,8 @@ impl Meter {
         let clipping = clipped as f64 / pixels as f64;
         let loss = (mean - self.target).abs() / 255.
             + (self.contrast - contrast).max(0.) / 127.5
-            + 2. * (clipping - self.clipping).max(0.);
+            + 2. * (clipping - self.clipping).max(0.)
+            + deficit / pixels as f64;
         Ok(Score {
             pixels,
             mean,
@@ -120,11 +127,12 @@ impl Meter {
                 best = initial;
             }
         }
-        Ok((
-            best,
-            json!({"exposure":best,"initial":initial,"metrics":selected.metrics(),
-            "baseline":baseline.metrics(),"excludedBackdrop":self.excluded}),
-        ))
+        let mut report = json!({"exposure":best,"initial":initial,"metrics":selected.metrics(),
+            "baseline":baseline.metrics(),"excludedBackdrop":self.excluded});
+        if self.ranked {
+            report["score"] = json!(selected.value);
+        }
+        Ok((best, report))
     }
 }
 
@@ -133,6 +141,7 @@ mod tests {
     use super::*;
     fn meter(count: usize) -> Meter {
         Meter {
+            ranked: false,
             mask: vec![1; count],
             excluded: None,
             target: 145.,

@@ -1,0 +1,57 @@
+{
+  "encoding": "o200k_base",
+  "assemblySheet": {
+    "total": 339,
+    "requests": [
+      43
+    ],
+    "responses": [
+      296
+    ]
+  },
+  "assemblyFull": {
+    "total": 407,
+    "requests": [
+      51
+    ],
+    "responses": [
+      356
+    ]
+  },
+  "assemblyNative": {
+    "total": 121,
+    "requests": [
+      48
+    ],
+    "responses": [
+      73
+    ]
+  },
+  "allegraSheet": {
+    "total": 346,
+    "requests": [
+      43
+    ],
+    "responses": [
+      303
+    ]
+  },
+  "allegraFull": {
+    "total": 427,
+    "requests": [
+      51
+    ],
+    "responses": [
+      376
+    ]
+  },
+  "allegraNative": {
+    "total": 122,
+    "requests": [
+      48
+    ],
+    "responses": [
+      74
+    ]
+  }
+}

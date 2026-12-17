@@ -136,6 +136,7 @@ fn single(
     let (mask, excluded) =
         meter_mask::mask(scene, frame, width, height, crop, names.as_deref(), auto)?;
     Ok(Some(Meter {
+        ranked: args.get("lighting").is_some(),
         mask,
         excluded,
         target,

@@ -1,5 +1,22 @@
 # Pip cost study
 
+## Studio lighting search
+
+[Run the example](../../native-agent/README.md#search-studio-lighting) to compare the authored panels with six camera-relative additions. This 288 × 192 ring study uses 48 samples per tile, guided denoising and target brightness 165. The fourth tile scored 99.955, with the seventh close behind at 99.952. Visible grain remains near the facets and in the reflections. The score measures foreground brightness, contrast, clipping and shadow detail.
+
+![Ring with original, soft left, strip left and side left lights above, then soft right, strip right and side right](studio.png)
+
+The [matched preview comparison](rigs.mjs) uses smaller 128 × 96 images with eight progressive samples, filmic mapping and default metering. After building the native release and installing the project dependencies, run `uv run --script benchmarks/cost/discovery.py rigs`. Four alternating pairs per scene used two persistent MCP servers on Apple Silicon. The TypeScript host calls the standalone CPU tracer. The Rust host calls the same C++ kernel in process, builds the geometry acceleration structure once and scores all seven traces with a shared mask. The full host may also retain the unadjusted exposure as an extra candidate from the same trace.
+
+| Scene | Full host median ms | Native median ms | Full host tokens | Native tokens | Native sheet tokens |
+|---|---:|---:|---:|---:|---:|
+| Lamp | 191.2 | 106.2 | 407 | 121 | 339 |
+| Ring | 937.2 | 424.9 | 427 | 122 | 346 |
+
+Timing covers the winner-only request through receipt of the path. [Counts](rigs.json) use serialized o200k_base messages with normalized paths and IDs. The original host sends an edit patch. The native host sends a render ID for saving. Neither includes inline images, discovery, scene setup, delivery or model reasoning. Full discovery grew by 46 tokens. The sheet column measures a separate native request including all shot references.
+
+The first ring pair matched in every RGB channel. The lamp winners scored 99.987 and 99.978 with mean absolute channel difference 0.011 and peak 30 on a 0–255 scale. These preview results do not establish a visual preference. The native search currently omits the full host's higher-resolution reranking and extra camera-fill refinement.
+
 ## Six finishes in one render request
 
 [Run the comparison](../../native-agent/README.md#compare-materials-and-lights) to inspect the six colors below at 384 × 256 and 96 samples per tile. Noise remains around the stone edges and the front shadow.
@@ -68,14 +85,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 6,908 | 2,517 | 987 | 2,035 | 1,185 | 755 |
-| Beacon Steps | 7,315 | 3,058 | 1,535 | 3,460 | 1,861 | 1,323 |
-| Harbor Porter | 7,236 | 2,979 | 1,456 | 3,381 | 1,782 | 1,244 |
-| Total | 21,459 | 8,554 | 3,978 | 8,876 | 4,828 | 3,322 |
+| Allegra | 6,954 | 2,535 | 992 | 2,035 | 1,185 | 755 |
+| Beacon Steps | 7,361 | 3,076 | 1,540 | 3,460 | 1,861 | 1,323 |
+| Harbor Porter | 7,282 | 2,997 | 1,461 | 3,381 | 1,782 | 1,244 |
+| Total | 21,597 | 8,608 | 3,993 | 8,876 | 4,828 | 3,322 |
 
-[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.5%. Listing responses fell from 2,060 to 502 tokens. Each wrapped operation added seven tokens in this sample, so around 223 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.6%. Listing responses fell from 2,078 to 507 tokens. Each wrapped operation added seven tokens in this sample, so around 224 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,646 to 2,060 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,692 to 2,078 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

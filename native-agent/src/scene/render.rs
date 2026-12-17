@@ -1,4 +1,5 @@
 //! Pack evaluated world-space triangles for the shared CPU ray tracer.
+mod lighting;
 mod meter;
 mod preview;
 pub(crate) use preview::Preview;
@@ -56,10 +57,15 @@ fn encode(
         | ((textured as u32) << 29)
         | ((options.progressive as u32) << 30)
         | ((options.adaptive as u32) << 31);
+    let panels = variants
+        .iter()
+        .filter_map(|v| v["lights"].as_object().map(|m| m.len()))
+        .max()
+        .unwrap_or(scene.lights.len());
     let mut data = vec![
         (vertices / 3) as u32,
         scene.materials.len() as u32,
-        scene.lights.len() as u32,
+        panels as u32,
         options.width,
         options.height,
         flags,
@@ -110,11 +116,13 @@ fn encode(
         for (index, pass) in variants.iter().enumerate() {
             let materials = serde_json::from_value(pass["materials"].clone())
                 .map_err(|e| format!("variants[{index}]: {e}"))?;
-            let lights = serde_json::from_value(pass["lights"].clone())
+            let lights: super::Names<super::Light> = serde_json::from_value(pass["lights"].clone())
                 .map_err(|e| format!("variants[{index}]: {e}"))?;
             super::validate_surfaces(&materials, &lights)
                 .map_err(|e| format!("variants[{index}]: {e}"))?;
             encode_surfaces(&mut data, &materials, &lights, pass, textured)?;
+            // The CPU decoder skips zero-area panels without consuming any sample dimensions.
+            data.resize(data.len() + (panels - lights.len()) * 16, 0);
         }
     }
     Ok(data)
@@ -169,6 +177,8 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     json!({
     "revision":revision,"changes":changes,"time":{"type":"number","minimum":0},"freeze":{"type":"boolean"},
     "label":{"type":"string","minLength":1,"maxLength":64,"default":"Studio render"},
+    "winnerOnly":{"type":"boolean","description":"Lighting search returns just the selected shot."},
+    "lighting":{"enum":["studio","camera-fill"],"description":"Rank added panels with autoExposure. Returns winning renderId and ordered comparison."},
     "variants":{"type":"array","minItems":2,"maxItems":8,"items":{"type":"object","properties":{"materials":{"type":"object"},"lights":{"type":"object"}},"additionalProperties":false},"description":"Compare existing finishes or lights at fixed exposure. {} is control. Max 4194304 total pixels."},
     "width":dimension(800),"height":dimension(600),
     "samples":{"type":"integer","minimum":1,"maximum":512,"default":16},
@@ -287,13 +297,44 @@ pub fn run(
     if let Some(ev) = args.get("exposure") {
         source["exposure"] = ev.clone();
     }
-    let mut variants = variants::prepare(&source, args, &options)?;
+
     let frame_json = source.to_string();
     if project.is_some() && frame_json.len() > crate::MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
     let scene = parse(&frame_json)?;
     drop(frame_json);
+    if args
+        .get("winnerOnly")
+        .is_some_and(|v| !v.is_boolean() || args.get("lighting").is_none())
+    {
+        return Err("winnerOnly requires a lighting search and a boolean".into());
+    }
+    let winner_only = args["winnerOnly"] == true;
+    let mut search_args;
+    let mut labels = Vec::new();
+    let args = if let Some(strategy) = args.get("lighting") {
+        if args.get("variants").is_some() || args["autoExposure"] == false {
+            return Err(
+                "Lighting search requires automatic exposure and generates its own variants".into(),
+            );
+        }
+        let rigs = lighting::rigs(
+            &scene,
+            strategy.as_str().ok_or("Expected lighting strategy")?,
+        )?;
+        let (names, patches): (Vec<_>, Vec<_>) = rigs.into_iter().unzip();
+        labels = names;
+        search_args = args.clone();
+        search_args["variants"] = Value::Array(patches);
+        if args.get("autoExposure").is_none() {
+            search_args["autoExposure"] = json!(true)
+        }
+        &search_args
+    } else {
+        args
+    };
+    let mut variants = variants::prepare(&source, args, &options)?;
     let frame = evaluate(&scene, Some(&source))?;
     let vertices: usize = frame
         .instances
@@ -421,7 +462,7 @@ pub fn run(
         }
         images
     };
-    let comparison = (!variants.is_empty())
+    let comparison = (!variants.is_empty() && !winner_only)
         .then(|| sheet::sheet(&images, options.width, options.height))
         .transpose()?;
     drop(guides);
@@ -434,7 +475,10 @@ pub fn run(
         if let Some(pass) = variants.get_mut(index) {
             source["materials"] = pass["materials"].take();
             source["lights"] = pass["lights"].take();
-            receipt["label"] = json!(format!("Variant {}", index + 1));
+            receipt["label"] = match labels.get(index) {
+                Some(name) => json!(name),
+                None => json!(format!("Variant {}", index + 1)),
+            };
         } else if study {
             receipt["label"] = json!(format!("Exposure {}", index + 1));
         }
@@ -461,7 +505,7 @@ pub fn run(
         if !staged && delivery.is_none() {
             preview::remember(&mut receipt, &source, args, index);
         }
-        let snapshot = if study || comparison.is_some() {
+        let snapshot = if study || passes > 1 {
             source.clone()
         } else {
             source.take()
@@ -484,10 +528,14 @@ pub fn run(
                 return Err(e);
             }
         };
-        if !study && comparison.is_none() {
+        if !study && passes == 1 {
             return Ok(shot);
         }
         published.push(dir);
+        if !labels.is_empty() {
+            shots.push(json!({"renderId":shot["renderId"],"png":shot["png"],"label":shot["label"],"score":shot["metering"]["score"],"exposure":shot["metering"]["exposure"]}));
+            continue;
+        }
         if comparison.is_some() {
             shots.push(
                 json!({"renderId":shot["renderId"],"png":shot["png"],"metrics":shot["metrics"]}),
@@ -497,17 +545,35 @@ pub fn run(
         shots.push(json!({"renderId":shot["renderId"],"png":shot["png"],
         "changes":{"exposure":source["exposure"]},"metering":shot["metering"]}));
     }
-    if let Some(bytes) = comparison {
+    if passes > 1 {
+        let mut result = json!({"revision":revision,"nativeTraces":passes,"bvhBuilds":1,"elapsedMs":start.elapsed().as_secs_f64()*1000.});
+        if !labels.is_empty() {
+            let mut winner = 0;
+            for i in 1..shots.len() {
+                if shots[i]["score"].as_f64() > shots[winner]["score"].as_f64() {
+                    winner = i
+                }
+            }
+            result["winner"] = json!(winner);
+            if winner_only {
+                result
+                    .as_object_mut()
+                    .unwrap()
+                    .append(shots[winner].as_object_mut().unwrap());
+                return Ok(result);
+            }
+            result["renderId"] = shots[winner]["renderId"].clone();
+        }
         let png = published[0].join("comparison.png");
-        if let Err(e) = fs::write(&png, bytes) {
+        if let Err(e) = fs::write(&png, comparison.expect("multi-pass comparison")) {
             for path in published {
                 let _ = fs::remove_dir_all(path);
             }
             return Err(e.to_string());
         }
-        return Ok(
-            json!({"revision":revision,"png":png,"shots":shots,"nativeTraces":passes,"bvhBuilds":1,"elapsedMs":start.elapsed().as_secs_f64()*1000.}),
-        );
+        result["png"] = json!(png);
+        result["shots"] = Value::Array(shots);
+        return Ok(result);
     }
     Ok(
         json!({"revision":revision,"nativeTraces":1,"shots":shots,"elapsedMs":start.elapsed().as_secs_f64()*1000.}),

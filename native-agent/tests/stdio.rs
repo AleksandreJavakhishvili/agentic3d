@@ -2763,3 +2763,238 @@ fn promote_preview_rerender_inherits_time_and_meter_but_keeps_keyframes() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn native_lighting_studio_preserves_existing_key() {
+    check_lighting_search("studio", 7);
+}
+
+#[test]
+fn native_lighting_camera_fill_with_object_and_region_metering() {
+    check_lighting_search("camera-fill", 2);
+}
+
+fn check_lighting_search(strategy: &str, count: usize) {
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    let base = json!({"width":96,"height":64,"samples":4,"inline":false});
+    let mut args = base.clone();
+    args["lighting"] = json!(strategy);
+    if strategy == "studio" {
+        let mut scene = call("inspect", json!({}))["scene"].clone();
+        scene["lights"]["studioKey"] = scene["lights"]["key"].clone();
+        scene["lights"]["studioKey"]["power"] = json!(0);
+        call(
+            "replace",
+            json!({"base":1,"label":"Existing studio key","scene":scene}),
+        );
+    } else {
+        args["autoExposure"] = json!({"objects":["shade"],"targetLuma":165,
+            "region":{"x":0.1,"y":0,"width":0.8,"height":0.5}});
+    }
+    let original = call("inspect", json!({}));
+    let revision = original["revision"].as_u64().unwrap();
+    args["revision"] = json!(revision);
+    let replies = mcp_results(&home, &[], vec![mcp_call("render", args.clone())]);
+    let result = mcp_payload(&replies[0]);
+    assert_eq!(replies[0]["content"].as_array().unwrap().len(), 1);
+    assert_eq!(result["revision"], revision);
+    assert_eq!(result["nativeTraces"], count);
+    assert_eq!(result["bvhBuilds"], 1);
+    let shots = result["shots"].as_array().unwrap();
+    assert_eq!(shots.len(), count);
+    let sheet = fs::read(result["png"].as_str().unwrap()).unwrap();
+    let mut reader = png::Decoder::new(sheet.as_slice()).read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size()];
+    let frame = reader.next_frame(&mut pixels).unwrap();
+    assert!(frame.width * frame.height >= 96 * 64 * count as u32);
+
+    let gallery = call("renders", json!({"includeScene":true}));
+    let entries = gallery.as_array().unwrap();
+    assert_eq!(entries.len(), count);
+    let mut best = 0;
+    let mut best_score = f64::NEG_INFINITY;
+    let mut rigs = Vec::new();
+    for (i, shot) in shots.iter().enumerate() {
+        let score = shot["score"].as_f64().unwrap();
+        // A strict improvement keeps the first candidate on a tie.
+        if score > best_score {
+            best = i;
+            best_score = score;
+        }
+        assert!(!shot["label"].as_str().unwrap().trim().is_empty());
+        assert!(shot["exposure"].is_number());
+        let id = shot["renderId"].as_str().unwrap();
+        assert!(!id.is_empty());
+        let saved = entries.iter().find(|entry| entry["id"] == id).unwrap();
+        assert_eq!(saved["revision"], revision);
+        assert_eq!(saved["png"], shot["png"]);
+        assert_eq!(saved["label"], shot["label"]);
+        assert_eq!(saved["metering"]["score"], shot["score"]);
+        let scene = &saved["scene"];
+        assert_eq!(scene["exposure"], shot["exposure"]);
+        let lights = &scene["lights"];
+        let authored = &original["scene"]["lights"];
+        if i == 0 {
+            assert_eq!(shot["label"], "original");
+            assert_eq!(lights, authored);
+        } else {
+            for (name, light) in authored.as_object().unwrap() {
+                assert_eq!(&lights[name], light, "shot {i} changed {name}");
+            }
+            let added = if strategy == "studio" {
+                assert!(lights["studioKey1"]["power"].as_f64().unwrap() > 0.);
+                3
+            } else {
+                1
+            };
+            assert_eq!(
+                lights.as_object().unwrap().len(),
+                authored.as_object().unwrap().len() + added
+            );
+        }
+        assert!(!rigs.contains(&lights), "duplicate rig at shot {i}");
+        rigs.push(lights);
+
+        let replay = workspace();
+        preview_call(
+            &replay,
+            "replace",
+            json!({"base":1,"label":"Independent rig","scene":scene}),
+        );
+        let single = preview_call(&replay, "render", base.clone());
+        let png = fs::read(shot["png"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            png,
+            fs::read(single["png"].as_str().unwrap()).unwrap(),
+            "{id}"
+        );
+        if let Some(meter) = args.get("autoExposure") {
+            let mut metered = base.clone();
+            metered["autoExposure"] = meter.clone();
+            metered["changes"] = json!({"exposure":original["scene"]["exposure"]});
+            let reference = preview_call(&replay, "render", metered);
+            assert_eq!(reference["metering"]["exposure"], shot["exposure"]);
+        }
+        fs::remove_dir_all(replay).unwrap();
+    }
+    assert_eq!(result["winner"], best);
+    assert_eq!(result["renderId"], shots[best]["renderId"]);
+    assert_eq!(call("inspect", json!({})), original);
+
+    let picked = entries
+        .iter()
+        .find(|entry| entry["id"] == result["renderId"])
+        .unwrap();
+    let png = fs::read(picked["png"].as_str().unwrap()).unwrap();
+    let receipt = call(
+        "replace",
+        json!({"base":revision,"label":"Winning rig",
+            "scene":{"renderId":result["renderId"]},"deliver":{}}),
+    );
+    assert_eq!(receipt["revision"], revision + 1);
+    let current = call("inspect", json!({}));
+    assert_eq!(current["revision"], revision + 1);
+    assert_eq!(current["scene"], picked["scene"]);
+    let manifest = Path::new(receipt["manifest"].as_str().unwrap());
+    let delivery: Value = serde_json::from_slice(&fs::read(manifest).unwrap()).unwrap();
+    assert_eq!(delivery["reusedRenderId"], picked["id"]);
+    assert_eq!(
+        fs::read(manifest.with_file_name("render.png")).unwrap(),
+        png
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn native_lighting_rejects_incompatible_options_without_publishing() {
+    let home = workspace();
+    let original = preview_call(&home, "inspect", json!({}));
+    for extra in [
+        json!({"variants":[{},{}]}),
+        json!({"meters":[{},{}]}),
+        json!({"exposure":0}),
+        json!({"autoExposure":false}),
+        json!({"bundle":true}),
+        json!({"lighting":"unknown"}),
+    ] {
+        let mut args =
+            json!({"lighting":"studio","width":96,"height":64,"samples":4,"inline":false});
+        args.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        let replies = mcp_results(&home, &[], vec![mcp_call("render", args.clone())]);
+        assert_eq!(replies[0]["isError"], true, "{args}");
+        assert!(!home.join("renders").exists(), "{args}");
+    }
+    assert_eq!(preview_call(&home, "inspect", json!({})), original);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn native_lighting_equal_scores_pick_first() {
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    // Both rigs saturate the central white patch. Reward white with no clipping penalty.
+    let mut scene = call("inspect", json!({}))["scene"].clone();
+    scene["camera"] = json!({"eye":[0,-30,0],"target":[0,0,0],"span":20});
+    scene["parts"] = json!({"panel":{"shape":"box","material":"opal",
+        "position":[0,0,0],"dimensions":[10,1,10]}});
+    scene["materials"]["opal"]["color"] = json!("#ffffff");
+    scene["lights"] = json!({"key":{"position":[0,-15,0],"size":4,
+        "power":100000,"color":"#ffffff"}});
+    call(
+        "replace",
+        json!({"base":1,"label":"White panel","scene":scene}),
+    );
+    let result = call(
+        "render",
+        json!({"lighting":"camera-fill","width":96,"height":64,"samples":4,"inline":false,
+            "autoExposure":{"objects":["panel"],"targetLuma":255,"minContrast":0,"maxClipping":1,
+                "region":{"x":0.45,"y":0.45,"width":0.1,"height":0.1}}}),
+    );
+    let shots = result["shots"].as_array().unwrap();
+    assert_eq!(shots.len(), 2);
+    assert!(shots[0]["score"].is_number());
+    assert_eq!(shots[0]["score"], shots[1]["score"]);
+    assert_eq!(result["winner"], 0);
+    assert_eq!(result["renderId"], shots[0]["renderId"]);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn native_lighting_compact_winner_matches_sheet_and_reopens_at_pose() {
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    let scene: Value = serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
+    call(
+        "replace",
+        json!({"base":1,"label":"Animated","scene":scene,"select":[]}),
+    );
+    let mut args = json!({"time":1.25,"freeze":true,"width":96,"height":64,"samples":4,"lighting":"studio","inline":false});
+    let result = call("render", args.clone());
+    let index = result["winner"].as_u64().unwrap() as usize;
+    let best = &result["shots"][index];
+    args["winnerOnly"] = json!(true);
+    let compact = call("render", args);
+    assert!(compact.get("shots").is_none());
+    assert_eq!(compact["winner"], index);
+    for key in ["score", "exposure", "label"] {
+        assert_eq!(compact[key], best[key]);
+    }
+    let image = fs::read(compact["png"].as_str().unwrap()).unwrap();
+    assert_eq!(image, fs::read(best["png"].as_str().unwrap()).unwrap());
+    let receipt = call(
+        "replace",
+        json!({"base":2,"label":"Relit","scene":{"renderId":compact["renderId"]},"deliver":{}}),
+    );
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let rerender = call("render", manifest["request"].clone());
+    assert_eq!(image, fs::read(rerender["png"].as_str().unwrap()).unwrap());
+    assert_eq!(
+        call("inspect", json!({}))["scene"]["animation"],
+        scene["animation"]
+    );
+    fs::remove_dir_all(home).unwrap();
+}
