@@ -6,12 +6,18 @@ import { pixelDifference } from './metrics.js'
 import { folder, savedShot } from './gallery.js'
 import { exportDirectory } from './workspace.js'
 
+import type { Store } from './store.js'
 type Entry = { label: string; png: Buffer }
 type Reference = { revision: number; renderId: string }
 
-export async function compareRenders(first: Reference, second: Reference, tolerance: number) {
+export async function compareRenders(
+  store: Store,
+  first: Reference,
+  second: Reference,
+  tolerance: number,
+) {
   async function load({ revision, renderId }: Reference) {
-    const shot = await savedShot(revision, renderId)
+    const shot = await savedShot(store, revision, renderId)
     return {
       label: 'r' + revision + ' · ' + shot.label + ' · ' + shot.id,
       png: await readFile(join(folder, renderId, 'render.png')),

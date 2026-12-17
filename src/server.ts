@@ -10,7 +10,7 @@ import { local, root } from './workspace.js'
 import { sha256 } from './digest.js'
 import { Store, UnknownRevision } from './store.js'
 import { evaluate } from './scene.js'
-import { shots, folder, snapshot } from './gallery.js'
+import { shots, folder, snapshot, savedShot, renderIdPattern } from './gallery.js'
 export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) {
   const store = new Store(join(local, 'studio.sqlite'), true)
   try {
@@ -33,7 +33,7 @@ export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) 
       try {
         if (url === '/api/state') {
           const revision = store.head()
-          const images = await shots(revision)
+          const images = await shots(revision, store)
           // Revisions and completed shot files are immutable. Avoid loading large
           // scene buffers on a poll when neither changed.
           const tag =
@@ -100,14 +100,14 @@ export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) 
           }
           return
         }
-        const model = url.match(/^\/api\/model\/(\d+)(?:\/(r\d+-[a-zA-Z0-9]+))?\.glb$/)
+        const model = url.match(/^\/api\/model\/(\d+)(?:\/([^/]+))?\.glb$/)
         if (model) {
           const state = store.get()
           if (String(state.revision) !== model[1]) {
             res.writeHead(409).end()
             return
           }
-          const saved = await snapshot(state, model[2]).catch(() => null)
+          const saved = await snapshot(store, state, model[2]).catch(() => null)
           if (!saved) {
             res.writeHead(404).end()
             return
@@ -118,7 +118,17 @@ export async function startViewer({ port = 0, dist = join(root, 'dist') } = {}) 
           res.end(bytes)
           return
         }
-        const id = url.match(/^\/shots\/(r\d+-[a-zA-Z0-9]+)\.png$/)?.[1]
+        const id = url.match(/^\/shots\/([^/]+)\.png$/)?.[1]
+        if (id) {
+          const revision = Number(renderIdPattern.exec(id)?.[1])
+          if (
+            !Number.isSafeInteger(revision) ||
+            !(await savedShot(store, revision, id).catch(() => null))
+          ) {
+            res.writeHead(404).end()
+            return
+          }
+        }
         const asset = url.match(/^\/assets\/[\w-]+\.(js|css)$/)?.[1]
         if (!id && !asset && url !== '/') {
           res.writeHead(404).end()

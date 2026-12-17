@@ -35,6 +35,20 @@ export class Store {
     if (!row) throw new UnknownRevision('Unknown revision ' + revision)
     return { revision: Number(row.revision), scene: JSON.parse(String(row.scene)) }
   }
+  // Rust publishes the mapping in the same transaction as its revision.
+  // A live SDK connection may predate the first native delivery.
+  deliveryId(revision: number) {
+    if (
+      !this.db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='revision_deliveries'")
+        .get()
+    )
+      return undefined
+    const row = this.db
+      .prepare('SELECT render_id FROM revision_deliveries WHERE revision=?')
+      .get(revision)
+    return typeof row?.render_id === 'string' ? row.render_id : undefined
+  }
   history(limit = 30) {
     return this.db
       .prepare('SELECT revision,created,label FROM revisions ORDER BY revision DESC LIMIT ?')

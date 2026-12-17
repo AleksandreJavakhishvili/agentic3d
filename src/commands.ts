@@ -110,7 +110,7 @@ import { inspectMass, simulate, referenceShape, type solverSettings } from './ph
 import { inputSchema, playGame, packageGame } from './game.js'
 import { movieShape, makeMovie } from './movie.js'
 import { join } from 'node:path'
-import { shots, folder, snapshot } from './gallery.js'
+import { shots, folder, snapshot, renderIdPattern } from './gallery.js'
 import { prepareNormals } from './mesh.js'
 import { inventory, auditMesh } from './inspect.js'
 import { productSchema } from './product.js'
@@ -153,7 +153,7 @@ async function still(scene: Scene, a: z.output<z.ZodObject<typeof playback>>, de
   return a.freeze ? freezeMotion(scene, time) : sampleScene(scene, time)
 }
 const revision = z.number().int().positive()
-const renderRef = z.strictObject({ revision, renderId: z.string().regex(/^r[0-9]+-[a-zA-Z0-9_-]+$/) })
+const renderRef = z.strictObject({ revision, renderId: z.string().regex(renderIdPattern) })
 const write = {
   base: revision.describe('Current revision from inspect'),
   label: z.string().trim().min(1).max(120),
@@ -807,7 +807,7 @@ export const commands = {
     (store, { first, second, tolerance }) => {
       store.get(first.revision)
       store.get(second.revision)
-      return compareRenders(first, second, tolerance)
+      return compareRenders(store, first, second, tolerance)
     },
   ),
   renders: command(
@@ -815,7 +815,7 @@ export const commands = {
     { revision: revision.optional(), includeScene: z.boolean().default(false) },
     async (store, args) => {
       const { revision } = store.get(args.revision)
-      return (await shots(revision)).map(({ scene, ...s }) => ({
+      return (await shots(revision, store)).map(({ scene, ...s }) => ({
         ...s,
         scene: args.includeScene ? scene : undefined,
         png: join(folder, s.id, 'render.png'),
@@ -1225,7 +1225,7 @@ export const commands = {
         throw Error('A saved render already specifies the scene. Omit changes and playback.')
       if (args.motion && (args.time !== undefined || args.freeze !== undefined))
         throw Error('Choose a single pose or motion export.')
-      const saved = await snapshot(record, args.renderId)
+      const saved = await snapshot(store, record, args.renderId)
       const frame = args.motion
         ? evaluate(variant(saved.scene, args.changes))
         : await exportFrame(saved.scene, args)

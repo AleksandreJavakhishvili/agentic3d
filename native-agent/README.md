@@ -102,6 +102,8 @@ Both calls return `sceneDiff`. When `complete` is true, `fields` maps JSON point
 
 ### Repair a draft without undoing approved edits
 
+From the studio directory with the native release built and SDK dependencies installed, run `node --import tsx tools/native-restore-parity.mjs`. It uses a temporary project to test selective repair, stale writes, a competing save, preview isolation and undo across the CLI, MCP and SDK. To check the same restored revision in Chrome and the desktop app, first run `npm run build` and `node tools/desktop.mjs`, then append `--viewers` to the test command. This requires local Chrome and hardware WebGL for the desktop check.
+
 Rust and the SDK accept two optional pointer lists on `restore`. Use at most one. Omitting both still restores a whole revision. Each successful restore appends one revision, leaving both inputs in history.
 
 Suppose revision 3 is a draft of revision 2. Start with the native comparison, then choose one of the following repairs.
