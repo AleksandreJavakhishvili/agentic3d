@@ -10,6 +10,18 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
+### Limit the tools for a session
+
+Pass `mcp` and a list of available tool names as the client’s server arguments. For example, a client revising a saved project can use the following commands to preview the listing and then start the server.
+
+```sh
+agent=native-agent/target/release/agentic3d
+"$agent" help inspect edit export_glb restore
+"$agent" mcp inspect edit export_glb restore
+```
+
+Only listed tools can be called in that session. Include `replace` for importing projects, `render` for images and `replay_game` for recorded inputs. Unknown names fail at startup. Omitting all names exposes the full catalog. Restart with a different list to change scope. This controls tool availability within the server process. It provides no filesystem isolation.
+
 Use version 1 assemblies with empty parameters, named box, cylinder, cone, sphere and mesh parts, parent transforms and simple matte, metal or glass materials. The [lamp](../examples/assembly.json) exercises three primitive types. Coordinates are in millimetres. The output uses glTF metres and Y up. Camera and lights are validated and excluded from the GLB. Limit source to 32 MB.
 
 ## Export a playable game through MCP

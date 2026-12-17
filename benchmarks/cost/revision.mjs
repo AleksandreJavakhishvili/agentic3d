@@ -36,12 +36,17 @@ async function discover(call, target, search) {
 const colorPath = (material) => '/materials/' + material + '/color'
 async function revise(name, expected, color, mode, target) {
   const scene = example(name)
+  const tools = ['replace', 'inspect', 'edit', 'export_glb', 'restore']
+  if (scene.game) tools.push('replay_game')
+  const scoped = mode === 'Scoped'
   return withMcp(
-    [],
+    scoped ? ['mcp', ...tools] : [],
     async (client) => {
+      const listing = await client.listTools()
+      if (scoped) assert.deepEqual(listing.tools.map((t) => t.name).sort(), tools.sort())
       const { call, messages } = recordCalls(client)
       const initial = await call('replace', { base: 1, label: scene.name, scene, select: [] })
-      const lookup = target && (await discover(call, target, mode === 'Find'))
+      const lookup = target && (await discover(call, target, scoped || mode === 'Find'))
       const material = lookup ? lookup.material : expected
       assert.equal(material, expected)
       const path = colorPath(material)
@@ -86,6 +91,7 @@ async function revise(name, expected, color, mode, target) {
       assert.equal(value(restored), original)
       assert.equal(restored.revision, edited.revision + 1)
       return {
+        listing: JSON.stringify(listing),
         digest: createHash('sha256').update(readFileSync(asset)).digest('hex'),
         messages: messages.map((m) => m.replaceAll(asset, 'output.glb')),
       }
@@ -101,12 +107,23 @@ for (const [name, material, color, target] of [
   ['porter', 'cargo', '#db524e', { part: 'crate' }],
 ]) {
   let digest
-  for (const mode of ['Full', 'Selected', 'Lookup', 'Find']) {
-    const discoverFirst = mode === 'Lookup' || mode === 'Find'
+  for (const mode of ['Full', 'Selected', 'Lookup', 'Find', 'Scoped']) {
+    const discoverFirst = ['Lookup', 'Find', 'Scoped'].includes(mode)
     const result = await revise(name, material, color, mode, discoverFirst ? target : undefined)
     digest ??= result.digest
     assert.equal(result.digest, digest)
-    report[name + mode] = result.messages
+    if (mode === 'Scoped') {
+      assert.deepEqual(result.messages, report[name + 'Find'])
+    } else {
+      report[name + mode] = result.messages
+    }
+    if (mode === 'Scoped' || mode === 'Find') {
+      report[name + mode + 'WithListing'] = [
+        JSON.stringify({ method: 'tools/list' }),
+        result.listing,
+        ...result.messages,
+      ]
+    }
   }
 }
 console.log(JSON.stringify(report))

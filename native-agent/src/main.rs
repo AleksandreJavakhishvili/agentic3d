@@ -180,10 +180,27 @@ fn tools() -> Vec<Value> {
     tools
 }
 
-fn call(params: &Value) -> Result<Value, String> {
+fn catalog(names: &[String]) -> Result<Vec<Value>, String> {
+    let mut all = tools();
+    if !names.is_empty() {
+        for name in names {
+            if !all.iter().any(|tool| tool["name"] == name.as_str()) {
+                return Err(format!("Unknown native tool {name}"));
+            }
+        }
+        all.retain(|tool| names.iter().any(|name| tool["name"] == name.as_str()));
+    }
+    Ok(all)
+}
+
+fn call(params: &Value, available: &[Value]) -> Result<Value, String> {
     let name = params["name"].as_str().ok_or("Expected tool name")?;
     let empty = json!({});
     let args = params.get("arguments").unwrap_or(&empty);
+    let tool = available
+        .iter()
+        .find(|t| t["name"] == name)
+        .ok_or("Unknown native tool")?;
     if name == "compile_glb" {
         let args = Args::deserialize(args).map_err(|e| e.to_string())?;
         if args.shot {
@@ -191,10 +208,6 @@ fn call(params: &Value) -> Result<Value, String> {
         }
         return compile(&args.source, None);
     }
-    let tool = tools()
-        .into_iter()
-        .find(|t| t["name"] == name)
-        .ok_or("Unknown native tool")?;
     let schema = &tool["inputSchema"];
     for key in args.as_object().ok_or("Expected arguments object")?.keys() {
         if schema["properties"].get(key).is_none() {
@@ -215,7 +228,7 @@ fn call(params: &Value) -> Result<Value, String> {
 fn error(id: &Value, code: i32, message: &str) -> Value {
     json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})
 }
-fn rpc(line: &[u8]) -> Option<Value> {
+fn rpc(line: &[u8], available: &[Value]) -> Option<Value> {
     let Ok(req) = serde_json::from_slice::<Value>(line) else {
         return Some(error(&Value::Null, -32700, "Parse error"));
     };
@@ -233,8 +246,8 @@ fn rpc(line: &[u8]) -> Option<Value> {
             json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"agentic3d-native","version":env!("CARGO_PKG_VERSION")}})
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools":tools()}),
-        "tools/call" => match call(params) {
+        "tools/list" => json!({"tools":available}),
+        "tools/call" => match call(params, available) {
             Ok(v) => {
                 let mut content = vec![json!({"type":"text","text":v.to_string()})];
                 if params["name"] == "render" || params["name"] == "export_game" {
@@ -254,7 +267,7 @@ fn rpc(line: &[u8]) -> Option<Value> {
     };
     Some(json!({"jsonrpc":"2.0","id":id,"result":result}))
 }
-fn serve() -> io::Result<()> {
+fn serve(available: &[Value]) -> io::Result<()> {
     let mut input = io::stdin().lock();
     let mut out = io::stdout().lock();
     let mut line = Vec::new();
@@ -270,7 +283,7 @@ fn serve() -> io::Result<()> {
         if n >= 2 * MAX_SOURCE + 4096 {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        if let Some(reply) = rpc(&line) {
+        if let Some(reply) = rpc(&line, available) {
             writeln!(out, "{reply}")?;
             out.flush()?;
         }
@@ -299,14 +312,15 @@ fn main() -> Result<(), String> {
         [] if scene::physics::replay::desktop::bundled().is_some() => {
             scene::physics::replay::desktop::launch(&[])
         }
-        [] => serve().map_err(|e| e.to_string()),
+        [cmd, names @ ..] if cmd == "mcp" => serve(&catalog(names)?).map_err(|e| e.to_string()),
+        [] => serve(&tools()).map_err(|e| e.to_string()),
         [cmd] if cmd == "compile_glb" => {
             let source = read_input(MAX_SOURCE)?;
             println!("{}", compile(&source, None)?);
             Ok(())
         }
-        [cmd] if cmd == "help" => {
-            println!("{}", json!({"tools":tools()}));
+        [cmd, names @ ..] if cmd == "help" => {
+            println!("{}", json!({"tools":catalog(names)?}));
             Ok(())
         }
         [cmd] | [cmd, _] => {
@@ -316,7 +330,7 @@ fn main() -> Result<(), String> {
                 None => "{}".to_owned(),
             };
             let args = serde_json::from_str::<Value>(&input).map_err(|e| e.to_string())?;
-            println!("{}", call(&json!({"name":cmd,"arguments":args}))?);
+            println!("{}", call(&json!({"name":cmd,"arguments":args}), &tools())?);
             Ok(())
         }
         _ => Err("Use agentic3d help or agentic3d TOOL '[JSON object]'".into()),
@@ -326,7 +340,28 @@ fn main() -> Result<(), String> {
 mod tests {
     use super::*;
     #[test]
+    fn scoped_catalog() {
+        assert!(catalog(&["typo".into()]).is_err());
+        let available = catalog(&["inspect".into(), "inspect".into()]).unwrap();
+        let listed = rpc(
+            br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#,
+            &available,
+        )
+        .unwrap();
+        assert_eq!(listed["result"]["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(listed["result"]["tools"][0]["name"], "inspect");
+        for name in ["compile_glb", "edit"] {
+            assert_eq!(
+                call(&json!({"name":name}), &available).unwrap_err(),
+                "Unknown native tool"
+            );
+        }
+    }
+
+    #[test]
     fn protocol() {
+        let all = tools();
+        let rpc = |line: &[u8]| rpc(line, &all);
         assert!(rpc(br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none());
         assert_eq!(rpc(b"oops").unwrap()["error"]["code"], -32700);
         assert_eq!(

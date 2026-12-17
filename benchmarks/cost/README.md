@@ -33,6 +33,19 @@ The same script now starts two additional runs with a material kind (glass) or a
 
 The three exchanges together save 140 serialized tokens and two calls. The native inspect tool definition grew from 109 to 155 tokens in compact JSON with o200k_base. Paying for it once per independent session reduces the aggregate saving to two tokens across these three tasks. With one shared listing the saving is 94. Actual model usage depends on the client and its caching.
 
+## Tool listing plus revision
+
+The [native server](../../native-agent/README.md#limit-the-tools-for-a-session) can expose a subset of its tools. The revision script counts one compact `tools/list` request and result per session in both columns, then the same Find workflow. The scoped runs request replace, inspect, edit, export_glb and restore, adding replay_game for both games. The script checks the advertised tool names, identical normalized exchanges after listing, and identical GLB bytes.
+
+| Fresh MCP session | Full catalog | Scoped catalog |
+|---|---:|---:|
+| Allegra | 5,457 | 1,653 |
+| Beacon Steps | 5,870 | 3,084 |
+| Harbor Porter | 5,791 | 3,005 |
+| Total | 17,118 | 7,742 |
+
+This 54.8% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
+
 ## Earlier studies
 
 The [headphones study](../headphones/README.md) compares three independent artists and tests two exposure options on each fixed Agentic3D design.
