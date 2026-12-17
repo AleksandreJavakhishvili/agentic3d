@@ -211,6 +211,38 @@ fn selected_fields(scene: &Value, paths: Vec<String>) -> Value {
     fields
 }
 
+// Return a bounded selection of numeric controls in the same form accepted
+// by changes.set. Do not traverse dense buffers or expand procedural meshes.
+fn shape_controls(out: &mut Value, asset: &str, shape: &Value) {
+    let Some(fields) = shape.as_object() else {
+        return;
+    };
+    let root = format!("/shapes/{asset}");
+    let mut add = |path: String, v: &Value| {
+        if out["controls"]
+            .as_object()
+            .is_some_and(|fields| fields.len() >= 32)
+        {
+            out["moreControls"] = json!(true);
+            return false;
+        }
+        out["controls"][path] = v.clone();
+        true
+    };
+    for (key, value) in fields {
+        if value.is_number() && !add(format!("{root}/{key}"), value) {
+            return;
+        }
+    }
+    if let Some(rows) = shape["sections"].as_array() {
+        for (i, row) in rows.iter().enumerate() {
+            if row["z"].is_number() && !add(format!("{root}/sections/{i}/z"), &row["z"]) {
+                return;
+            }
+        }
+    }
+}
+
 // Search authored records directly. Expanding procedural geometry would expose
 // generated IDs that agents cannot patch and make lookup depend on tessellation.
 fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> Result<Value> {
@@ -224,6 +256,7 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
     out["parts"] = json!({});
     out["materials"] = json!({});
     let mut total = 0;
+    let mut seen = std::collections::HashSet::new();
     for group in ["parts", "materials", "instances"] {
         let Some(records) = scene[group].as_object() else {
             continue;
@@ -234,8 +267,17 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
                     *uses.entry(m).or_default() += 1;
                 }
             }
+            let linked = (group == "parts" && record["shape"] == "procedural")
+                .then(|| record["asset"].as_str())
+                .flatten()
+                .and_then(|id| scene["shapes"].get(id).map(|shape| (id, shape)));
             if !key.to_lowercase().contains(&query)
-                && !["shape", "material", "kind", "color", "prefab"]
+                && !linked.is_some_and(|(_, shape)| {
+                    shape["kind"]
+                        .as_str()
+                        .is_some_and(|kind| kind.to_lowercase().contains(&query))
+                })
+                && !["shape", "material", "kind", "color", "prefab", "asset"]
                     .iter()
                     .filter_map(|field| record[*field].as_str())
                     .any(|s| s.to_lowercase().contains(&query))
@@ -248,9 +290,15 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
             }
             if group == "parts" {
                 let mut part = json!({});
-                for field in ["shape", "material", "parent"] {
+                for field in ["shape", "material", "parent", "asset"] {
                     if let Some(value) = record.get(field) {
                         part[field] = value.clone();
+                    }
+                }
+                if let Some((asset, shape)) = linked {
+                    part["kind"] = shape["kind"].clone();
+                    if seen.insert(asset) {
+                        shape_controls(&mut out, asset, shape);
                     }
                 }
                 out["parts"][key] = part;

@@ -155,6 +155,9 @@ impl Catalog {
             description.push_str(&crate::scene::render::delivery_hint());
             description.push(' ');
         }
+        if names.contains(&"inspect") {
+            description.push_str("inspect find searches names, materials, assets and shape kinds. controls gives editable numeric pointers. ");
+        }
         if names.contains(&"edit") {
             description.push_str("edit merges changes. changes.set:{\"/camera/eye/2\":12} replaces existing numbers. Local finish: changes.parts.ID.material={copyAs:newName,color:hex}.");
         }

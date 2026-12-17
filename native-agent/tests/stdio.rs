@@ -4224,3 +4224,48 @@ fn numeric_pointer_updates_validate_before_commit_and_preserve_undo() {
     assert_eq!(inspect()["scene"], original["scene"]);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn search_resolves_shared_procedural_assets_and_bounds_controls() {
+    let home = workspace();
+    let cli = |cmd: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[cmd, "-"], &args.to_string())).unwrap()
+    };
+    let mut scene = cli("inspect", json!({}))["scene"].clone();
+    let sections: Vec<_> = (0..40)
+        .map(|z| json!({"z":z,"profile":[[0,0],[3,0],[0,3]]}))
+        .collect();
+    scene["shapes"] = json!({"taper":{"kind":"loft","sections":sections},"grip":{"kind":"roundedBox","radius":0.1}});
+    scene["parts"] = json!({
+        "left":{"shape":"procedural","material":"base","asset":"taper"},
+        "right":{"shape":"procedural","material":"shell","asset":"taper"},
+        "handle":{"shape":"procedural","material":"base","asset":"grip","position":[0,0,0],"dimensions":[1,1,1]}
+    });
+    let saved = cli("replace", json!({"base":1,"label":"Shared","scene":scene}));
+    let loft = cli("inspect", json!({"find":"LofT"}));
+    assert_eq!(loft["total"], 2);
+    assert_eq!(loft["parts"]["left"]["kind"], "loft");
+    assert_eq!(loft["parts"]["right"]["asset"], "taper");
+    assert_eq!(loft, cli("inspect", json!({"find":"TAPER"})));
+    assert_eq!(loft["moreControls"], true);
+    let controls = loft["controls"].as_object().unwrap();
+    assert_eq!(controls.len(), 32);
+    for (path, value) in controls {
+        assert_eq!(Some(value), saved["scene"].pointer(path));
+    }
+    let key = "/shapes/taper/sections/2/z";
+    assert_eq!(controls[key], 2);
+    let grip = cli("inspect", json!({"find":"handle"}));
+    assert_eq!(grip["controls"]["/shapes/grip/radius"], 0.1);
+    assert!(grip.get("moreControls").is_none());
+    let edited = cli(
+        "edit",
+        json!({"base":2,"label":"Adjust","changes":{"set":{(key):2.5}},"select":[key]}),
+    );
+    assert_eq!(edited["fields"][key]["value"], 2.5);
+    assert_eq!(
+        cli("inspect", json!({"find":"right"}))["controls"][key],
+        2.5
+    );
+    fs::remove_dir_all(home).unwrap();
+}
