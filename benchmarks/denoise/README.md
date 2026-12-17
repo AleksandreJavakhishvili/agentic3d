@@ -198,3 +198,38 @@ Run from the repository root on macOS with Swift and npm dependencies installed.
 cargo build --manifest-path native-agent/Cargo.toml --locked --release --features gpu,metal
 node --import tsx benchmarks/denoise/metal-glass.mjs /tmp/metal-glass > /tmp/metal-glass.json
 ```
+
+## Reviewing local changes
+
+Can a reviewer tell which part changed in a small preview? [Three paired scenes](local.mjs) use new color overrides on existing projects. Each pair uses the same seed before and after at 256 × 192. The reference pair uses 384 random samples without filtering and a separate seed. The local mask includes pixels where at least one reference RGB channel changed by 24 or more on a 0–255 scale. The table reports RGB mean squared error against the edited reference within that mask, averaged over seeds 1, 2 and 3. Lower is better. [All trials](local.json) include whole-frame and edge error and combined render times.
+
+| Edit | Mask pixels | Random, raw | Progressive, guided | Split, guided |
+|---|---:|---:|---:|---:|
+| Lamp stem | 307 | 379 | 70 | 70 |
+| Tray stop | 20 | 678 | 142 | 142 |
+| Pendant setting | 42 | 2,280 | 1,439 | 1,258 |
+
+All previews used eight samples. Split sampling and guided filtering lowered local error on the pendant by about 45% against raw, while median time for the pair rose from 210 to 255 ms. Guided filtering can obscure fine highlights. The scenes, small masks and finite references limit generalization.
+
+Three fresh agents each saw one method at seed 1, with anonymous paths and different pair order. They were asked to identify the changed part, location and appearance, with uncertainty allowed. Each identified the lamp stem, tray panel and unchanged lamp control. All located the pendant change near 7:30 but described the jewel as changing color. The edited material belongs to the setting. A visible change can still be misattributed.
+
+### Inspect the strongest difference
+
+A separate [two-revision test](detail.mjs) changes the finish and bevel of another setting, using the [previous pendant brief](../catalog/review-change.txt). Left is earlier. Right is later. The saved frames are 640 × 480. The strongest tile led to the same 64 × 64 region at (440, 296) for each method.
+
+| Saved pixels at 4× | New rays through the same region |
+|---|---|
+| ![Eight random samples](detail-0.png) | ![16 samples per detail pixel](detail-3.png) |
+| Eight samples, split and guided | 64 samples, split and guided |
+| ![Eight filtered samples](detail-1.png) | ![64 filtered samples](detail-2.png) |
+
+Four further fresh agents each saw one anonymous pair and were asked what changed and what remained uncertain. All identified a cooler rim or base. Two inferred an earring from the isolated crop. The reviewer of the retraced pair identified the metal change and remained uncertain about geometry. The crop test used a different edit and scale, so these observations do not establish an improvement rate. Use a full view for context and the saved revision for exact dimensions.
+
+To reproduce from the studio root with the release CLI built, run
+
+```sh
+node --import tsx benchmarks/denoise/local.mjs .local/local-review
+node --import tsx benchmarks/denoise/detail.mjs .local/local-review
+```
+
+The published detail images use the release binary. Two additional release retraces of the earlier saved project produced the same SHA-256 as the fresh release reproduction. The reviewer saw a debug retrace that differed in 19 of 524,288 decoded RGBA channels by one level each. This comparison does not establish bitwise equivalence across builds.
