@@ -626,6 +626,16 @@ For `export_glb` or `render` with `bundle:true`, `product.include` or `product.e
 
 Reopen the saved source with the manifest request as above. The saved source already includes placement. The request retains the effective product selection. Run `node --import tsx tools/native-product-parity.mjs` after a release build to compare actual GLB nodes, dimensions and sampled motion with the full host.
 
+### Reduce product geometry
+
+Set `product.maxDeviationMm` to a positive displacement limit in final millimeters. Rust evaluates supported closed triangle grids and open tubes at the requested product scale. Every selected copy of a mesh must satisfy the limit. Any mesh responsible for the top or bottom of the product stays at full detail. Unsupported topologies and meshes without normals stay unchanged. The renderer and editable project retain full detail.
+
+```sh
+"$agent" export_glb '{"product":{"heightMm":200,"maxDeviationMm":0.1,"review":true}}'
+```
+
+Read `product.detail` for the source and final triangle counts across all placements, the number of distinct meshes reduced and the largest measured displacement. This is a geometric tolerance. Check reflections, fine seams and other appearance changes in the viewer. Identical attribute and index streams also share storage without requiring a tolerance. See the [headphone measurements](../benchmarks/headphones/README.md#native-cli-export) and [parity checks](../tools/native-detail-parity.mjs).
+
 ### Deliver an offline product review
 
 Set `product.review:true` in `export_glb`, in a bundled render, or inside `deliver` when saving an edit. The structured `compile_glb` request also accepts `product` with `shot:false`. The raw stdin scene shortcut exports only the model.
@@ -828,6 +838,8 @@ Inline assets use flat `positions` and zero-based `indices` arrays with optional
 Use `audit_meshes` with optional `changes.assets` to preview replacements without committing. Results count boundary edges, edges shared by more than two faces, winding conflicts, and supplied normals facing away from a triangle. Split indices count as distinct edges. The default page has 16 assets, with `offset` and `limit` up to 64 per page. Repair plans and subdivision evaluation still require the full host.
 
 ## Round the edges of a box
+
+A `sweep` carries a circular or elliptical cross section along a 3D path, for example `{"kind":"sweep","path":[[0,0,0],[0,0,20],[8,0,28]],"radius":2,"caps":["round","flat"]}`. Use 2–128 path points, 6–96 segments (default 32) and either one radius or one pair of radii per point. Open ends default to flat caps. Repeat the first point to close a loop with circular radii and matching end sizes. The solver rejects sharp reversals, overly thick bends and spans that lack a separating plane. The part dimensions scale the resulting normalized mesh. This covers whole paths. Use the SDK for material slices along one path.
 
 A `lathe` revolves a profile of 2–128 radius and height pairs around Z. Only endpoints may touch the axis. Open ends close to the axis automatically. For example, `{"kind":"lathe","profile":[[12,0],[10,4],[6,6]],"segments":96}` makes a tapered solid. Use 8–256 segments (default 96).
 

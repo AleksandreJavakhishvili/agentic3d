@@ -1,4 +1,4 @@
-use crate::scene::Frame;
+use crate::scene::{mesh_packet, Frame};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -23,7 +23,7 @@ pub(super) fn measure(
             return Err("Support check exceeds 500000 triangles".into());
         }
         if mesh_ids.insert(part.mesh, 0).is_none() {
-            size += 2 + 3 * mesh.positions.len() + mesh.indices.len();
+            size += mesh_packet::size(mesh);
         }
         instances.push(part);
     }
@@ -34,14 +34,10 @@ pub(super) fn measure(
     packet.extend([mesh_ids.len() as f64, instances.len() as f64]);
     for (id, (key, slot)) in mesh_ids.iter_mut().enumerate() {
         *slot = id;
-        let mesh = &frame.meshes[key];
-        packet.extend([(3 * mesh.positions.len()) as f64, mesh.indices.len() as f64]);
-        packet.extend(mesh.positions.iter().flatten().copied().map(f64::from));
-        packet.extend(mesh.indices.iter().copied().map(f64::from));
+        mesh_packet::append_mesh(&mut packet, &frame.meshes[key]);
     }
     for part in instances {
-        packet.extend([mesh_ids[&part.mesh] as f64, 1.]);
-        packet.extend(part.pose.matrix(part.dimensions));
+        mesh_packet::append_instance(&mut packet, mesh_ids[&part.mesh], part);
     }
 
     if agentic3d_rigid::support_v1(&mut packet) != 0 {

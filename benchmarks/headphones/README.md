@@ -90,6 +90,26 @@ To reproduce the historical baseline, run the three repeat generators with the e
 
 Open `full-3d.html`, `subject-3d.html` or `blender-3d.html` in the output directory for standalone reviews in the same lighting. The Blender review embeds the existing file without conversion.
 
+## Native CLI export
+
+The standalone Rust CLI now loads both editable projects directly. It builds the sweep meshes, shares byte-identical streams, applies the common Rust displacement check and writes the offline review. The [native measurements](native-detail.json) use a delivered height of 200 mm and a 0.1 mm tolerance. The SDK and WebAssembly checks use the same two source scenes.
+
+| Design | Triangles before → after | GLB bytes before → after | Worst displacement | Largest fraction of changed pixels |
+|---|---:|---:|---:|---:|
+| Full model | 460,800 → 249,856 | 4,783,900 → 2,662,492 | 0.0977 mm | 0.179% |
+| Automatic subject | 1,271,592 → 348,904 | 14,754,528 → 3,884,552 | 0.0987 mm | 0.432% |
+
+Each row compares the native exact and reduced files over three Chrome views. Fractions round up and count full-canvas pixels changing by more than 10 out of 255 in any channel. Both reduced files passed GLB validation without warnings or errors. Full-canvas statistics can hide visible changes on small features.
+
+![Reduced headphone model in the offline viewer](native-detail.png)
+
+After building the release CLI and rigid bindings, run these checks from the project root with Chrome installed.
+
+```sh
+node --import tsx tools/native-detail-parity.mjs
+TEST_NATIVE=native-agent/target/release/agentic3d node --import tsx benchmarks/headphones/detail.ts /tmp/native-headphones
+```
+
 ## Bounded detail
 
 We compared the same two repeat scenes at full detail and with a 0.1 mm maximum displacement at a delivered height of 200 mm. Both variants use the same lossless packing. The opt-in [Rust grid reduction](../../docs/SHOT.md#bounded-detail-reduction) ran on closed grids, open tubes and material slices. Native and WebAssembly reports agreed. Both reduced GLBs had zero validation errors or warnings.

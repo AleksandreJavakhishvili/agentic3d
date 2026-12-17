@@ -1,19 +1,39 @@
+mod detail;
 mod motion;
 pub mod product;
 pub mod review;
 use super::{color, evaluate, parse, Geometry};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    hash::{DefaultHasher, Hasher},
+};
 #[derive(Default)]
 struct Buffer {
     data: Vec<u8>,
+    // (index stream, element count, byte hash) -> (offset, accessor).
+    streams: BTreeMap<(bool, usize, u64), (usize, usize)>,
     views: Vec<Value>,
     accessors: Vec<Value>,
 }
 
 impl Buffer {
     fn stream(&mut self, start: usize, count: usize, index: bool) -> usize {
+        let bytes = &self.data[start..];
+        let mut hash = DefaultHasher::new();
+        hash.write(bytes);
+        let key = (index, count, hash.finish());
+        if let Some(&(offset, id)) = self.streams.get(&key) {
+            // Compare the unpadded bytes. Length and count distinguish u16 and u32.
+            if self.views[id]["byteLength"] == bytes.len()
+                && self.data[offset..offset + bytes.len()] == *bytes
+            {
+                self.data.truncate(start);
+                return id;
+            }
+        }
         let id = self.views.len();
+        self.streams.insert(key, (start, id));
         self.views.push(
             json!({"buffer":0,"byteOffset":start,"byteLength":self.data.len()-start,
             "target":if index {34963} else {34962}}),
@@ -188,7 +208,13 @@ pub(super) fn export_frame(
             };
             let mut primitive = geometries
                 .entry(part.mesh)
-                .or_insert_with(|| buffer.geometry(&frame.meshes[&part.mesh]))
+                .or_insert_with(|| {
+                    let geometry = product
+                        .as_ref()
+                        .and_then(|p| p.reduced.get(&part.mesh))
+                        .unwrap_or_else(|| &frame.meshes[&part.mesh]);
+                    buffer.geometry(geometry)
+                })
                 .clone();
             primitive["material"] = json!(material);
             let index = meshes.len();
@@ -226,4 +252,31 @@ pub(super) fn export_frame(
         meshes: geometries.len(),
         product,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn exact_stream_sharing_respects_data_and_index_width() {
+        let mut buffer = Buffer::default();
+        let mut mesh = Geometry {
+            positions: vec![[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]],
+            normals: vec![[0., 0., 1.]; 3],
+            indices: vec![0, 1, 2],
+        };
+        let a = buffer.geometry(&mesh);
+        let size = buffer.data.len();
+        assert_eq!(a, buffer.geometry(&mesh));
+        assert_eq!(size, buffer.data.len());
+        mesh.positions[1][0] = 2.;
+        let b = buffer.geometry(&mesh);
+        assert_ne!(a["attributes"]["POSITION"], b["attributes"]["POSITION"]);
+        assert_eq!(a["attributes"]["NORMAL"], b["attributes"]["NORMAL"]);
+        assert_eq!(a["indices"], b["indices"]);
+        mesh.positions.resize(65536, [0.; 3]);
+        mesh.normals.clear();
+        let c = buffer.geometry(&mesh);
+        assert_ne!(a["indices"], c["indices"]);
+    }
 }

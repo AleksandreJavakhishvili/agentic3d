@@ -33,7 +33,13 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
     }
     if let Some(shapes) = scene.get_mut("shapes").and_then(Value::as_object_mut) {
         for shape in shapes.values_mut() {
-            if shape["kind"] == "lathe" {
+            if shape["kind"] == "sweep" {
+                shape
+                    .as_object_mut()
+                    .unwrap()
+                    .entry("segments")
+                    .or_insert(json!(super::asset::sweep::segments()));
+            } else if shape["kind"] == "lathe" {
                 shape
                     .as_object_mut()
                     .unwrap()
@@ -127,6 +133,7 @@ pub(crate) fn describe_generators() -> Value {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub(super) enum Profile {
     Diamond(Diamond),
+    Sweep(super::asset::sweep::Sweep),
     Lathe(super::asset::lathe::Lathe),
     Extrude(super::extrude::Extrude),
     Plate(super::plate::Plate),
@@ -137,6 +144,7 @@ impl Profile {
     pub(super) fn geometry(&self) -> Result<Geometry, String> {
         match self {
             Self::Diamond(d) => d.geometry(),
+            Self::Sweep(p) => p.geometry(),
             Self::Lathe(p) => p.geometry(),
             Self::Extrude(p) => p.geometry(),
             Self::Plate(p) => p.geometry(),

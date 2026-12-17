@@ -1,6 +1,21 @@
 //! Source-space indexed geometry. Validate at the same precision as GLB.
 pub(super) mod lathe;
 pub(super) mod obj;
+pub(super) mod sweep;
+
+// Join two equally sampled loops, allowing a pole on either end.
+fn bridge(indices: &mut Vec<u32>, (a, n): (u32, u32), (b, m): (u32, u32)) {
+    let count = n.max(m);
+    for i in 0..count {
+        let j = (i + 1) % count;
+        if n > 1 {
+            indices.extend([a + i, a + j, b + j % m]);
+        }
+        if m > 1 {
+            indices.extend([a + i % n, b + j, b + i]);
+        }
+    }
+}
 const MAX_VERTICES: usize = 100_000;
 const MAX_TRIANGLES: usize = 200_000;
 const MAX_COORDINATE: f64 = 1e12;

@@ -66,15 +66,7 @@ impl Lathe {
             if i > 0 {
                 let before = start - previous;
                 let after = if r == 0. { 1 } else { n };
-                for j in 0..n {
-                    let k = (j + 1) % n;
-                    if before > 1 {
-                        indices.extend([previous + j, previous + k, start + k % after]);
-                    }
-                    if after > 1 {
-                        indices.extend([previous + j % before, start + k, start + j]);
-                    }
-                }
+                super::bridge(&mut indices, (previous, before), (start, after));
             }
             previous = start;
         }

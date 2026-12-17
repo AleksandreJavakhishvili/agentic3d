@@ -17,6 +17,8 @@ pub mod glb;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ground;
 #[cfg(not(target_arch = "wasm32"))]
+mod mesh_packet;
+#[cfg(not(target_arch = "wasm32"))]
 mod meter_mask;
 mod projection;
 #[cfg(not(target_arch = "wasm32"))]

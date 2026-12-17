@@ -1,0 +1,50 @@
+[
+  {
+    "design": "full",
+    "limitMm": 0.1,
+    "sourceTriangles": 460800,
+    "triangles": 249856,
+    "reducedMeshes": 45,
+    "worstDeviationMm": 0.09769006605531662,
+    "beforeBytes": 4783900,
+    "afterBytes": 2662492,
+    "views": [
+      {
+        "meanAbsoluteRgb": 0.08956812652068126,
+        "fractionOver10": 0.001782846715328467
+      },
+      {
+        "meanAbsoluteRgb": 0.08361131386861313,
+        "fractionOver10": 0.0016076642335766424
+      },
+      {
+        "meanAbsoluteRgb": 0.05614355231143552,
+        "fractionOver10": 0.0009908759124087592
+      }
+    ]
+  },
+  {
+    "design": "subject",
+    "limitMm": 0.1,
+    "sourceTriangles": 1271592,
+    "triangles": 348904,
+    "reducedMeshes": 149,
+    "worstDeviationMm": 0.09869713630960017,
+    "beforeBytes": 14754528,
+    "afterBytes": 3884552,
+    "views": [
+      {
+        "meanAbsoluteRgb": 0.14209975669099756,
+        "fractionOver10": 0.004313868613138686
+      },
+      {
+        "meanAbsoluteRgb": 0.1050352798053528,
+        "fractionOver10": 0.0027135036496350367
+      },
+      {
+        "meanAbsoluteRgb": 0.09715450121654501,
+        "fractionOver10": 0.0023923357664233577
+      }
+    ]
+  }
+]

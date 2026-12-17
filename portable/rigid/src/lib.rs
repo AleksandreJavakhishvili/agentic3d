@@ -875,8 +875,10 @@ pub fn visibility_v1(packet: Packet<'_>) -> i32 {
 pub fn screen_lod_v1(packet: Packet<'_>) -> i32 {
     grid_lod::screen(packet)
 }
-#[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
-#[napi_derive::napi(js_name = "grid_lod_v1")]
+#[cfg_attr(
+    all(feature = "node", not(target_arch = "wasm32"), not(test)),
+    napi_derive::napi(js_name = "grid_lod_v1")
+)]
 pub fn grid_lod_v1(packet: Packet<'_>) -> i32 {
     grid_lod::run(packet)
 }

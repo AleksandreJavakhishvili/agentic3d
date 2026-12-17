@@ -1,5 +1,6 @@
 // Compare the same grounded frame and camera at two delivery resolutions.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -57,21 +58,38 @@ function compare(a: PNG, b: PNG) {
   const pixels = a.width * a.height
   return { meanAbsoluteRgb: sum / (3 * pixels), fractionOver10: changed / pixels }
 }
+const native = process.env.TEST_NATIVE
+function nativeExport(binary: string, source: string, product: object) {
+  const result = JSON.parse(
+    execFileSync(binary, ['compile_glb', '-'], {
+      input: JSON.stringify({ source, shot: false, product: { ...product, review: true } }),
+      env: { ...process.env, AGENTIC3D_HOME: out },
+      encoding: 'utf8',
+    }),
+  )
+  return { bytes: readFileSync(result.asset), product: result.product, review: result.review as string }
+}
 const reports = []
 try {
   for (const [design, floor] of [
     ['full', 'part1'],
     ['subject', 'part219'],
   ]) {
-    const frame = evaluate(
-      JSON.parse(readFileSync(new URL('repeat-' + design + '/scene.json', import.meta.url), 'utf8')),
-    )
+    const source = readFileSync(new URL('repeat-' + design + '/scene.json', import.meta.url), 'utf8')
+    const frame = evaluate(JSON.parse(source))
     const options = { heightMm: 200, exclude: [floor] }
     const product = { ...options, maxDeviationMm: 0.1 }
-    const base = await encodeGlb(frame, { product: options })
-    const reduced = await encodeGlb(frame, { product })
+    const base = native
+      ? nativeExport(native, source, options)
+      : await encodeGlb(frame, { product: options })
+    const reduced = native ? nativeExport(native, source, product) : await encodeGlb(frame, { product })
     const detail = reduced.product!.detail!
-    assert.deepEqual(productSelection(frame.model, product, wasm).report, reduced.product)
+    const reference = productSelection(frame.model, product, wasm).report
+    if (native) {
+      for (const field of ['triangles', 'sourceTriangles', 'reducedMeshes'] as const)
+        assert.equal(detail[field], reference.detail![field])
+      assert.ok(Math.abs(detail.worstDeviationMm - reference.detail!.worstDeviationMm) < 1e-7)
+    } else assert.deepEqual(reference, reduced.product)
     assert.ok(
       detail.worstDeviationMm <= product.maxDeviationMm && detail.triangles < detail.sourceTriangles,
     )
@@ -79,12 +97,15 @@ try {
     assert.equal(issues.numErrors, 0)
     assert.equal(issues.numWarnings, 0)
     const pair = []
-    for (const [label, bytes] of [
-      ['exact', base.bytes],
-      ['light', reduced.bytes],
+    for (const [label, asset] of [
+      ['exact', base],
+      ['light', reduced],
     ] as const) {
       const file = join(out, design + '-' + label + '.html')
-      writeFileSync(file, await productReview(bytes))
+      writeFileSync(
+        file,
+        'review' in asset ? readFileSync(asset.review) : await productReview(asset.bytes),
+      )
       pair.push(await views(file))
     }
     reports.push({
