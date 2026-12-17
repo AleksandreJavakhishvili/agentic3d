@@ -28,8 +28,13 @@ async function verify(home, fused) {
     expected.materials[fixture.parts[part].material].color = color
   } else {
     assert.deepEqual(original, fixture)
-    expected.materials[newId] = { ...fixture.materials[fixture.parts[part].material], color }
-    expected.parts[part].material = newId
+    if (mode === 'shape') {
+      expected.shapes[newId] = { ...fixture.shapes[fixture.parts[part].asset], bevel: 0.18 }
+      expected.parts[part].asset = newId
+    } else {
+      expected.materials[newId] = { ...fixture.materials[fixture.parts[part].material], color }
+      expected.parts[part].material = newId
+    }
   }
   const current = run(home, 'inspect', {})
   assert.equal(current.revision, revision)
@@ -65,6 +70,17 @@ async function verify(home, fused) {
   const temp = mkdtempSync(join(tmpdir(), 'catalog-check-'))
   try {
     cpSync(join(home, 'studio.sqlite'), join(temp, 'studio.sqlite'))
+    if (mode === 'shape') {
+      const before = await loadGlb(run(temp, 'export_glb', { revision: revision - 1 }).asset)
+      const originalSeat = fixture.parts[part].asset
+      const seats = Object.keys(fixture.parts).filter((id) => fixture.parts[id].asset === originalSeat)
+      assert.equal(seats.length, 12)
+      for (const id of seats) {
+        const vertices = (model) => model.scene.getObjectByName(id).geometry.attributes.position.array
+        if (id === part) assert.notDeepEqual(vertices(glb), vertices(before))
+        else assert.deepEqual(vertices(glb), vertices(before))
+      }
+    }
     assert.equal(digest(run(temp, 'export_glb', { revision }).asset), digest(asset))
     assert.equal(
       digest(run(temp, 'render', { revision, width: 320, height: 240, samples: 4 }).png),
@@ -81,7 +97,15 @@ async function verify(home, fused) {
 }
 
 const args = process.argv.slice(2)
-const mode = ['--library', '--delivery', '--index', '--compact', '--finish', '--glass'].includes(args[0])
+const mode = [
+  '--shape',
+  '--library',
+  '--delivery',
+  '--index',
+  '--compact',
+  '--finish',
+  '--glass',
+].includes(args[0])
   ? args.shift().slice(2)
   : 'scoped'
 assert.equal(args.length, 8)
@@ -131,13 +155,19 @@ for (const catalog of order(mode)) {
           /library["']?\s*:\s*["']Lamp["']/.test(e.payload.input ?? e.payload.arguments ?? ''),
       )
     }
-    const fused = ['delivery', 'library'].includes(mode) && !commands.includes('render 0')
-    if (mode === 'delivery') {
+    const writes = commands.filter((c) => c === 'edit 0' || c === 'replace 0')
+    if (mode === 'shape') row.write = writes[0]?.split(' ')[0] ?? null
+    const fused =
+      writes.length === 1 &&
+      ['shape', 'delivery', 'library'].includes(mode) &&
+      !commands.includes('render 0')
+    if (mode === 'delivery' || mode === 'shape') {
       row.fused = fused
       row.redundantExport = fused && commands.includes('export_glb 0')
     }
+    assert.equal(writes.length, 1, 'Expected exactly one successful save')
     assert.equal(commands.filter((c) => c === 'render 0').length, fused ? 0 : 1)
-    assert.equal(commands.filter((c) => c === (mode === 'library' ? 'replace 0' : 'edit 0')).length, 1)
+    if (mode !== 'shape') assert.equal(writes[0], mode === 'library' ? 'replace 0' : 'edit 0')
     assert.equal(
       commands.filter((c) => c === 'export_glb 0').length,
       fused && !row.redundantExport ? 0 : 1,

@@ -120,3 +120,38 @@ Start four independent fresh sessions with the same model and effort. Substitute
 > Work only in HOME_DIR. First run ./studio help there. Import Lamp.json into the fresh workspace (base 1) with the existing material used by part5 recolored to #496588 everywhere it is used. Preserve all other scene fields. Deliver one committed revision 2 with its editable scene, GLB and 320x240 PNG at 4 samples. Use only ./studio for project operations. You may use shell, jq or Python to read Lamp.json and pipe JSON, without changing the source. No wrapper inspection, repository access, direct DB access or other agents. Limit 10 studio calls and 180 seconds. Report revision and file paths briefly.
 
 Run `node benchmarks/catalog/check.mjs --library` with four alternating home and session-log pairs in setup order. Keep session logs private. The checker collects one complete task per log, checks the untouched source and exact saved scene, reads the GLB, verifies the delivery file hashes and PNG settings, regenerates the GLB and PNG in an isolated workspace, and restores the original revision. The library-use field detects literal references in agent commands, so verify indirect invocations separately. Totals include cached input and all retries. They exclude the coordinator, fixture preparation, compilation and independent verification. Runtime sums individual agent durations, which overlap. Cache reuse and shared machine load can affect results.
+
+## Isolating a shared procedural shape
+
+The [brief](shape.txt) asks for a private copy of one of twelve pendant settings. The agent must preserve the contours, change the bevel from 0.43 to 0.18 and deliver editable geometry and a preview. Each round used four fresh concurrent sessions with the same model and effort. The previous build ran first and last.
+
+| Round | Build | Passed | Total tokens per attempt | Seconds per attempt | CLI calls |
+|---|---|---:|---|---|---|
+| [Copy](shape.json) | c8a88e3 | 2/2 | 85,323 / 82,839 | 28.1 / 27.0 | 10 / 8 |
+| Copy | 10d6388 | 2/2 | 81,857 / 96,323 | 26.6 / 35.3 | 6 / 9 |
+| [Verification](shape-verified.json) | c8a88e3 | 1/2 | 61,646 / 136,392 | 23.8 / 44.1 | 6 / 10 |
+| Verification | 358572b | 2/2 | 45,225 / 45,262 | 18.5 / 18.9 | 3 / 3 |
+
+Copy alone increased median total tokens by 6%. Separate detail renders overlapped the first round. With verification, both agents finished after help, inspection and one edit with delivery. One prior agent used a full replacement successfully. The other exhausted the call budget without saving. All seven successes produced identical GLB and PNG hashes. These tiny samples include cached input and cannot establish a general speed or billing advantage.
+
+The checker accepts either save method and compares the whole scene, vertex positions of all twelve seats, regenerated files and undo. A failed attempt causes a nonzero exit even when the JSON report is complete.
+
+Build each version separately with `cargo build --locked --release --features web-export --manifest-path native-agent/Cargo.toml`. Keep the previous binary outside the target directory. From the studio root, use the updated release and run
+
+```sh
+AGENTIC3D_BASELINE=/absolute/path/to/prior node benchmarks/catalog/setup.mjs shape
+# Give one fresh agent per folder shape.txt with HOME replaced by that folder.
+node benchmarks/catalog/check.mjs --shape HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```
+
+These separate close-ups use the [pendant example](../../native-agent/README.md#change-one-part-without-changing-a-shared-shape) and a temporary camera override. The flatter upper rim is easiest to see along the front edge.
+
+| Original | Revised |
+|---|---|
+| ![Original setting](seat-before.png) | ![Revised setting](seat-after.png) |
+
+```sh
+for v in 2 3; do
+  jq -n --argjson v "$v" '{revision:$v,width:640,height:480,samples:128,sampler:"split",denoise:"guided",inline:false,changes:{camera:{eye:[18.6,-4.9,6.5],target:[15.93,0,2.04],span:2.92}}}' | "$agent" render -
+done
+```

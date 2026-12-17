@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const cases = {
   character: ['beacon-steps', 'hood', 'gem', 'iris', '#758bff'],
   finish: ['assembly', 'stem', 'shade', 'lagoon', '#127c83'],
+  shape: ['openwork', 'star0Seat', 'star1Seat', 'soloSeat'],
   glass: ['openwork', 'star0', 'star1', 'blush', '#ffc7df'],
 }
 export async function brief(mode) {
@@ -18,6 +19,7 @@ export async function brief(mode) {
   const fixture = JSON.parse(readFileSync(new URL('../../examples/' + file + '.json', import.meta.url)))
   // Both Rust builds accept indexed meshes. Freeze only the four extrusions
   // in their original normalized coordinates, retaining native diamond cuts.
+  if (mode === 'shape') fixture.shapes.brilliant.pavilionAngle ??= 40.75
   if (mode === 'glass') {
     const { tsImport } = await import('tsx/esm/api')
     const { evaluate } = await tsImport('../../src/sdk.ts', import.meta.url)
@@ -38,7 +40,7 @@ export async function brief(mode) {
 }
 export function order(mode) {
   if (mode === 'library') return ['shell', 'library', 'library', 'shell']
-  if (mode === 'delivery') return ['prior', 'delivery', 'delivery', 'prior']
+  if (mode === 'delivery' || mode === 'shape') return ['prior', 'delivery', 'delivery', 'prior']
   if (mode === 'index') return ['compact', 'index', 'index', 'compact']
   if (mode === 'finish' || mode === 'glass') return ['baseline', 'copy', 'copy', 'baseline']
   if (!['scoped', 'compact'].includes(mode)) throw Error('Choose scoped or compact')

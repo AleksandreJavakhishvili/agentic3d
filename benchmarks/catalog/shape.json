@@ -1,0 +1,102 @@
+[
+  {
+    "catalog": "prior",
+    "elapsedMs": 28083,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 84599,
+    "cached": 79300,
+    "uncached": 5299,
+    "output": 724,
+    "total": 85323,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 10,
+    "inspections": 4,
+    "errors": 0,
+    "write": "edit",
+    "fused": true,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "8ffd1bbff5ae306cd16a3a11c02d000db988a2c0e5d966dc70db7b8643e696ab",
+      "png": "7bad13abdf8699e44d8cec62b7e47e20eb8ff043bc504b18e6c46150560af5c4"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 26579,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 81205,
+    "cached": 77250,
+    "uncached": 3955,
+    "output": 652,
+    "total": 81857,
+    "effort": "medium",
+    "reasoning": 6,
+    "invocations": 6,
+    "inspections": 4,
+    "errors": 0,
+    "write": "edit",
+    "fused": true,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "8ffd1bbff5ae306cd16a3a11c02d000db988a2c0e5d966dc70db7b8643e696ab",
+      "png": "7bad13abdf8699e44d8cec62b7e47e20eb8ff043bc504b18e6c46150560af5c4"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 35296,
+    "model": "gpt-6.3-astra",
+    "calls": 7,
+    "records": 8,
+    "input": 95377,
+    "cached": 90787,
+    "uncached": 4590,
+    "output": 946,
+    "total": 96323,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 9,
+    "inspections": 7,
+    "errors": 0,
+    "write": "edit",
+    "fused": true,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "8ffd1bbff5ae306cd16a3a11c02d000db988a2c0e5d966dc70db7b8643e696ab",
+      "png": "7bad13abdf8699e44d8cec62b7e47e20eb8ff043bc504b18e6c46150560af5c4"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "prior",
+    "elapsedMs": 27004,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 82065,
+    "cached": 77517,
+    "uncached": 4548,
+    "output": 774,
+    "total": 82839,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 8,
+    "inspections": 5,
+    "errors": 0,
+    "write": "edit",
+    "fused": true,
+    "redundantExport": false,
+    "artifacts": {
+      "glb": "8ffd1bbff5ae306cd16a3a11c02d000db988a2c0e5d966dc70db7b8643e696ab",
+      "png": "7bad13abdf8699e44d8cec62b7e47e20eb8ff043bc504b18e6c46150560af5c4"
+    },
+    "passed": true
+  }
+]
