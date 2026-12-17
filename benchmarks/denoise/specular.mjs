@@ -1,4 +1,4 @@
-// From studio: node benchmarks/denoise/specular.mjs OLD_BINARY [PNG_DIRECTORY] > report.json
+// From studio: node --import tsx benchmarks/denoise/specular.mjs [--preview] OLD_BINARY [PNG_DIRECTORY] > report.json
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -19,11 +19,26 @@ import {
   summarize,
 } from './guided-helpers.mjs'
 
-const [, , old, output] = process.argv
-assert.ok(old && process.argv.length <= 4, 'Usage: node specular.mjs OLD_BINARY [PNG_DIRECTORY]')
+const preview = process.argv[2] === '--preview'
+const args = process.argv.slice(preview ? 3 : 2)
+const [old, output] = args
+assert.ok(old && args.length <= 2, 'Usage: node specular.mjs [--preview] OLD_BINARY [PNG_DIRECTORY]')
 const candidate = { sampler: 'progressive', denoise: 'guided' }
 const samples = [4, 16]
 const highlightFraction = 0.01
+
+function previewScenes() {
+  const desk = JSON.parse(readFileSync(new URL('../lamp/agentic3d/scene.json', import.meta.url)))
+  desk.materials.Petrol_enamel.color = '#496588'
+  return {
+    desk,
+    allegra: example('allegra'),
+    'beacon-steps': example('beacon-steps'),
+    carriage: example('carriage'),
+    assembly: example('assembly'),
+    wedges: polishedWedges(),
+  }
+}
 
 function glassAssembly() {
   const scene = example('assembly')
@@ -93,25 +108,41 @@ function benchmark(name, scene, root, binaries) {
   for (let i = 0; i < luma.length; i++) if (luma[i] >= highlightThreshold) highlights.push(4 * i)
   assert.ok(highlights.length, `No reference highlights in ${name}`)
 
+  function measure(mode, count, sampleSeed, image, elapsedMs) {
+    const actual = luminance(image)
+    return {
+      mode,
+      samples: count,
+      sampleSeed,
+      elapsedMs,
+      ...score(image, target.image, edges),
+      highlightRgbMse: maskedRgbMse(image, target.image, highlights),
+      highlightLumaBias:
+        highlights.reduce((sum, offset) => sum + (actual[offset / 4] - luma[offset / 4]), 0) /
+        highlights.length,
+    }
+  }
   const trials = []
+  if (preview) {
+    for (const sampleSeed of seeds) {
+      const options = { samples: 4, sampler: 'random', denoise: false, sampleSeed }
+      const { image, elapsedMs } = render.old('raw-4-' + sampleSeed, options)
+      const check = render.new('raw-check-4-' + sampleSeed, options)
+      assert.ok(image.data.equals(check.image.data), name + ' raw pixels changed')
+      trials.push(measure('raw', 4, sampleSeed, image, elapsedMs))
+    }
+    const checkOptions = { ...candidate, samples: 32, sampleSeed: 1 }
+    const oldImage = render.old('old-32-1', checkOptions).image
+    const newImage = render.new('new-32-1', checkOptions).image
+    assert.ok(oldImage.data.equals(newImage.data), name + ' 32-sample pixels changed')
+  }
   const order = ['old', 'new']
   for (const count of samples) {
     for (const sampleSeed of seeds) {
       const options = { ...candidate, samples: count, sampleSeed }
       for (const mode of order) {
         const { image, elapsedMs } = render[mode](`${mode}-${count}-${sampleSeed}`, options)
-        const actual = luminance(image)
-        trials.push({
-          mode,
-          samples: count,
-          sampleSeed,
-          elapsedMs,
-          ...score(image, target.image, edges),
-          highlightRgbMse: maskedRgbMse(image, target.image, highlights),
-          highlightLumaBias:
-            highlights.reduce((sum, offset) => sum + (actual[offset / 4] - luma[offset / 4]), 0) /
-            highlights.length,
-        })
+        trials.push(measure(mode, count, sampleSeed, image, elapsedMs))
       }
       order.reverse()
     }
@@ -141,14 +172,18 @@ try {
       sha256: createHash('sha256').update(readFileSync(binaries[mode])).digest('hex'),
     }
   }
-  const scenes = Object.entries({
-    allegra: example('allegra'),
-    assembly: example('assembly'),
-    'glass-assembly': glassAssembly(),
-    dispersion: dispersionStudy(),
-    'clear-carriage': clearCarriage(),
-    wedges: polishedWedges(),
-  }).map(([name, scene]) => benchmark(name, scene, root, binaries))
+  const scenes = Object.entries(
+    preview
+      ? previewScenes()
+      : {
+          allegra: example('allegra'),
+          assembly: example('assembly'),
+          'glass-assembly': glassAssembly(),
+          dispersion: dispersionStudy(),
+          'clear-carriage': clearCarriage(),
+          wedges: polishedWedges(),
+        },
+  ).map(([name, scene]) => benchmark(name, scene, root, binaries))
   console.log(
     JSON.stringify(
       {
@@ -156,6 +191,7 @@ try {
         settings,
         reference: { ...reference, build: 'old' },
         candidate,
+        ...(preview ? { raw: { samples: 4, sampler: 'random', denoise: false, build: 'old' } } : {}),
         samples,
         seeds,
         metrics: {
@@ -180,11 +216,17 @@ try {
   for (const { name, summary } of scenes) {
     for (const count of samples) {
       const pair = summary[count]
-      for (const metric of ['meanRgbMse', 'meanEdgeRgbMse']) {
-        assert.ok(
-          pair.new[metric] < pair.old[metric],
-          `${name} at ${count} samples regressed on ${metric}`,
-        )
+      if (preview) {
+        assert.ok(pair.new.meanRgbMse <= pair.old.meanRgbMse, name + ' RGB error increased')
+        if (pair.new.meanEdgeRgbMse > pair.old.meanEdgeRgbMse)
+          console.warn(name + ' at ' + count + ' samples has higher edge error')
+      } else {
+        for (const metric of ['meanRgbMse', 'meanEdgeRgbMse']) {
+          assert.ok(
+            pair.new[metric] < pair.old[metric],
+            `${name} at ${count} samples regressed on ${metric}`,
+          )
+        }
       }
       if (pair.new.meanHighlightRgbMse > pair.old.meanHighlightRgbMse) {
         console.warn(`${name} at ${count} samples has higher highlight error`)

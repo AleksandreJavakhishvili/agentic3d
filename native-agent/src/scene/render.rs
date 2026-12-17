@@ -311,7 +311,7 @@ fn trace(
                 .as_mut()
                 .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
             std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
-            robust,
+            robust || options.samples <= 16,
             error.as_mut_ptr(),
             error.len(),
         )

@@ -260,7 +260,7 @@ struct Scene {
         Hit h{end};
         return bvh.intersect(r,h,true);
     }
-    V trace(Ray r,Random& rng,U sample,U samples,bool& spectral,float* guide) const {
+    V trace(Ray r,Random& rng,U sample,U samples,bool& spectral,float* guide,float pixelWidth) const {
         V sum{}, weight=white;
         float prevPdf=0;
         int channel=-1;
@@ -298,9 +298,12 @@ struct Scene {
             }
             if (!entering) { g=-g; n=-n; }
             if (dot(n,r.d)>=0) n=g;
-            // Mixed materials and procedural grain use the color-only filter.
+            // Preserve resolved grain and pigment changes. Subpixel finish
+            // variation can share the underlying geometry guide in previews.
             if (guide && depth==0) {
-                float id=m.grain.v.x>0 ? 0 : (hit.tri ? float(hit.tri->material+2) : 1);
+                bool textured=m.grain.v.x>0 &&
+                    (m.grain.v.y>0 || m.grain.v.x>=pixelWidth || samples>16);
+                float id=textured ? 0 : (hit.tri ? float(hit.tri->material+2) : 1);
                 if (m.kind) id=-id;
                 if (!sample) {
                     guide[0]=n.x; guide[1]=n.y; guide[2]=n.z;
@@ -511,7 +514,7 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
                         o=o+offset;
                         direction=unit(direction*scene.lens.v.y-offset);
                     }
-                    V value=scene.trace({o,direction},rng,s,samples,spectral,guide);
+                    V value=scene.trace({o,direction},rng,s,samples,spectral,guide,scale);
                     count=s+1;
                     sum=sum+value;
                     if (!adaptive && !measureVariance()) continue;

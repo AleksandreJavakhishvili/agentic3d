@@ -1,6 +1,6 @@
 # Agentic3D implementation plan
 
-[Fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) now cover importing, editing, delivery and undo. The four-sample preview is visibly noisy. Compare low-sample lighting and denoising against a high-sample reference across multiple scenes.
+[Fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) now cover importing, editing, delivery and undo. The [six-scene preview comparison](../benchmarks/denoise/README.md#low-sample-previews) measures edge, highlight and full-image error. Specular noise inside the lamp shade and gemstone reflections remain open.
 
 [Native saved projects](../native-agent/README.md#start-from-a-saved-project) support scoped discovery, digest checks and a first edit in the import transaction.
 

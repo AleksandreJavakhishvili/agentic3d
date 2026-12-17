@@ -100,3 +100,35 @@ Values are guided / robust over three seeds. RGB mean squared errors use 8-bit d
 | Openwork | 32.54 / 32.52 | 168.63 / 168.62 | 26.27 / 26.27 | 330 / 353 |
 
 On Allegra, the average number of pixels at least 48 luminance levels too bright fell from 92.3 to 76 across the whole image. The count at least 48 levels too dark stayed at 48.7. These counts include the ring itself. The floor looks cleaner, but the reference still has sampling noise. The extra step can suppress genuine, concentrated caustics on diffuse surfaces. Keep guided filtering for general use.
+
+## Low-sample previews
+
+The [fresh CLI delivery trial](../catalog/README.md#import-a-lamp-from-disk) exposed noise on the blue desk lamp. The CPU tracer now preserves material guides for unpigmented finish grain smaller than one pixel at up to 16 samples. Rust uses the variance of the sample mean to filter noisy diffuse surfaces once more at a four-pixel stride for 2–16 samples. This pass checks adjacent material IDs, depth and normal continuity. It reuses the existing scratch buffer. The change applies to guided and robust filtering. This study measures guided previews.
+
+| Random 4, unfiltered | Previous guided 4 | Revised guided 4 |
+|---|---|---|
+| ![Unfiltered desk lamp](desk-raw-4-1.png) | ![Previous guided desk lamp](desk-old-4-1.png) | ![Revised guided desk lamp](desk-new-4-1.png) |
+
+| Revised guided 16 | Unfiltered 384 |
+|---|---|
+| ![Higher quality preview](desk-new-16-1.png) | ![Desk lamp reference](desk-reference.png) |
+
+[Paired results](preview.json) use the Rust CPU host at 256 × 192 with standard tone mapping. Each pair shows previous / revised guided filtering with progressive sampling. RGB error is mean squared error in 8-bit display values across seeds 1–3 against the same independent 384-sample random reference. Lower is better. Times are median render milliseconds. The wedges were reserved until the filter was fixed. This scene also appears in earlier studies.
+
+| Scene | RGB error at 4 | RGB error at 16 | Edge error at 4 | Time at 4 (ms) |
+|---|---:|---:|---:|---:|
+| Desk lamp | 168.20 / 135.19 | 45.46 / 41.01 | 859.46 / 743.59 | 124 / 128 |
+| Allegra | 162.43 / 162.17 | 50.80 / 50.74 | 1103.19 / 1103.27 | 229 / 213 |
+| Beacon Steps | 74.93 / 66.74 | 26.01 / 23.69 | 528.71 / 528.43 | 37 / 42 |
+| Carriage | 86.63 / 82.48 | 31.61 / 30.43 | 446.55 / 446.34 | 17 / 19 |
+| Assembly | 44.51 / 40.78 | 15.82 / 14.92 | 421.67 / 421.65 | 23 / 23 |
+| Wedges | 70.86 / 68.74 | 25.66 / 25.15 | 533.56 / 533.56 | 12 / 15 |
+
+The lamp’s four-sample error fell 19.6% versus previous guided filtering. Switching the unfiltered random baseline to the revised guided progressive settings reduced error from 1,081.29 to 135.19. Most of that larger difference comes from settings already available before this change. Speckles remain inside the shade. Allegra edge error increased by 0.083 at four samples and 0.019 at sixteen. Assembly highlight error increased from 4.113 to 4.130 at sixteen. The extra pass can soften shadows and adds work, particularly on cheap scenes. The report measures convergence to a noisy reference from this engine. It cannot establish visual preference or accuracy against photographs.
+
+Run from the studio root with an earlier release binary from bde9b8b. Build both with the same flags. The script checks pixel equality for unfiltered four-sample renders on all three seeds and guided 32-sample renders on seed 1.
+
+```sh
+cargo build --locked --release --features gpu --manifest-path native-agent/Cargo.toml
+node --import tsx benchmarks/denoise/specular.mjs --preview "$OLD_BINARY" /tmp/preview-images > /tmp/preview.json
+```

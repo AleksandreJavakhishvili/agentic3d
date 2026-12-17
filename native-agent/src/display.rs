@@ -61,6 +61,11 @@ pub fn develop(
         }
         filter(&pixels, &mut fine, width as usize, 1, 0.13, 0.065, guides);
         filter(&fine, &mut pixels, width as usize, 2, 0.018, 0.012, guides);
+        if guides.is_some() && (2..=16).contains(&samples) {
+            // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
+            filter(&pixels, &mut fine, width as usize, 4, 0., 0.012, guides);
+            pixels = fine;
+        }
     }
 
     let factor = |ev: f64| 0.73 * ev.exp2() / if denoise { 1. } else { f64::from(samples) };
@@ -183,6 +188,21 @@ fn filter(
     for y in 0..height {
         for x in 0..width {
             let i = y * width + x;
+            // Keep the original two passes at silhouettes and contact boundaries.
+            if step == 4
+                && !guides.is_some_and(|g| {
+                    let id = g[i][4];
+                    id > 0.
+                        && g[i][5] > 0.
+                        && (x == 0 || g[i - 1][4] == id)
+                        && (x + 1 == width || g[i + 1][4] == id)
+                        && (y == 0 || g[i - width][4] == id)
+                        && (y + 1 == height || g[i + width][4] == id)
+                })
+            {
+                dst[i] = src[i];
+                continue;
+            }
             let [r, g, b, count] = src[i].map(f64::from);
             let energy = r * r + g * g + b * b;
             let mut total = 4.0 * confidence(count);
@@ -235,9 +255,22 @@ fn filter(
                                 if alignment < 0.95 {
                                     continue;
                                 }
-                                let noise = if step == 1 { 4.0 } else { 0.8 };
-                                tolerance =
-                                    tolerance.max(scale * noise / count.min(samples).max(1.0));
+                                if step == 4 {
+                                    let mid = guide[((ny + y) / 2) * width + (nx + x) / 2];
+                                    if mid[4] != id
+                                        || (mid[3] - (z + d) * 0.5).abs() > 2.0
+                                        || a * mid[0] + b * mid[1] + c * mid[2] < 0.95
+                                    {
+                                        continue;
+                                    }
+                                    // The first two passes already reduce variance.
+                                    // Cap the influence of rare, very bright paths.
+                                    tolerance = (f64::from(variance) * 0.15).min(scale * 0.05);
+                                } else {
+                                    let noise = if step == 1 { 4.0 } else { 0.8 };
+                                    tolerance =
+                                        tolerance.max(scale * noise / count.min(samples).max(1.0));
+                                }
                             }
                         }
                     }
@@ -296,6 +329,37 @@ mod tests {
             &[None]
         )
         .is_err());
+    }
+
+    #[test]
+    fn wide_pass_needs_a_noisy_diffuse_center_and_continuous_guide() {
+        let diffuse = [0., 0., 1., 10., 2., 0.3];
+        let mut pixels = [[0.2, 0.2, 0.2, 4.]; 5];
+        pixels[4] = [0.24, 0.24, 0.24, 4.];
+        let pass = |center, mid| {
+            let mut dst = [[0.; 4]; 5];
+            filter(
+                &pixels,
+                &mut dst,
+                5,
+                4,
+                0.,
+                0.012,
+                Some(&[center, diffuse, mid, diffuse, diffuse]),
+            );
+            dst[0]
+        };
+        assert!(pass(diffuse, diffuse)[0] > 0.2);
+        for (field, value) in [(4, -2.), (4, 0.), (5, 0.)] {
+            let mut center = diffuse;
+            center[field] = value;
+            assert_eq!(pass(center, diffuse), pixels[0]);
+        }
+        for (field, value) in [(4, 3.), (3, 20.)] {
+            let mut mid = diffuse;
+            mid[field] = value;
+            assert_eq!(pass(diffuse, mid), pixels[0]);
+        }
     }
 
     #[test]

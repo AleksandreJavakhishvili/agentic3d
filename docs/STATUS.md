@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Low-sample CPU previews](../benchmarks/denoise/README.md#low-sample-previews) reduced four-sample desk lamp RGB error by 19.6% over the previous guided filter. Overall error fell in six scenes at four and sixteen samples. The ring changed little and its edge error increased slightly. Unfiltered four-sample and guided 32-sample checks matched the previous pixels.
+
 [Eight fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) exposed a CLI pipe failure. With stdin handling and help updated, failed calls fell from five to zero and total tokens fell 24.6% across rounds. The library had no clear token advantage over shell streaming. All eight outputs matched.
 
 [Saved project imports](../benchmarks/cost/README.md#saved-project-import) reduced serialized MCP traffic for a lamp color edit from 80,588 to 1,041 tokens with a host-provided project. A small assembly saved 8.7%. All three test pairs reproduced the same editable scene, GLB and PNG.

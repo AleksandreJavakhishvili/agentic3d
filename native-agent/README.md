@@ -66,7 +66,7 @@ Use `deliver` on `edit`, `replace` or `restore` to save one revision and generat
 
 ```sh
 "$agent" inspect '{"find":"stem"}'
-"$agent" edit '{"base":1,"label":"Teal stem","changes":{"parts":{"stem":{"material":{"copyAs":"lagoon","color":"#127c83"}}}},"deliver":{"width":320,"height":240,"samples":4}}'
+"$agent" edit '{"base":1,"label":"Teal stem","changes":{"parts":{"stem":{"material":{"copyAs":"lagoon","color":"#127c83"}}}},"deliver":{"width":320,"height":240,"samples":4,"sampler":"progressive","denoise":"guided"}}'
 ```
 
 The receipt gives the revision, render ID, manifest path and filenames beside it. The folder already contains `scene.json`, `render.png` and `model.glb`. Add `select` to get fields from the saved scene. Omit it for a compact receipt. The PNG stays on disk.
@@ -74,6 +74,16 @@ The receipt gives the revision, render ID, manifest path and filenames beside it
 Pass an empty object for render defaults. The same render options apply for label, dimensions, samples, sampleSeed, backend, toneMapping, sampler, adaptive, denoise, product and either time or replay. The GLB represents the displayed pose. Animation and replay inputs stay editable in the project. Use a separate render for temporary scene changes, exposure studies or grounding.
 
 File generation precedes the database write lock. The new revision and gallery link commit together. A stale base, invalid render or failed write leaves history unchanged. Competing saves can spend CPU rendering before a conflict is detected. A process killed before commit can leave unlisted files in the renders directory. Scoped MCP sessions exposing these write tools also permit their delivery option.
+
+### Check a low-sample preview
+
+For quick CPU previews, set `sampler` to `progressive` and `denoise` to `guided`. Both options work with render and deliver. Keep the same seed when comparing finishes.
+
+```sh
+"$agent" render '{"width":320,"height":240,"samples":4,"sampleSeed":1,"sampler":"progressive","denoise":"guided"}'
+```
+
+The guided and robust filters use a wider third pass at 2–16 samples for noisy diffuse areas. The pass skips material boundaries and checks depth and normals before blending. Fine roughness and bump variations smaller than one pixel can share surface guides at up to 16 samples. Pigment variations retain color-only filtering. The default remains unfiltered. Verify fine engraving, stones and sharp reflections with more samples and denoising off before approving a final image. See the [paired renders](../benchmarks/denoise/README.md#low-sample-previews).
 
 ### Index all commands
 
