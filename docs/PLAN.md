@@ -1,6 +1,6 @@
 # Agentic3D implementation plan
 
-[Game delivery](../native-agent/README.md#save-a-playable-revision) now saves revisions with a verified win and editable files. [Scripted comparisons](../benchmarks/cost/README.md#playable-game-revisions) cover known controls. Measure fresh agents revising a level that invalidates the original route, recovering a win and reopening the delivered scene.
+[Game delivery](../native-agent/README.md#save-a-playable-revision) now saves revisions with a verified win and editable files. [Scripted comparisons](../benchmarks/cost/README.md#playable-game-revisions) cover known controls. [Fresh agents](../benchmarks/recovery/README.md) recovered a broken route with a supplied press range. Next test recovery when the agent must identify the affected action and timing range from replay evidence.
 
 [Fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) now cover importing, editing, delivery and undo. The [six-scene preview comparison](../benchmarks/denoise/README.md#low-sample-previews) measures edge, highlight and full-image error. [Split glass sampling](../benchmarks/denoise/README.md#split-glass-sampling) reduces reflection error at equal camera counts. Remaining issues include lamp shade noise, soft facet detail and differences between [Metal and CPU references](../benchmarks/denoise/README.md#metal-glass-comparison).
 

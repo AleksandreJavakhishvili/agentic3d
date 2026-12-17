@@ -6,11 +6,13 @@ The [MCP benchmark](game.mjs) recolors a material in a saved game. Each arm know
 
 | Game | Compact separate | Compact combined | Indexed separate | Indexed combined |
 |---|---:|---:|---:|---:|
-| Orchard | 1,205 | 1,175 | 568 | 530 |
-| Glide Relay | 1,228 | 1,198 | 591 | 553 |
-| Porter | 1,172 | 1,142 | 535 | 497 |
+| Orchard | 1,160 | 1,130 | 618 | 580 |
+| Glide Relay | 1,183 | 1,153 | 641 | 603 |
+| Porter | 1,127 | 1,097 | 585 | 547 |
 
 [Counts](game.json) include one scoped listing with the same six operations plus the measured requests and responses on the same build. File paths are normalized to basenames. Combined delivery saved 30 tokens with compact discovery and 38 with indexed discovery. The latter exposes less detail, and the script needs no argument lookups. These o200k_base counts exclude setup, verification, reasoning, unexpected edits, retries and billing.
+
+Compared to commit 623bcc9, each indexed exchange grew by 50 tokens to explain timing recovery. Compact exchanges shrank by 45 tokens after sharing the delivery instructions across write tools. See [fresh agent trials](../recovery/README.md) for the case where the original controls stop working.
 
 After each run the harness compares the entire saved scene with the expected edit, replays the exported files, checks the outcome, undoes the edit and compares the restored scene. HTML and PNG bytes must match across all four arms. The [browser check](../../tools/web-player-parity.mjs) tests actual playback separately.
 

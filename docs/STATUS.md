@@ -1,6 +1,8 @@
 # Agentic3D 0.2 · 2026-12-17
 
-[Playable delivery](../native-agent/README.md#save-a-playable-revision) verifies a win before saving an edit, replacement or restore. A simulated SQLite write failure left history and export contents unchanged. Ten winning browser replays matched the native CPU preview exactly. [Three scripted revisions](../benchmarks/cost/README.md#playable-game-revisions) used 6.4–7.1% fewer serialized tokens with indexed discovery and one fewer command.
+[Fresh game recovery trials](../benchmarks/recovery/README.md) verified all 12 deliveries. With the final indexed help, agents used three commands instead of five to move a gate and recover the winning replay. Median total tokens fell 35.5% and elapsed time fell 12.6% across four sessions per arm. Most savings were cached input. Output rose 1.7%.
+
+[Playable delivery](../native-agent/README.md#save-a-playable-revision) verifies a win before saving an edit, replacement or restore. A simulated SQLite write failure left history and export contents unchanged. Ten winning browser replays matched the native CPU preview exactly. [Three scripted revisions](../benchmarks/cost/README.md#playable-game-revisions) used 5.9–6.5% fewer serialized tokens with indexed discovery and one fewer command.
 
 The [Rust Metal backend](../native-agent/README.md#render-with-metal) supports split glass, guided filtering, variants and lighting verification without Node on macOS. In [two jewelry scenes](../benchmarks/denoise/README.md#metal-glass-comparison), Metal split took 81–83 ms at 12 samples versus 464–470 ms for CPU split on one M5 Max. Fine facets remain soft and the reference images differ.
 

@@ -44,10 +44,12 @@ impl Catalog {
         }
         let mut listing = json!({"tools":self.available});
         if self.mode == Mode::Compact {
+            let mut delivery_example = None;
             for tool in listing["tools"].as_array_mut().unwrap() {
                 if tool["name"] == "describe" {
                     continue;
                 }
+                let name = tool["name"].as_str().unwrap().to_owned();
                 for (key, field) in tool["inputSchema"]["properties"]
                     .as_object_mut()
                     .unwrap()
@@ -56,7 +58,15 @@ impl Catalog {
                     summarize(field);
                     // A string array alone led agents to send bare part IDs.
                     if key == "deliver" {
-                        field["description"] = json!(crate::scene::render::delivery_hint());
+                        field["description"] = match &delivery_example {
+                            Some(first) => json!(format!("Same options as {first}.deliver.")),
+                            None => {
+                                if crate::web_player_enabled() {
+                                    delivery_example = Some(name.clone());
+                                }
+                                json!(crate::scene::render::delivery_hint())
+                            }
+                        };
                     }
                     if key == "select" {
                         field["description"] =

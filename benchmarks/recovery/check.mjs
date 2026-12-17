@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { usage } from '../../tools/agent-cost.mjs'
+import { run } from '../native-cli.mjs'
+import { inputs, order, player, scene, target } from './setup.mjs'
+
+const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
+const read = (path) => JSON.parse(readFileSync(path))
+process.env.AGENTIC3D_WEB_PLAYER = player
+function verify(home) {
+  const dir = join(home, 'exports')
+  const entries = readdirSync(dir)
+  assert.equal(entries.length, 1)
+  const output = join(dir, entries[0])
+  const copy = mkdtempSync(join(tmpdir(), 'verify-game-'))
+  try {
+    cpSync(join(home, 'studio.sqlite'), join(copy, 'studio.sqlite'))
+    const original = run(copy, 'inspect', { revision: 2 }).scene
+    assert.deepEqual(original, scene)
+    const expected = structuredClone(original)
+    expected.parts.second.position = target
+    const current = run(copy, 'inspect', {})
+    assert.equal(current.revision, 3)
+    assert.deepEqual(current.scene, expected)
+    const project = read(join(output, 'scene.json'))
+    assert.deepEqual(project, expected)
+    assert.equal(run(copy, 'replay_game', { scene: project, inputs }).status, 'lost')
+    const replay = read(join(output, 'replay.json'))
+    // Expand run lengths independently. Equivalent segmentation is allowed.
+    const expand = (controls) =>
+      controls.flatMap(({ ticks, x, y, action = false }) => Array(ticks).fill([x, y, action]))
+    const track = expand(inputs)
+    for (let i = 68; i < track.length; i++) track[i] = [0, 0, i >= 349 && i < 357]
+    assert.deepEqual(expand(replay.inputs), track)
+    const outcome = run(copy, 'replay_game', { scene: project, inputs: replay.inputs })
+    assert.equal(outcome.status, 'won')
+    const regenerated = run(copy, 'export_game', { revision: 3, winningInputs: replay.inputs })
+    const html = digest(join(output, 'game.html')),
+      png = digest(join(output, 'preview.png'))
+    assert.equal(html, digest(regenerated.asset))
+    assert.equal(png, digest(regenerated.png))
+    run(copy, 'restore', { base: 3, label: 'Undo', revision: 2 })
+    assert.deepEqual(run(copy, 'inspect', {}).scene, original)
+    return { html, png, ticks: outcome.ticks }
+  } finally {
+    rmSync(copy, { recursive: true, force: true })
+  }
+}
+
+// Check the winning window by exhaustive replay, independent of the search implementation.
+const ref = mkdtempSync(join(tmpdir(), 'oracle-'))
+try {
+  const revised = structuredClone(scene)
+  revised.parts.second.position = target
+  for (let start = 330; start <= 470; start++) {
+    const tape = structuredClone(inputs)
+    tape[2].ticks = start - 69
+    tape[4].ticks = 553 - start
+    const result = run(ref, 'replay_game', { scene: revised, inputs: tape })
+    assert.equal(result.status, start <= 371 ? 'won' : 'lost')
+  }
+} finally {
+  rmSync(ref, { recursive: true, force: true })
+}
+
+const args = process.argv.slice(2)
+assert.equal(args.length, order.length * 2)
+const results = []
+for (const [i, arm] of order.entries()) {
+  const [home, log] = args.slice(i * 2, i * 2 + 2)
+  const cost = await usage(log, { timing: true, reasoning: true })
+  const calls = []
+  const row = { arm, ...cost, calls, toolCalls: cost.calls, passed: false }
+  try {
+    calls.push(...readFileSync(join(home, 'calls'), 'utf8').trim().split('\n'))
+    assert.equal(calls[0], 'help 0')
+    assert.ok(calls.length <= 10 && cost.elapsedMs <= 180000)
+    Object.assign(row, verify(home), { passed: true })
+  } catch (error) {
+    console.error(arm, error.message.slice(0, 220))
+  }
+  results.push(row)
+}
+assert.equal(new Set(results.map((r) => r.model)).size, 1)
+console.log(JSON.stringify(results, null, 2))

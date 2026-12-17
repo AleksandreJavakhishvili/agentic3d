@@ -135,7 +135,7 @@ The tool writes offline HTML and a PNG under a fresh directory in `AGENTIC3D_HOM
 
 ### Save a playable revision
 
-With the player configured above, pass `deliver.winningInputs` to replace, edit or restore. This is a separate delivery mode. Use it alone inside deliver. The Rust host tests the recording against the resulting scene, writes the package and conditionally saves the revision. A loss, invalid input or export error leaves history unchanged. A failed commit triggers file cleanup. A process interrupted before commit can leave an unlisted directory. Scoped sessions with write tools can use this option whenever the host enables the player.
+With the player configured above, pass `deliver.winningInputs` to replace, edit or restore. This is a separate delivery mode. The only companion field inside deliver is optional `retime`. The Rust host tests the recording against the resulting scene, writes the package and conditionally saves the revision. A loss, invalid input or export error leaves history unchanged. A failed commit triggers file cleanup. A process interrupted before commit can leave an unlisted directory. Scoped sessions with write tools can use this option whenever the host enables the player.
 
 ```sh
 export AGENTIC3D_HOME="$(mktemp -d)"
@@ -150,6 +150,23 @@ jq -n --slurpfile scene "$(jq -r .project "$AGENTIC3D_HOME/game.json")" \
 ```
 
 The receipt points to the playable HTML, winning PNG, editable project and replay. Only paths and metadata are sent through MCP. See [the comparison with separate calls](../benchmarks/cost/README.md#playable-game-revisions).
+
+### Recover a winning recording after an edit
+
+Moving the second ring up in Glide Relay invalidates the original recording. Supply those original inputs and a `retime` range to search the edited scene before saving. This example uses the player configured above.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:"Relay",scene:.,select:[]}' examples/glide-relay.json | "$agent" replace -
+jq '{base:2,label:"Higher gate",changes:{parts:{second:{position:[32,23,0]}}},
+     deliver:{winningInputs:.inputs,retime:{press:2,hold:8,from:330,through:470}}}' \
+  examples/replays/glide-relay.json | "$agent" edit -
+```
+
+The winning window spans ticks 330–371. The host selects tick 350, independently replays the corrected controls and exports the 560-tick recording beside the game. The winning frame is tick 483. Read `timing.selected`, `timing.shared` and `timing.tested` in the receipt. [Fresh agent trials](../benchmarks/recovery/README.md) test this workflow.
+
+Use the same pair of fields at the top level of `export_game` for a temporary variant. The solver changes one action press. It preserves directional controls and all other presses. Tick numbers and press indices start at one. Hold defaults to one tick. The search tests up to 256 possible start ticks and uses the earliest widest common winning interval, rounding its midpoint down. The same substeps, backends, payloads and computation limits apply as in `time_action`. Delivery always requires a win, so rule targets are unsupported. If no timing works, the command fails before writing. Use `time_action` for detailed diagnosis.
 
 ## Simulate without Node
 

@@ -101,18 +101,45 @@ pub(crate) fn export(
     }
     let player =
         std::env::var_os("AGENTIC3D_WEB_PLAYER").ok_or("Configure AGENTIC3D_WEB_PLAYER")?;
-    let package = build(source, Path::new(&player), args.get("winningInputs"))?;
+    let mut winning = args.get("winningInputs");
+    let search;
+    if let Some(options) = args.get("retime") {
+        let mut query = options.clone();
+        for key in query.as_object().ok_or("Expected retime options")?.keys() {
+            if !matches!(
+                key.as_str(),
+                "from" | "through" | "hold" | "press" | "substeps" | "backends" | "payloads"
+            ) {
+                return Err(format!("Unknown retime option {key}"));
+            }
+        }
+        query["inputs"] = winning.ok_or("retime requires winningInputs")?.clone();
+        search = super::timing::search(source.clone(), &query)?;
+        winning = Some(search["replay"].get("inputs").ok_or_else(|| {
+            format!(
+                "No winning timing among {} candidates. Conflicts: {}",
+                search["tested"], search["conflicts"]
+            )
+        })?);
+    } else {
+        search = Value::Null;
+    }
+    // Replay the chosen controls independently on the unmodified export scene.
+    let package = build(source, Path::new(&player), winning)?;
     let dir = crate::output_dir("exports", "game").map_err(|e| e.to_string())?;
     let asset = dir.join("game.html");
     let preview = dir.join("preview.png");
     let bytes = package.html.as_bytes();
     let mut receipt = json!({"asset":asset,"png":preview,"bytes":bytes.len(),"sha256":format!("{:x}",Sha256::digest(bytes)),"frame":package.outcome});
+    if !search.is_null() {
+        receipt["timing"] = json!({"selected":search["selected"],"tested":search["tested"],"shared":search["shared"]});
+    }
     // Write to our unique directory before taking a revision lock. A failed
     // conditional save must discard the entire candidate, including sidecars.
     let publish = || {
         write(&asset, bytes)?;
         capture(&preview, &package.pixels)?;
-        if let Some(inputs) = args.get("winningInputs") {
+        if let Some(inputs) = winning {
             let project = dir.join("scene.json");
             let replay = dir.join("replay.json");
             write(&project, package.source.as_bytes())?;

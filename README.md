@@ -1,6 +1,6 @@
 # Agentic3D Studio
 
-[Drive the coupe, run the crash range and explore Ringside](docs/RANGE.md) · [Rig vehicle models from the SDK](docs/VEHICLE-ART.md) · [Build character anatomy](docs/CHARACTERS.md)
+[Agent game revision benchmark](benchmarks/recovery/README.md) · [Drive the coupe, run the crash range and explore Ringside](docs/RANGE.md) · [Rig vehicle models from the SDK](docs/VEHICLE-ART.md) · [Build character anatomy](docs/CHARACTERS.md)
 
 [Project page and playable demos](https://aleksandrejavakhishvili.github.io/agentic3d/) · [Download the preview](https://github.com/AleksandreJavakhishvili/agentic3d/releases/tag/v0.2.0-alpha.1) · [Release notes](docs/RELEASE.md)
 

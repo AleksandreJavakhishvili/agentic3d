@@ -1,0 +1,98 @@
+[
+  {
+    "arm": "prior",
+    "elapsedMs": 24632,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 6,
+    "input": 70152,
+    "cached": 65869,
+    "uncached": 4283,
+    "output": 612,
+    "total": 70764,
+    "toolCalls": 5,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  },
+  {
+    "arm": "updated",
+    "elapsedMs": 23515,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 6,
+    "input": 69441,
+    "cached": 65433,
+    "uncached": 4008,
+    "output": 558,
+    "total": 69999,
+    "toolCalls": 5,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  },
+  {
+    "arm": "updated",
+    "elapsedMs": 24610,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 6,
+    "input": 69494,
+    "cached": 65439,
+    "uncached": 4055,
+    "output": 590,
+    "total": 70084,
+    "toolCalls": 5,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  },
+  {
+    "arm": "prior",
+    "elapsedMs": 22906,
+    "reasoning": 10,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 6,
+    "input": 69285,
+    "cached": 65312,
+    "uncached": 3973,
+    "output": 525,
+    "total": 69810,
+    "toolCalls": 5,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  }
+]

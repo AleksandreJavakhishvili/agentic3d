@@ -4045,3 +4045,62 @@ fn failed_game_save_discards_candidate_files_and_preserves_history() {
     assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 1);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[cfg(feature = "web-export")]
+#[test]
+fn game_delivery_retimes_only_the_requested_action() {
+    let home = workspace();
+    let player = home.join("player.wasm");
+    fs::write(&player, b"\0asm\x01\0\0\0").unwrap();
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/glide-relay.json")).unwrap();
+    let replay: Value =
+        serde_json::from_str(include_str!("../../examples/replays/glide-relay.json")).unwrap();
+    run(
+        &home,
+        &["replace", "-"],
+        &json!({"base":1,"label":"Initial","scene":scene}).to_string(),
+    );
+    let changes = json!({"parts":{"second":{"position":[32,23,0]}}});
+    let request = json!({"base":2,"label":"Raise gate","changes":changes,"deliver":{"winningInputs":replay["inputs"]}});
+    let save = |request: &Value| {
+        Command::new(env!("CARGO_BIN_EXE_agentic3d"))
+            .env("PATH", "")
+            .env("AGENTIC3D_HOME", &home)
+            .env("AGENTIC3D_WEB_PLAYER", &player)
+            .args(["edit", &request.to_string()])
+            .output()
+            .unwrap()
+    };
+    let failed = save(&request);
+    assert!(String::from_utf8_lossy(&failed.stderr).contains("Expected win, got lost"));
+    let mut edit = request;
+    for bad in [
+        json!({"from":400,"through":410,"press":2}),
+        json!({"from":330,"through":470,"press":2,"rule":0}),
+        json!({"from":1,"through":500,"press":2}),
+        json!(null),
+    ] {
+        edit["deliver"]["retime"] = bad;
+        assert!(!save(&edit).status.success());
+    }
+    assert!(!home.join("exports").exists());
+    edit["deliver"]["retime"] = json!({"from":330,"through":470,"press":2,"hold":8});
+    let receipt: Value = serde_json::from_slice(&save(&edit).stdout).unwrap();
+    assert_eq!(receipt["revision"], 3);
+    assert_eq!(receipt["timing"]["selected"], 350);
+    let controls: Value =
+        serde_json::from_slice(&fs::read(receipt["replay"].as_str().unwrap()).unwrap()).unwrap();
+    let expected:Value=serde_json::from_str(&run(&home,&["time_action","-"],&json!({"revision":3,"inputs":replay["inputs"],"from":330,"through":470,"press":2,"hold":8}).to_string())).unwrap();
+    assert_eq!(controls, expected["replay"]);
+    assert_eq!(receipt["timing"]["shared"], expected["shared"]);
+    let outcome: Value = serde_json::from_str(&run(
+        &home,
+        &["replay_game", "-"],
+        &json!({"revision":3,"inputs":controls["inputs"]}).to_string(),
+    ))
+    .unwrap();
+    assert_eq!(outcome["status"], "won");
+    assert_eq!(outcome["ticks"], receipt["frame"]["ticks"]);
+    fs::remove_dir_all(home).unwrap();
+}

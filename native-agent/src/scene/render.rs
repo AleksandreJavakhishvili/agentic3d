@@ -284,21 +284,19 @@ const DELIVERY_KEYS: &[&str] = &[
 pub fn delivery_hint() -> String {
     let mut hint = DELIVERY_HINT.to_owned();
     if crate::web_player_enabled() {
-        hint.push_str(" Or deliver:{winningInputs:[{ticks,x,y,action?}]} to require a win and save playable HTML, PNG, scene and replay.");
+        hint.push_str(" For games, save and solve in one call with deliver:{winningInputs:[{ticks,x,y,action?}],retime:{press,hold,from,through}}. Uses original inputs, replaces one-based press, returns timing.selected (widest winning interval midpoint rounded down), timing.shared and HTML, PNG, scene and replay paths. Omit retime to verify unchanged controls.");
     }
     hint
 }
 
-pub fn delivery_schema(inputs: &Value) -> Value {
-    let mut schema = json!({"type":"object","description":delivery_hint(),"propertyNames":{"enum":DELIVERY_KEYS}});
+pub fn delivery_schema(inputs: &Value, retime: &Value) -> Value {
+    let mut schema = json!({"type":"object","description":delivery_hint()});
     if crate::web_player_enabled() {
-        schema["propertyNames"]["enum"]
-            .as_array_mut()
-            .unwrap()
-            .push(json!("winningInputs"));
-        schema["properties"] = json!({"winningInputs":inputs});
-        schema["if"] = json!({"required":["winningInputs"]});
-        schema["then"] = json!({"maxProperties":1});
+        schema["oneOf"] = json!([{"propertyNames":{"enum":DELIVERY_KEYS}},
+            {"type":"object","properties":{"winningInputs":inputs,"retime":retime},
+             "required":["winningInputs"],"additionalProperties":false}]);
+    } else {
+        schema["propertyNames"] = json!({"enum":DELIVERY_KEYS});
     }
     schema
 }

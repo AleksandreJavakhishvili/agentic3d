@@ -1,0 +1,94 @@
+[
+  {
+    "arm": "prior",
+    "elapsedMs": 22297,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 6,
+    "input": 70122,
+    "cached": 65852,
+    "uncached": 4270,
+    "output": 545,
+    "total": 70667,
+    "toolCalls": 5,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  },
+  {
+    "arm": "updated",
+    "elapsedMs": 16706,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "inspect 0",
+      "edit 0"
+    ],
+    "records": 4,
+    "input": 44552,
+    "cached": 41302,
+    "uncached": 3250,
+    "output": 458,
+    "total": 45010,
+    "toolCalls": 3,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  },
+  {
+    "arm": "updated",
+    "elapsedMs": 17119,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "inspect 0",
+      "edit 0"
+    ],
+    "records": 4,
+    "input": 44526,
+    "cached": 41266,
+    "uncached": 3260,
+    "output": 462,
+    "total": 44988,
+    "toolCalls": 3,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  },
+  {
+    "arm": "prior",
+    "elapsedMs": 21815,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 6,
+    "input": 69265,
+    "cached": 65264,
+    "uncached": 4001,
+    "output": 510,
+    "total": 69775,
+    "toolCalls": 5,
+    "passed": true,
+    "html": "98b833a5ee3fe2233697d5a2dc8cfa9c8e1101257ab48156fb9804cad37dc25c",
+    "png": "a0f8d607be8a149de5234d2b4e8168b3c1eec206784fef4ebc4f5877a4e5ae40",
+    "ticks": 483
+  }
+]

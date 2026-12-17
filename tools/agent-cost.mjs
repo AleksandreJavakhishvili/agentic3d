@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
 // A complete, isolated task per file. Never print instructions or tool payloads.
-export async function usage(file, { timing = false } = {}) {
+export async function usage(file, { timing = false, reasoning = false } = {}) {
   let start, end
   const models = new Set()
   let total,
@@ -49,6 +49,7 @@ export async function usage(file, { timing = false } = {}) {
   if (timing && !(end >= start)) throw Error('Missing or out-of-order task timestamps')
   return {
     ...(timing ? { elapsedMs: end - start } : {}),
+    ...(reasoning ? { reasoning: total.reasoning_output_tokens ?? null } : {}),
     model: [...models][0],
     calls,
     records,

@@ -674,8 +674,13 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         let fields = select.map(|paths| selected_fields(&scene, paths));
         #[cfg(feature = "web-export")]
         if options.get("winningInputs").is_some() {
-            if options.as_object().unwrap().len() != 1 {
-                return Err("Use winningInputs alone for game delivery".into());
+            if options
+                .as_object()
+                .unwrap()
+                .keys()
+                .any(|k| !matches!(k.as_str(), "winningInputs" | "retime"))
+            {
+                return Err("Use only winningInputs and optional retime for game delivery".into());
             }
             let mut receipt = scene::physics::replay::package::export(scene, options, |receipt| {
                 let id = commit(&db, base, label, &source, None).map_err(|e| e.to_string())?;
