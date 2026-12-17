@@ -1,0 +1,220 @@
+[
+  {
+    "build": "prior",
+    "turnTokens": [
+      68520,
+      77839
+    ],
+    "elapsedMs": 40718,
+    "turnMs": [
+      18977,
+      21741
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 10,
+    "records": 12,
+    "input": 145434,
+    "cached": 140200,
+    "uncached": 5234,
+    "output": 925,
+    "total": 146359,
+    "invocations": [
+      5,
+      5
+    ],
+    "operations": [
+      "help",
+      "history",
+      "export_game",
+      "export_game",
+      "export_game",
+      "inspect",
+      "inspect",
+      "export_game",
+      "edit",
+      "inspect"
+    ],
+    "errors": 2,
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 422,
+        "html": "69982b21e0ccb9f8981cdbc36f2070c93cb73226b9320d254a1086b3e922189c",
+        "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d"
+      },
+      {
+        "revision": 6,
+        "ticks": 422,
+        "html": "00e99ff05c7c06b617a5b859a005f48b4b980a710bcc6f6b0779bfe9e0798aa9",
+        "png": "9fda4a76619eef21aa2e9c412be79ebd80cca9a0157ca6aaa42f9688ebcd13a5"
+      },
+      {
+        "revision": 6,
+        "ticks": 422,
+        "html": "00e99ff05c7c06b617a5b859a005f48b4b980a710bcc6f6b0779bfe9e0798aa9",
+        "png": "9fda4a76619eef21aa2e9c412be79ebd80cca9a0157ca6aaa42f9688ebcd13a5"
+      }
+    ]
+  },
+  {
+    "build": "prior",
+    "turnTokens": [
+      68565,
+      81046
+    ],
+    "elapsedMs": 40597,
+    "turnMs": [
+      20135,
+      20462
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 10,
+    "records": 12,
+    "input": 148594,
+    "cached": 142667,
+    "uncached": 5927,
+    "output": 1017,
+    "total": 149611,
+    "invocations": [
+      5,
+      5
+    ],
+    "operations": [
+      "help",
+      "history",
+      "export_game",
+      "export_game",
+      "export_game",
+      "help",
+      "inspect",
+      "export_game",
+      "edit",
+      "inspect"
+    ],
+    "errors": 2,
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 422,
+        "html": "69982b21e0ccb9f8981cdbc36f2070c93cb73226b9320d254a1086b3e922189c",
+        "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d"
+      },
+      {
+        "revision": 6,
+        "ticks": 422,
+        "html": "00e99ff05c7c06b617a5b859a005f48b4b980a710bcc6f6b0779bfe9e0798aa9",
+        "png": "9fda4a76619eef21aa2e9c412be79ebd80cca9a0157ca6aaa42f9688ebcd13a5"
+      },
+      {
+        "revision": 6,
+        "ticks": 422,
+        "html": "00e99ff05c7c06b617a5b859a005f48b4b980a710bcc6f6b0779bfe9e0798aa9",
+        "png": "9fda4a76619eef21aa2e9c412be79ebd80cca9a0157ca6aaa42f9688ebcd13a5"
+      }
+    ]
+  },
+  {
+    "build": "updated",
+    "turnTokens": [
+      45223,
+      63362
+    ],
+    "elapsedMs": 31235,
+    "turnMs": [
+      14911,
+      16324
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 7,
+    "records": 9,
+    "input": 107830,
+    "cached": 102766,
+    "uncached": 5064,
+    "output": 755,
+    "total": 108585,
+    "invocations": [
+      3,
+      4
+    ],
+    "operations": [
+      "help",
+      "history",
+      "export_game",
+      "history",
+      "inspect",
+      "describe",
+      "edit"
+    ],
+    "errors": 0,
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 422,
+        "html": "69982b21e0ccb9f8981cdbc36f2070c93cb73226b9320d254a1086b3e922189c",
+        "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d"
+      },
+      {
+        "revision": 6,
+        "ticks": 422,
+        "html": "00e99ff05c7c06b617a5b859a005f48b4b980a710bcc6f6b0779bfe9e0798aa9",
+        "png": "9fda4a76619eef21aa2e9c412be79ebd80cca9a0157ca6aaa42f9688ebcd13a5"
+      }
+    ]
+  },
+  {
+    "build": "updated",
+    "turnTokens": [
+      45223,
+      64283
+    ],
+    "elapsedMs": 29441,
+    "turnMs": [
+      14666,
+      14775
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 7,
+    "records": 9,
+    "input": 108779,
+    "cached": 103787,
+    "uncached": 4992,
+    "output": 727,
+    "total": 109506,
+    "invocations": [
+      3,
+      4
+    ],
+    "operations": [
+      "help",
+      "history",
+      "export_game",
+      "help",
+      "history",
+      "inspect",
+      "edit"
+    ],
+    "errors": 0,
+    "passed": true,
+    "wins": [
+      {
+        "revision": 3,
+        "ticks": 422,
+        "html": "69982b21e0ccb9f8981cdbc36f2070c93cb73226b9320d254a1086b3e922189c",
+        "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d"
+      },
+      {
+        "revision": 6,
+        "ticks": 422,
+        "html": "00e99ff05c7c06b617a5b859a005f48b4b980a710bcc6f6b0779bfe9e0798aa9",
+        "png": "9fda4a76619eef21aa2e9c412be79ebd80cca9a0157ca6aaa42f9688ebcd13a5"
+      }
+    ]
+  }
+]

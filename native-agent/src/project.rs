@@ -688,15 +688,7 @@ enum Delivery<'a> {
     Game(&'a Value),
 }
 
-fn resolve_inputs(
-    db: &Connection,
-    revision: i64,
-    args: &Value,
-    field: &str,
-) -> Result<Option<Value>> {
-    if args[field] != "base" {
-        return Ok(None);
-    }
+fn resolve_inputs(db: &Connection, revision: i64, args: &Value, field: &str) -> Result<Value> {
     if db.table_exists(None, "revision_wins")? {
         let inputs: Option<String> = db
             .query_row(
@@ -708,7 +700,7 @@ fn resolve_inputs(
         if let Some(inputs) = inputs {
             let mut resolved = args.clone();
             resolved[field] = serde_json::from_str(&inputs)?;
-            return Ok(Some(resolved));
+            return Ok(resolved);
         }
     }
     Err(format!("Revision {revision} has no verified win. Supply {field} as an array.").into())
@@ -832,7 +824,12 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             (Some(id), None) => {
                 let db = open()?;
                 let source = serde_json::from_str(&read(&db, Some(id))?.1)?;
-                (source, resolve_inputs(&db, id, args, field)?)
+                let resolved = if args[field] == "base" {
+                    Some(resolve_inputs(&db, id, args, field)?)
+                } else {
+                    None
+                };
+                (source, resolved)
             }
             (None, Some(scene)) if scene.is_object() => {
                 if args[field] == "base" {
@@ -1055,15 +1052,27 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         if limit > 500 {
             return Err("Invalid history limit".into());
         }
-        let mut q = db.prepare(
-            "SELECT revision,created,label FROM revisions ORDER BY revision DESC LIMIT ?",
-        )?;
+        let wins = match args.get("winsOnly") {
+            None => false,
+            Some(value) => value.as_bool().ok_or("Expected boolean winsOnly")?,
+        };
+        let sql = match (db.table_exists(None,"revision_wins")?,wins) {
+            (false,true) => return Ok(json!([])),
+            (false,false) => "SELECT revision,created,label,0 FROM revisions ORDER BY revision DESC LIMIT ?",
+            (true,true) => "SELECT w.revision,r.created,r.label,1 FROM revision_wins w JOIN revisions r USING(revision) ORDER BY w.revision DESC LIMIT ?",
+            (true,false) => "SELECT r.revision,r.created,r.label,w.revision IS NOT NULL FROM revisions r LEFT JOIN revision_wins w USING(revision) ORDER BY r.revision DESC LIMIT ?",
+        };
+        let mut q = db.prepare(sql)?;
         let rows = q.query_map([limit], |r| {
-            Ok(json!({
+            let mut row = json!({
                 "revision":r.get::<_,i64>(0)?,
                 "created":r.get::<_,String>(1)?,
                 "label":r.get::<_,String>(2)?
-            }))
+            });
+            if r.get::<_, bool>(3)? {
+                row["verifiedWin"] = json!(true);
+            }
+            Ok(row)
         })?;
         return Ok(Value::Array(rows.collect::<rusqlite::Result<Vec<_>>>()?));
     }
@@ -1175,12 +1184,25 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             {
                 return Err("Use only winningInputs and optional retime for game delivery".into());
             }
-            let resolved = resolve_inputs(&db, base, options, "winningInputs")?;
+            let reference = &options["winningInputs"];
+            let origin = if reference == "base" {
+                Some(base)
+            } else if let Some(obj) = reference.as_object() {
+                if obj.len() != 1 {
+                    return Err("Expected only revision in winningInputs reference".into());
+                }
+                Some(number(reference, "revision")?.ok_or("Expected winningInputs.revision")?)
+            } else {
+                None
+            };
+            let resolved = origin
+                .map(|id| resolve_inputs(&db, id, options, "winningInputs"))
+                .transpose()?;
             let options = resolved.as_ref().unwrap_or(options);
             let mut receipt =
                 scene::physics::replay::package::export(scene, options, |receipt, winning| {
-                    if resolved.is_some() {
-                        receipt["inputsRevision"] = json!(base);
+                    if let Some(id) = origin {
+                        receipt["inputsRevision"] = json!(id);
                     }
                     let id = commit(&db, base, label, &source, winning.map(Delivery::Game))
                         .map_err(|e| e.to_string())?;

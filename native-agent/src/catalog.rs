@@ -164,6 +164,9 @@ impl Catalog {
         {
             description.push_str(r#"For game commands with revision, "base" in place of an input array loads that revision's verified win. "#);
         }
+        if names.contains(&"history") {
+            description.push_str("history lists newest first. winsOnly:true filters to revisions with verifiedWin before limit. ");
+        }
         if names.contains(&"inspect") {
             description.push_str("inspect compareTo:revision gives sceneDiff, find searches names/materials/assets/kinds. controls lists numeric pointers. ");
         }

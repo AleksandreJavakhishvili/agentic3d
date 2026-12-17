@@ -121,8 +121,8 @@ fn tools() -> Vec<Value> {
     );
     add(
         "history",
-        "List revision labels and dates, newest first.",
-        json!({"limit":{"type":"integer","minimum":1,"maximum":500,"default":30}}),
+        "List revisions newest first. verifiedWin marks saved controls. winsOnly filters before limit.",
+        json!({"winsOnly":{"type":"boolean"},"limit":{"type":"integer","minimum":1,"maximum":500,"default":30}}),
         &[],
     );
 
@@ -215,7 +215,7 @@ fn tools() -> Vec<Value> {
             rev.clone(),
         ),
     ] {
-        let mut fields=json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs, &retime)});
+        let mut fields=json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs, &retime, &rev)});
         if name=="restore"{
             for key in ["only","keep"]{
                 let mut paths=select.clone();

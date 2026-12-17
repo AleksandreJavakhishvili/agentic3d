@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Game handoff](../benchmarks/handoff/README.md) tested eight fresh agents on Prism Lock. All recovered the latest verified recording and preserved both later draft edits. History now marks verified wins, and game deliveries can use an earlier revision’s controls. Median project tokens fell 22.0% and active time fell 22.5% across two rounds against ab42cc7. All 16 requested exports passed offline playback and reproduced matching hashes per revision.
+
 [Replay recovery](../benchmarks/rematch/README.md#reopening-a-project) rebuilt two offline games after deleting their export directories. The HTML hashes, PNG bytes and controls matched. The combined replay and export arguments fell from 311 to 67 bytes per revision. Separate catalog experiments preserved all 16 playable exports but showed no reduction in total agent tokens.
 
 [Two game revisions](../benchmarks/rematch/README.md) passed for all four agents. Both updated agents reused controls stored by Rust with the base revision. All eight exports passed offline browser checks. Mean project tokens rose 17.3% and second-edit calls stayed at two. This test shows replay recovery works. It gives no evidence of lower agent cost.

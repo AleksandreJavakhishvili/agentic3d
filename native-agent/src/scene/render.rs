@@ -290,18 +290,18 @@ pub fn delivery_hint() -> String {
     if crate::web_player_enabled() {
         hint.push_str(concat!(
             r#" Game save + win check + offline HTML, PNG, scene and replay in one call. Complete game deliver fields, e.g. {"winningInputs":[{"x":1,"y":0,"ticks":30},{"x":0,"y":1,"ticks":10}],"retime":"turn"}. "#,
-            r#"winningInputs: original runs (x,y in [-1,1], optional boolean action, 1..600 ticks/run, 10000 total max) or "base" for the base revision's verified win. "#,
+            r#"winningInputs: original runs (x,y in [-1,1], optional boolean action, 1..600 ticks/run, 10000 total max), "base" for the base revision's verified win, or {"revision":N} to reuse N's controls on the current edit. "#,
             r#"Optional retime: "turn" shifts one direction change, "nearest" shifts one press. Both minimize absolute shift. See timing.shift and timing.selected. For a press window use {press,hold,from,through} (one-based)."#
         ));
     }
     hint
 }
 
-pub fn delivery_schema(inputs: &Value, retime: &Value) -> Value {
+pub fn delivery_schema(inputs: &Value, retime: &Value, revision: &Value) -> Value {
     let mut schema = json!({"type":"object","description":delivery_hint()});
     if crate::web_player_enabled() {
         schema["oneOf"] = json!([{"propertyNames":{"enum":DELIVERY_KEYS}},
-            {"type":"object","properties":{"winningInputs":{"oneOf":[inputs,{"const":"base"}]},"retime":retime},
+            {"type":"object","properties":{"winningInputs":{"oneOf":[inputs,{"const":"base"},{"type":"object","properties":{"revision":revision},"required":["revision"],"additionalProperties":false}]},"retime":retime},
              "required":["winningInputs"],"additionalProperties":false}]);
     } else {
         schema["propertyNames"] = json!({"enum":DELIVERY_KEYS});

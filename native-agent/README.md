@@ -189,6 +189,14 @@ With the player configured above, pass `deliver.winningInputs` to replace, edit 
 
 For follow-up edits, use `"deliver":{"winningInputs":"base","retime":"turn"}` to start from the last verified controls on the exact base revision. Omit `retime` to check that the route still works. The receipt identifies the source as `inputsRevision`. Rust saves the winning controls after any correction in the same SQLite transaction as the scene. Moving or deleting exported files has no effect. A revision saved without game delivery, including an ordinary restore, has no recording. Supply an explicit array for those revisions and older projects. Use the same shortcut with a numbered revision in read-only commands. For example, after a game delivery saved revision 3, run
 
+To resume an unfamiliar project after later drafts, run `agentic3d history '{"winsOnly":true,"limit":1}'`. History marks recorded wins with `verifiedWin:true` and applies the filter before the limit. An empty list means there are no saved controls. For example, if revision 3 holds the last win and revision 5 is the current draft, this command preserves the draft and starts its timing search from revision 3.
+
+```sh
+agentic3d edit '{"base":5,"label":"Move coral","changes":{"instances":{"coral":{"position":[-8,0,0]}}},"deliver":{"winningInputs":{"revision":3},"retime":"nearest"}}'
+```
+
+The reference supplies controls only. Rust checks them against the edited scene and records the source in `inputsRevision`. A missing recording or failed win leaves the draft current. See the [handoff benchmark](../benchmarks/handoff/README.md).
+
 ```sh
 agentic3d replay_game '{"revision":3,"inputs":"base"}'
 agentic3d export_game '{"revision":3,"winningInputs":"base"}'

@@ -4725,6 +4725,15 @@ fn game_edits_reuse_only_the_verified_base_controls() {
         String::from_utf8_lossy(&save(2, -0.5, json!("base")).stderr).contains("no verified win")
     );
     assert!(!home.join("exports").exists());
+    let wins = || -> Value {
+        serde_json::from_str(&run(
+            &home,
+            &["history", r#"{"winsOnly":true,"limit":1}"#],
+            "",
+        ))
+        .unwrap()
+    };
+    assert_eq!(wins(), json!([]));
     let first: Value =
         serde_json::from_slice(&save(2, -0.5, replay["inputs"].clone()).stdout).unwrap();
     assert_eq!(first["timing"]["shift"], -16);
@@ -4763,6 +4772,44 @@ fn game_edits_reuse_only_the_verified_base_controls() {
     assert_eq!(exported["inputsRevision"], 3);
     assert_eq!(exported["sha256"], first["sha256"]);
     assert_eq!(exported["frame"], first["frame"]);
+    assert_eq!(wins()[0]["revision"], 4);
+    assert_eq!(wins()[0]["verifiedWin"], true);
+    let results = mcp_results(
+        &home,
+        &["mcp", "--index", "history"],
+        vec![
+            mcp_call(
+                "invoke",
+                json!({"tool":"history","args":{"winsOnly":true,"limit":1}}),
+            ),
+            mcp_call(
+                "invoke",
+                json!({"tool":"history","args":{"winsOnly":"true"}}),
+            ),
+            mcp_call("invoke", json!({"tool":"history","args":{"limit":3}})),
+        ],
+    );
+    assert_eq!(mcp_payload(&results[0]), wins());
+    assert_eq!(results[1]["isError"], true);
+    let history = mcp_payload(&results[2]);
+    assert!(history[0].get("verifiedWin").is_none());
+    assert_eq!(history[1]["verifiedWin"], true);
+    assert_eq!(history[2]["verifiedWin"], true);
+    for bad in [
+        json!({"revision":2}),
+        json!({"revision":7}),
+        json!({"revision":3,"extra":1}),
+        json!({"revision":0}),
+        json!({}),
+    ] {
+        assert!(!save(5, 1., bad).status.success());
+    }
+    let older: Value = serde_json::from_slice(&save(5, 1., json!({"revision":3})).stdout).unwrap();
+    assert_eq!(older["inputsRevision"], 3);
+    assert_eq!(older["revision"], 6);
+    assert_eq!(older["timing"]["shift"], -3);
+    assert_eq!(wins()[0]["revision"], 6);
+    assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 4);
     fs::remove_dir_all(home).unwrap();
 }
 

@@ -29,9 +29,14 @@ else revised.parts.second.position = [32, 23, 0]
 export const order = ['prior', 'updated', 'updated', 'prior']
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'"
 
-export function prepare(exe) {
+export function prepare(exe, { history = false, deliver } = {}) {
   const home = mkdtempSync(join(tmpdir(), 'recover-'))
-  const { revision } = run(home, 'replace', { base: 1, label: 'Original', scene, select: [] }, exe)
+  const { revision } = run(
+    home,
+    'replace',
+    { base: 1, label: 'Original', scene, select: [], deliver },
+    exe,
+  )
   if (revision !== 2) throw Error('Expected original revision 2')
   writeFileSync(
     join(home, 'studio'),
@@ -41,8 +46,8 @@ export AGENTIC3D_HOME="$(cd "$(dirname "$0")" && pwd)"
 export AGENTIC3D_WEB_PLAYER=${quote(player)}
 unset AGENTIC3D_LIBRARY
 case "$1" in
-  help) set -- help --index inspect edit time_action replay_game export_game ;;
-  describe|inspect|edit|time_action|replay_game|export_game) ;;
+  help) set -- help --index inspect edit time_action replay_game export_game${history ? ' history' : ''} ;;
+  describe|inspect|${history ? 'history|' : ''}edit|time_action|replay_game|export_game) ;;
   *) echo 'Unknown tool' >&2; exit 1 ;;
 esac
 status=0
