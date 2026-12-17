@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { PNG } from 'pngjs'
 import { usage } from '../../tools/agent-cost.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
-import { brief, order } from './setup.mjs'
+import { brief, order, draft, isRepair } from './setup.mjs'
 import { run } from '../native-cli.mjs'
 
 const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
@@ -22,7 +22,7 @@ async function verify(home, fused, stage = 0) {
   const [width, height, samples] = review ? [640, 480, 8] : [320, 240, 4]
   const { fixture, part, shared, newId, color } = await brief(mode)
   const cold = mode === 'library'
-  const revision = cold ? 2 : 3 + stage
+  const revision = isRepair(mode) ? 4 : cold ? 2 : 3 + stage
   const bundle = (file) => {
     if (!review) return only(home, 'renders', file)
     const root = join(home, 'renders')
@@ -37,7 +37,14 @@ async function verify(home, fused, stage = 0) {
   if (stage) fixture.materials.gold.color = '#e99478'
   const original = run(home, 'inspect', { revision: revision - 1 }).scene
   const expected = structuredClone(fixture)
-  if (cold) {
+  if (isRepair(mode)) {
+    assert.deepEqual(run(home, 'inspect', { revision: 2 }).scene, fixture)
+    assert.deepEqual(original, draft(fixture, mode))
+    expected.materials.enamel = { ...fixture.materials.blue, color: '#338773', roughness: 0.19 }
+    expected.parts.payload.material = 'enamel'
+    expected.animation.tracks[0].keys[1].value[0] = 23
+    assert.equal(run(home, 'sample', { revision, time: 2 }).parts.sled.position[0], 23)
+  } else if (cold) {
     assert.equal(readFileSync(join(home, 'Lamp.json'), 'utf8'), JSON.stringify(fixture))
     expected.materials[fixture.parts[part].material].color = color
   } else {
@@ -77,6 +84,11 @@ async function verify(home, fused, stage = 0) {
   const image = PNG.sync.read(readFileSync(png))
   assert.deepEqual([image.width, image.height], [width, height])
   const glb = await loadGlb(asset)
+  if (isRepair(mode)) {
+    const cap = glb.scene.getObjectByName('cap')
+    assert.equal(cap.material.name, 'alloy')
+    assert.deepEqual(cap.position.toArray(), [-8, 0, 25])
+  }
   for (const id of [part, shared]) {
     const part = glb.scene.getObjectByName(id)
     const material = expected.parts[id].material
@@ -117,6 +129,8 @@ async function verify(home, fused, stage = 0) {
 
 const args = process.argv.slice(2)
 const mode = [
+  '--missing',
+  '--repair',
   '--review',
   '--shape',
   '--library',
@@ -175,7 +189,8 @@ for (const catalog of order(mode)) {
           /library["']?\s*:\s*["']Lamp["']/.test(e.payload.input ?? e.payload.arguments ?? ''),
       )
     }
-    const writes = commands.filter((c) => c === 'edit 0' || c === 'replace 0')
+    const flexible = isRepair(mode) || mode === 'shape'
+    const writes = commands.filter((c) => c === 'edit 0' || c === 'replace 0' || c === 'restore 0')
     if (mode === 'review') {
       const turns = []
       for (const { type, payload } of events) {
@@ -205,18 +220,19 @@ for (const catalog of order(mode)) {
         row.artifacts.push(files)
       }
     } else {
-      if (mode === 'shape') row.write = writes[0]?.split(' ')[0] ?? null
+      if (flexible) row.write = writes[0]?.split(' ')[0] ?? null
       const fused =
         writes.length === 1 &&
-        ['shape', 'delivery', 'library'].includes(mode) &&
+        (flexible || ['delivery', 'library'].includes(mode)) &&
         !commands.includes('render 0')
+      if (isRepair(mode)) assert.ok(fused, 'Expected editable bundle')
       if (mode === 'delivery' || mode === 'shape') {
         row.fused = fused
         row.redundantExport = fused && commands.includes('export_glb 0')
       }
       assert.equal(writes.length, 1, 'Expected exactly one successful save')
       assert.equal(commands.filter((c) => c === 'render 0').length, fused ? 0 : 1)
-      if (mode !== 'shape') assert.equal(writes[0], mode === 'library' ? 'replace 0' : 'edit 0')
+      if (!flexible) assert.equal(writes[0], mode === 'library' ? 'replace 0' : 'edit 0')
       assert.equal(
         commands.filter((c) => c === 'export_glb 0').length,
         fused && !row.redundantExport ? 0 : 1,
@@ -227,8 +243,8 @@ for (const catalog of order(mode)) {
           digest(only(home, 'renders', 'model.glb')),
         )
       }
-      assert.ok(commands.length <= 10 && data.elapsedMs <= 180000)
       row.artifacts = await verify(home, fused)
+      assert.ok(commands.length <= 10 && data.elapsedMs <= 180000)
     }
     row.passed = true
   } catch (error) {

@@ -189,3 +189,39 @@ All sixteen deliveries passed. The first round saved just 0.8% of median tokens.
 | ![Eight samples](review.png) | ![128 samples with guided denoising](review-final.png) |
 
 The platinum rim sits near four o'clock. The small bevel is hard to judge at this scale. The whole pendant fits, but colored noise obscures the stones at eight samples. The separate render uses revision 4 with `{"width":800,"height":600,"samples":128,"sampler":"split","denoise":"guided","inline":false}`. The higher sampling and denoising make the center facets easier to see. Edges still look angular around the bail.
+
+## Repairing a draft without losing approved changes
+
+The [same brief](repair.txt) starts from the animated carriage in revision 2 and a draft in revision 3. Only a private enamel finish on the payload and one animation key are approved. The agent must diagnose the mistakes, undo them, preserve the approved work and deliver revision 4 within ten studio commands and three minutes. No manual repairs were made.
+
+[Setup](setup.mjs) moves the cap in the first round. Later rounds delete it. Both versions of the draft also change brass roughness and camera framing. The [checker](check.mjs) compares every field against a separately constructed target, samples the sled at two seconds, checks cap placement and materials in the GLB, verifies the manifest and regenerates the files. It restores the faulty draft on a private database copy to check undo. A correct bundle delivered over budget fails the task.
+
+| Draft and round | Build | Passed | Total tokens per attempt | Active seconds | Studio calls |
+|---|---|---:|---|---|---|
+| [Moved cap](repair.json) | 5d08247 | 2/2 | 57,489 / 57,212 | 19.4 / 19.0 | 4 / 4 |
+| Moved cap | 595361c | 2/2 | 57,532 / 45,173 | 20.5 / 14.4 | 4 / 3 |
+| [Missing cap](missing.json) | 5d08247 | 0/2 | 139,215 / 82,604 | 41.9 / 29.1 | 10 / 11 |
+| Missing cap | 595361c | 2/2 | 139,534 / 109,137 | 41.3 / 32.6 | 10 / 10 |
+| [Deletion paths](missing-paths.json) | 595361c | 1/2 | 125,975 / 83,266 | 36.0 / 24.8 | 11 / 6 |
+| Deletion paths | d266017 | 2/2 | 70,092 / 57,380 | 23.9 / 18.1 | 5 / 4 |
+| [Deletion paths repeat](missing-repeat.json) | 595361c | 2/2 | 83,693 / 109,040 | 29.0 / 37.6 | 9 / 10 |
+| Deletion paths repeat | d266017 | 2/2 | 70,059 / 70,066 | 20.9 / 21.5 | 5 / 5 |
+
+Selective restore in 595361c saved 10.5% of median total tokens on the moved cap. With a deletion, both new agents used the entire command budget. One 5d08247 agent never saved. Another saved correctly but used eleven commands.
+
+The last two rounds isolate the addition and removal paths in d266017. Across four attempts per build, 595361c passed three and d266017 passed four. The one overrun produced the correct files. Including every attempt, median total tokens fell from 96,366.5 to 70,062.5 (27.3%), uncached input from 4,958 to 3,883 (21.7%), and elapsed time from 32.52 to 21.21 seconds (34.8%). All fifteen completed bundles across the four rounds had matching GLB and PNG hashes. These small samples on one machine measure this repair workflow. Total tokens include cached input and do not measure billed cost. The first round's fourth session started later because of the concurrent agent limit.
+
+| Draft with missing cap | Corrected framing, finish and cap |
+|---|---|
+| ![Draft carriage](repair-3.png) | ![Restored carriage](repair-4.png) |
+
+These additional views use the saved revisions at 480 × 320 with 32 split samples and guided denoising. The green enamel is retained. The verifier independently checks that the sled reaches x = 23 at two seconds.
+
+Build each release with web export as above. Prepare four isolated projects with the previous binary first and last. Supply a fresh medium-effort agent per folder the same [brief](repair.txt) with HOME replaced by the folder path. Use `repair` for the first round and `missing` for the other rounds.
+
+```sh
+AGENTIC3D_BASELINE=/absolute/path/to/prior node benchmarks/catalog/setup.mjs missing
+node benchmarks/catalog/check.mjs --missing HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```
+
+The checker exits nonzero if an attempt fails, preserving the JSON report on stdout. The first two rounds compare 5d08247 against 595361c. The last two compare 595361c against d266017.

@@ -5,12 +5,15 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const cases = {
+  repair: ['carriage', 'payload', 'disk', 'enamel', '#338773'],
   character: ['beacon-steps', 'hood', 'gem', 'iris', '#758bff'],
   finish: ['assembly', 'stem', 'shade', 'lagoon', '#127c83'],
   shape: ['openwork', 'star0Seat', 'star1Seat', 'soloSeat'],
   glass: ['openwork', 'star0', 'star1', 'blush', '#ffc7df'],
 }
+export const isRepair = (mode) => mode === 'repair' || mode === 'missing'
 export async function brief(mode) {
+  if (mode === 'missing') mode = 'repair'
   if (mode === 'library') {
     const fixture = JSON.parse(readFileSync(new URL('../lamp/agentic3d/scene.json', import.meta.url)))
     return { fixture, part: 'part5', shared: 'part10', color: '#496588' }
@@ -40,14 +43,25 @@ export async function brief(mode) {
 }
 export function order(mode) {
   if (mode === 'library') return ['shell', 'library', 'library', 'shell']
-  if (mode === 'delivery' || ['shape', 'review'].includes(mode))
+  if (isRepair(mode) || mode === 'delivery' || ['shape', 'review'].includes(mode))
     return ['prior', 'delivery', 'delivery', 'prior']
   if (mode === 'index') return ['compact', 'index', 'index', 'compact']
   if (mode === 'finish' || mode === 'glass') return ['baseline', 'copy', 'copy', 'baseline']
   if (!['scoped', 'compact'].includes(mode)) throw Error('Choose scoped or compact')
   return ['full', mode, mode, 'full']
 }
-function prepare(mode, fixture) {
+export function draft(fixture, task) {
+  const draft = structuredClone(fixture)
+  draft.materials.enamel = { ...draft.materials.blue, color: '#338773', roughness: 0.19 }
+  draft.parts.payload.material = 'enamel'
+  draft.animation.tracks[0].keys[1].value[0] = 23
+  draft.materials.brass.roughness = 0.8
+  if (task === 'missing') delete draft.parts.cap
+  else draft.parts.cap.position[2] = 16
+  draft.camera.span = 75
+  return draft
+}
+function prepare(mode, fixture, task) {
   const compare = ['baseline', 'copy'].includes(mode)
   const executable = ['baseline', 'prior'].includes(mode) ? process.env.AGENTIC3D_BASELINE : binary
   if (!executable) throw Error('Set AGENTIC3D_BASELINE to the original binary')
@@ -56,6 +70,13 @@ function prepare(mode, fixture) {
   const cold = ['shell', 'library'].includes(mode)
   if (cold) writeFileSync(join(home, 'Lamp.json'), JSON.stringify(fixture))
   else run(home, 'replace', { base: 1, scene: fixture, label: 'Original', select: [] }, executable)
+  if (isRepair(task))
+    run(
+      home,
+      'replace',
+      { base: 2, label: 'Draft', scene: draft(fixture, task), select: [] },
+      executable,
+    )
   const names = cold
     ? ['inspect', 'replace', 'edit', 'render', 'export_glb']
     : scoped
@@ -92,5 +113,5 @@ exit "$status"
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const task = process.argv[2] ?? 'scoped'
   const { fixture } = await brief(task)
-  for (const mode of order(task)) console.log(mode, prepare(mode, fixture))
+  for (const mode of order(task)) console.log(mode, prepare(mode, fixture, task))
 }

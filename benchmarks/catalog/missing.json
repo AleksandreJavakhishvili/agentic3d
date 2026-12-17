@@ -1,0 +1,90 @@
+[
+  {
+    "catalog": "prior",
+    "elapsedMs": 41882,
+    "model": "gpt-6.3-astra",
+    "calls": 10,
+    "records": 11,
+    "input": 138180,
+    "cached": 132196,
+    "uncached": 5984,
+    "output": 1035,
+    "total": 139215,
+    "effort": "medium",
+    "reasoning": 64,
+    "invocations": 10,
+    "inspections": 7,
+    "errors": 4,
+    "write": null,
+    "passed": false
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 41344,
+    "model": "gpt-6.3-astra",
+    "calls": 10,
+    "records": 11,
+    "input": 138528,
+    "cached": 131966,
+    "uncached": 6562,
+    "output": 1006,
+    "total": 139534,
+    "effort": "medium",
+    "reasoning": 15,
+    "invocations": 10,
+    "inspections": 6,
+    "errors": 0,
+    "write": "restore",
+    "artifacts": {
+      "glb": "6e2528aa0bee9dcba03559fdfd802bcda9cfd45cf30124b110c27402eb052c0d",
+      "png": "53e772959a3acfc142c9f82e01cea205ca9a9640b609cd8247a177fb77ed5882"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "delivery",
+    "elapsedMs": 32612,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 9,
+    "input": 108297,
+    "cached": 103282,
+    "uncached": 5015,
+    "output": 840,
+    "total": 109137,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 10,
+    "inspections": 6,
+    "errors": 1,
+    "write": "restore",
+    "artifacts": {
+      "glb": "6e2528aa0bee9dcba03559fdfd802bcda9cfd45cf30124b110c27402eb052c0d",
+      "png": "53e772959a3acfc142c9f82e01cea205ca9a9640b609cd8247a177fb77ed5882"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "prior",
+    "elapsedMs": 29084,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 7,
+    "input": 81798,
+    "cached": 77707,
+    "uncached": 4091,
+    "output": 806,
+    "total": 82604,
+    "effort": "medium",
+    "reasoning": 9,
+    "invocations": 11,
+    "inspections": 9,
+    "errors": 0,
+    "write": "replace",
+    "artifacts": {
+      "glb": "6e2528aa0bee9dcba03559fdfd802bcda9cfd45cf30124b110c27402eb052c0d",
+      "png": "53e772959a3acfc142c9f82e01cea205ca9a9640b609cd8247a177fb77ed5882"
+    },
+    "passed": false
+  }
+]
