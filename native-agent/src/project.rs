@@ -570,6 +570,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         return Err("Expected a label of 1–120 characters".into());
     }
     let mut imported = None;
+    let mut picked = None;
     let mut scene = match name {
         "import_obj" => {
             let key = args["name"].as_str().ok_or("Expected asset name")?;
@@ -584,6 +585,12 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             serde_json::from_str(&read(&db, Some(base))?.1)?,
             &args["changes"],
         )?,
+        "replace" if args["scene"].get("renderId").is_some() => {
+            let mut preview = scene::render::Preview::load(base, &args["scene"])?;
+            let value = preview.scene.take();
+            picked = Some(preview);
+            value
+        }
         "replace" => args["scene"].clone(),
         "restore" => serde_json::from_str(&read(&db, Some(rev.ok_or("Missing revision")?))?.1)?,
         _ => return Err("Unknown project command".into()),
@@ -591,13 +598,18 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if let Some(title) = scene["name"].as_str() {
         scene["name"] = json!(title.trim())
     }
+    let reviewed = picked.as_ref().map(|_| scene.to_string());
     scene::normalize(&mut scene)?;
     let source = serde_json::to_string(&scene)?;
+    if reviewed.is_some_and(|v| v != source) {
+        return Err("Preview normalization changed the scene".into());
+    }
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
     scene::counts(&source)?;
     if let Some(options) = args.get("deliver") {
+        let reuse = picked.filter(|_| options.as_object().is_some_and(|o| o.is_empty()));
         let options = scene::render::delivery_options(options)?;
         let latest: i64 =
             db.query_row("SELECT max(revision) FROM revisions", [], |row| row.get(0))?;
@@ -605,16 +617,20 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             return Err(CONFLICT.into());
         }
         let fields = select.map(|paths| selected_fields(&scene, paths));
-        let replay = pose("render", &mut scene, &options)?;
-        let mut receipt = scene::render::run(
-            base + 1,
-            scene,
-            &options,
-            replay,
-            Some(source.as_bytes().to_vec()),
-            None,
-            true,
-        )?;
+        let mut receipt = if let Some(preview) = reuse {
+            preview.deliver(base + 1, scene, &source)?
+        } else {
+            let replay = pose("render", &mut scene, &options)?;
+            scene::render::run(
+                base + 1,
+                scene,
+                &options,
+                replay,
+                Some(source.as_bytes().to_vec()),
+                None,
+                true,
+            )?
+        };
         if let Err(e) = commit(&db, base, label, &source, Some(&receipt)) {
             // Derive the directory from the internal render ID, never user input.
             if let Some(id) = receipt["renderId"].as_str() {

@@ -637,9 +637,22 @@ jq '{base:1,scene:.,label:"Ring",select:[]}' examples/allegra.json | "$agent" re
 "$agent" render '{"variants":[{},{"lights":{"rim":{"power":0}}},{"lights":{"key":{"size":10}}}]}'
 ```
 
-The Rust host applies common `changes` first. Each entry in `variants` independently patches existing materials or lights. Use `{}` for a control. Geometry, camera, exposure and sample seed stay fixed. The CPU builds one acceleration structure and traces each look separately. The top-level `png` points to the comparison sheet. Each ordered entry in `shots` includes a PNG, metrics and a gallery ID. Use `inline:false` to skip the MCP image. To keep a look, merge that patch into the common changes and submit an edit. The comparison leaves revision history unchanged.
+The Rust host applies common `changes` first. Each entry in `variants` independently patches existing materials or lights. Use `{}` for a control. Geometry, camera, exposure and sample seed stay fixed. The CPU builds one acceleration structure and traces each look separately. The top-level `png` points to the comparison sheet. Each ordered entry in `shots` includes a PNG, metrics and a gallery ID. Use `inline:false` to skip the MCP image. The comparison leaves revision history unchanged.
 
-Choose 2–8 shots with up to 4,194,304 pixels combined. Omit bundle, product, meters, autoExposure, freeze, time and replay. Use a separate render for delivery.
+Choose 2–8 shots with up to 4,194,304 pixels combined. Omit bundle, product, meters, autoExposure, freeze, time and replay. Save the winning tile for delivery as shown below.
+
+## Save a reviewed preview
+
+Choose a tile by `renderId` and use the review's revision as `base`. In the same workspace as the six-color example, this picks the fifth tile and saves its editable scene, PNG, GLB and manifest.
+
+```sh
+"$agent" render - < examples/band-variants.json > review.json
+jq '{base:.revision,label:"Sky blue",scene:{renderId:.shots[4].renderId},deliver:{}}' review.json | "$agent" replace -
+```
+
+An empty `deliver:{}` with a render ID copies the verified PNG and writes `reusedRenderId` in both receipt and manifest. The mesh export is built from the selected scene. For a larger final render, specify `deliver:{"width":1536,"height":1024,"samples":128,"sampler":"progressive","denoise":"guided","toneMapping":"filmic"}`. Nonempty options use normal rendering defaults for omitted fields. Omit `deliver` entirely to commit just the scene. A subsequent `restore` can undo the selection.
+
+This works on newly generated static, unbundled native previews, including metered exposures. The saved scene includes temporary changes, exposure and any applied grounding. Animated or replayed frames, older previews without checksums, stale bases and damaged files are rejected. The checksum detects accidental changes within a trusted workspace.
 
 ## Compare exposures
 

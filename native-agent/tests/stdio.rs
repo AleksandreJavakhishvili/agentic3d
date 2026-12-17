@@ -1809,6 +1809,120 @@ fn edit_restore_and_replace_deliver_the_saved_revision() {
     fs::remove_dir_all(home).unwrap();
 }
 
+fn preview_call(home: &Path, name: &str, args: Value) -> Value {
+    serde_json::from_str(&run(home, &[name, "-"], &args.to_string())).unwrap()
+}
+
+fn selected_preview(home: &Path) -> Value {
+    let result = preview_call(
+        home,
+        "render",
+        json!({"revision":1,"width":96,"height":80,"samples":4,"sampleSeed":9,
+            "inline":false,"changes":{"exposure":-1},
+            "variants":[{},{"materials":{"shell":{"color":"#127c83"}}}]}),
+    );
+    let shot = &result["shots"][1];
+    let gallery = preview_call(home, "renders", json!({"includeScene":true}));
+    let picked = gallery
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == shot["renderId"])
+        .unwrap();
+    assert_eq!(picked["revision"], 1);
+    assert_eq!(picked["png"], shot["png"]);
+    assert_eq!(picked["scene"]["exposure"], -1);
+    assert_eq!(picked["scene"]["materials"]["shell"]["color"], "#127c83");
+    picked.clone()
+}
+
+#[test]
+fn promote_preview_delivers_selected_variant_and_supports_undo() {
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    let original = call("inspect", json!({}));
+    let picked = selected_preview(&home);
+    let png = fs::read(picked["png"].as_str().unwrap()).unwrap();
+    let receipt = call(
+        "replace",
+        json!({"base":1,"label":"picked","scene":{"renderId":picked["id"]},"deliver":{}}),
+    );
+    assert_eq!(receipt["revision"], 2);
+    assert_ne!(receipt["renderId"], picked["id"]);
+    assert_eq!(call("history", json!({}))[0]["label"], "picked");
+    let saved = call("inspect", json!({}));
+    assert_eq!(saved["revision"], 2);
+    assert_eq!(saved["scene"], picked["scene"]);
+
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let dir = path.parent().unwrap();
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(manifest["revision"], 2);
+    assert_eq!(manifest["reusedRenderId"], picked["id"]);
+    let gallery = call("renders", json!({"includeScene":true}));
+    assert_eq!(gallery.as_array().unwrap().len(), 1);
+    assert_eq!(gallery[0]["revision"], 2);
+    assert_eq!(gallery[0]["id"], receipt["renderId"]);
+    assert_eq!(gallery[0]["scene"], picked["scene"]);
+    assert_eq!(gallery[0]["png"], json!(dir.join("render.png")));
+    assert_eq!(fs::read(dir.join("render.png")).unwrap(), png);
+    let editable: Value =
+        serde_json::from_slice(&fs::read(dir.join("scene.json")).unwrap()).unwrap();
+    assert_eq!(editable, picked["scene"]);
+    let export = call("export_glb", json!({"revision":2}));
+    assert_eq!(
+        fs::read(dir.join("model.glb")).unwrap(),
+        fs::read(export["asset"].as_str().unwrap()).unwrap()
+    );
+    let replay = call("render", manifest["request"].clone());
+    assert_eq!(fs::read(replay["png"].as_str().unwrap()).unwrap(), png);
+
+    let undo = call("restore", json!({"base":2,"revision":1,"label":"Undo"}));
+    assert_eq!(undo["revision"], 3);
+    assert_eq!(call("inspect", json!({}))["scene"], original["scene"]);
+    assert_eq!(fs::read(picked["png"].as_str().unwrap()).unwrap(), png);
+    fs::remove_dir_all(home).unwrap();
+}
+
+fn reject_preview(home: &Path, base: u64, scene: Value) {
+    let saved = preview_call(home, "inspect", json!({}));
+    assert_eq!(saved["revision"], base);
+    let history = preview_call(home, "history", json!({}));
+    let args = json!({"base":base,"label":"picked","scene":scene,"deliver":{}});
+    let results = mcp_results(home, &[], vec![mcp_call("replace", args)]);
+    assert_eq!(results[0]["isError"], true, "{scene}");
+    assert_eq!(preview_call(home, "inspect", json!({})), saved);
+    assert_eq!(preview_call(home, "history", json!({})), history);
+}
+
+#[test]
+fn promote_preview_rejects_paths_mixed_fields_and_wrong_base() {
+    let home = workspace();
+    let picked = selected_preview(&home);
+    let id = picked["id"].as_str().unwrap();
+    reject_preview(&home, 1, json!({"renderId":format!("../renders/{id}")}));
+    reject_preview(&home, 1, json!({"renderId":id,"exposure":2}));
+
+    preview_call(
+        &home,
+        "edit",
+        json!({"base":1,"label":"Rename","changes":{"name":"Saved"}}),
+    );
+    reject_preview(&home, 2, json!({"renderId":id}));
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn promote_preview_rejects_damaged_png_without_committing() {
+    let home = workspace();
+    let picked = selected_preview(&home);
+    let path = picked["png"].as_str().unwrap();
+    let png = fs::read(path).unwrap();
+    fs::write(path, &png[..png.len() / 2]).unwrap();
+    reject_preview(&home, 1, json!({"renderId":picked["id"]}));
+    fs::remove_dir_all(home).unwrap();
+}
+
 #[test]
 fn invalid_delivery_and_stale_base_publish_nothing_and_keep_history() {
     let home = workspace();
@@ -2474,5 +2588,53 @@ fn concurrent_edit_wins_while_delivery_is_staged() {
     assert_eq!(history[0]["label"], "Winner");
     assert_eq!(history.as_array().unwrap().len(), 2);
     drop(db);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn promote_preview_detects_metadata_changes_and_rejects_sampled_frames() {
+    let home = workspace();
+    let picked = selected_preview(&home);
+    let path = Path::new(picked["png"].as_str().unwrap()).with_file_name("shot.json");
+    let mut shot: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    shot["scene"]["exposure"] = json!(3);
+    fs::write(path, shot.to_string()).unwrap();
+    reject_preview(&home, 1, json!({"renderId":picked["id"]}));
+    let scene: Value = serde_json::from_str(include_str!("../../examples/animation.json")).unwrap();
+    preview_call(
+        &home,
+        "replace",
+        json!({"base":1,"label":"Animated","scene":scene}),
+    );
+    for freeze in [false, true] {
+        let frame = preview_call(
+            &home,
+            "render",
+            json!({"width":64,"height":64,"samples":1,"time":0.25,"freeze":freeze}),
+        );
+        reject_preview(&home, 2, json!({"renderId":frame["renderId"]}));
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn promote_preview_can_rerender_a_metered_pick_at_final_resolution() {
+    let home = workspace();
+    let batch = preview_call(
+        &home,
+        "render",
+        json!({"width":64,"height":64,"samples":1,"meters":[{},{"targetLuma":100}]}),
+    );
+    let shot = &batch["shots"][1];
+    let receipt = preview_call(
+        &home,
+        "replace",
+        json!({"base":1,"label":"Darker","scene":{"renderId":shot["renderId"]},"deliver":{"width":128,"height":80,"samples":2}}),
+    );
+    assert!(receipt.get("reusedRenderId").is_none());
+    let gallery = preview_call(&home, "renders", json!({"includeScene":true}));
+    assert_eq!(gallery[0]["width"], 128);
+    assert_eq!(gallery[0]["height"], 80);
+    assert_eq!(gallery[0]["scene"]["exposure"], shot["changes"]["exposure"]);
     fs::remove_dir_all(home).unwrap();
 }

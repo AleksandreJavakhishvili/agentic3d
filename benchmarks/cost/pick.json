@@ -1,0 +1,21 @@
+{
+  "encoding": "o200k_base",
+  "edit": {
+    "total": 134,
+    "requests": [
+      84
+    ],
+    "responses": [
+      50
+    ]
+  },
+  "pick": {
+    "total": 117,
+    "requests": [
+      46
+    ],
+    "responses": [
+      71
+    ]
+  }
+}

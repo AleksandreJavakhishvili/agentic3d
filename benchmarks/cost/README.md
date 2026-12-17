@@ -15,6 +15,17 @@ The [preview benchmark](variants.mjs) uses 192 × 128 and eight samples per tile
 
 This saves 64.2% of serialized o200k_base tokens and 29.1% of median elapsed time in this preview. The timer covers calls through receipt of paths. Counts normalize paths, IDs and elapsed times. Both modes exclude setup, listing, inline images, model inference and review. The full listing grew by 67 tokens. Six traces still run, so savings from sharing geometry and BVH construction may shrink at higher sample counts.
 
+## Save a selected preview
+
+The [save benchmark](pick.mjs) compares reconstructing the edit and tracing again with [saving by render ID](../../native-agent/README.md#save-a-reviewed-preview). Both paths commit a new revision and deliver matching scene JSON, PNG and GLB bytes. Run `uv run --script benchmarks/cost/discovery.py pick` after the native release build.
+
+| Sky blue ring at 192 × 128, 8 samples | [Serialized tokens](pick.json) | Median ms | Four trials in ms |
+|---|---:|---:|---|
+| Edit and render | 134 | 118.0 | 117.1, 122.1, 112.6, 118.8 |
+| Save by ID | 117 | 7.1 | 7.1, 7.5, 7.1, 6.6 |
+
+These are alternating calls on one warm Apple Silicon MCP server. Timing starts after the preview exists and ends at the save response. The script verifies GLBs, compares output bytes and restores the initial scene outside the timer. It normalizes paths and IDs, retaining a representative full ID for the reference. A concurrent test run yielded noisier medians of 305.7 and 8.5 ms respectively. Neither run measures complete project time, billed tokens or final rendering at a different resolution.
+
 ## Native revision baseline
 
 On [dfe822e](https://github.com/AleksandreJavakhishvili/agentic3d/commit/dfe822e), the [revision script](revision.mjs) measured the same edits through two response modes of the existing Rust MCP server. Each run opens an isolated history, imports the fixture, inspects the current color, edits it, exports GLB, replays any game and restores the original revision. The selected mode asks for just the material color on inspect, edit and restore. Both modes produced byte-identical validated exports per project. The loader checks the revised color on the exported meshes. Both game recordings must win.
@@ -54,14 +65,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 6,910 | 2,519 | 987 | 2,037 | 1,187 | 755 |
-| Beacon Steps | 7,317 | 3,060 | 1,535 | 3,462 | 1,863 | 1,323 |
-| Harbor Porter | 7,238 | 2,981 | 1,456 | 3,383 | 1,784 | 1,244 |
-| Total | 21,465 | 8,560 | 3,978 | 8,882 | 4,834 | 3,322 |
+| Allegra | 6,909 | 2,518 | 987 | 2,036 | 1,186 | 755 |
+| Beacon Steps | 7,316 | 3,059 | 1,535 | 3,461 | 1,862 | 1,323 |
+| Harbor Porter | 7,237 | 2,980 | 1,456 | 3,382 | 1,783 | 1,244 |
+| Total | 21,462 | 8,557 | 3,978 | 8,879 | 4,831 | 3,322 |
 
-[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.5%. Listing responses fell from 2,062 to 502 tokens. Each wrapped operation added seven tokens in this sample, so around 223 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.5%. Listing responses fell from 2,061 to 502 tokens. Each wrapped operation added seven tokens in this sample, so around 223 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,648 to 2,062 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,647 to 2,061 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

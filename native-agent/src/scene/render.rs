@@ -1,5 +1,7 @@
 //! Pack evaluated world-space triangles for the shared CPU ray tracer.
 mod meter;
+mod preview;
+pub(crate) use preview::Preview;
 mod sheet;
 mod variants;
 use super::{
@@ -533,6 +535,9 @@ fn publish(
         .unwrap_or_default()
         .as_millis());
     shot["scene"] = source;
+    if !staged && delivery.is_none() {
+        preview::seal(&mut shot, &bytes, args);
+    }
     let pending = dir.join("pending.json");
     let manifest = dir.join("delivery.json");
     // The gallery reads shot.json only after every requested file is complete.
@@ -598,6 +603,7 @@ pub fn list(
         if shot["id"] != id || shot["revision"] != revision {
             return Err("Invalid render metadata".into());
         }
+        shot.as_object_mut().unwrap().shift_remove("previewHash");
         if !include_scene {
             shot.as_object_mut().unwrap().remove("scene");
         }
