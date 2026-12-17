@@ -1,0 +1,24 @@
+{
+  "bundle": true,
+  "width": 480,
+  "height": 384,
+  "samples": 128,
+  "sampler": "progressive",
+  "toneMapping": "filmic",
+  "denoise": "guided",
+  "autoExposure": { "objects": ["shade"], "targetLuma": 165 },
+  "changes": {
+    "camera": { "target": [0, 0, -0.6], "span": 22 },
+    "materials": { "stage": { "kind": "matte", "color": "#66717e", "roughness": 0.8 } },
+    "parts": {
+      "floor": {
+        "shape": "box",
+        "material": "stage",
+        "position": [0, 0, -8],
+        "dimensions": [140, 140, 1]
+      }
+    }
+  },
+  "ground": { "floor": "floor", "requireContacts": ["foot"] },
+  "product": { "heightMm": 90, "turntableSeconds": 4 }
+}

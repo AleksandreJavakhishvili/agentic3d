@@ -309,7 +309,7 @@ mod tests {
             let old = scene.pointer_mut(path).unwrap().take();
             *scene.pointer_mut(path).unwrap() = value;
             assert!(
-                crate::scene::glb::export(&scene.to_string(), None).is_err(),
+                crate::scene::glb::export(&scene.to_string(), None, None).is_err(),
                 "{path}"
             );
             *scene.pointer_mut(path).unwrap() = old;

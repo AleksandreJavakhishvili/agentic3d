@@ -1,4 +1,5 @@
 mod motion;
+pub mod product;
 use super::{color, evaluate, parse, Geometry};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -86,7 +87,8 @@ impl Buffer {
 
 #[cfg(test)]
 pub fn compile(source: &str) -> Result<(Vec<u8>, usize, usize), String> {
-    export(source, None)
+    let out = export(source, None, None)?;
+    Ok((out.bytes, out.instances, out.meshes))
 }
 
 pub enum Motion {
@@ -94,20 +96,35 @@ pub enum Motion {
     Physics(u64, Option<super::physics::control::Recording>),
 }
 
-pub fn export(source: &str, playback: Option<Motion>) -> Result<(Vec<u8>, usize, usize), String> {
+pub struct Export {
+    pub bytes: Vec<u8>,
+    pub instances: usize,
+    pub meshes: usize,
+    pub product: Option<Value>,
+}
+
+pub fn export(
+    source: &str,
+    playback: Option<Motion>,
+    product: Option<&Value>,
+) -> Result<Export, String> {
     if source.len() > 32_000_000 {
         return Err("scene source too large".into());
     }
     let scene = parse(source)?;
     let frame = evaluate(&scene, None)?;
-    export_frame(&scene, &frame, playback)
+    export_frame(&scene, &frame, playback, product)
 }
 
 pub(super) fn export_frame(
     scene: &super::Scene,
     frame: &super::Frame<'_>,
     playback: Option<Motion>,
-) -> Result<(Vec<u8>, usize, usize), String> {
+    product: Option<&Value>,
+) -> Result<Export, String> {
+    if playback.is_some() && product.is_some() {
+        return Err("Choose product or motion".into());
+    }
     let title = scene.name.trim();
     let mut buffer = Buffer::default();
     let mut geometries = BTreeMap::new();
@@ -119,15 +136,20 @@ pub(super) fn export_frame(
     let mut glass = false;
     let mut nodes = Vec::with_capacity(frame.instances.len() + 1);
     let q = std::f64::consts::FRAC_1_SQRT_2;
-    nodes.push(
-        json!({"name":title,"scale":[0.001,0.001,0.001],"rotation":[-q,0,0,q],
-        "children":(1..=frame.instances.len()).collect::<Vec<_>>()}),
-    );
     // The tracer needs authored order. Keep generated geometry first and
     // order named parts canonically for reproducible standalone GLBs.
     let mut ordered: Vec<_> = frame.instances.iter().collect();
     let generated = ordered.len() - scene.parts.len();
     ordered[generated..].sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    let product = product
+        .map(|p| product::Product::select(frame, &mut ordered, p))
+        .transpose()?;
+    let unit = product.as_ref().map_or(0.001, |p| p.unit);
+    let instances = ordered.len();
+    nodes.push(
+        json!({"name":title,"scale":[unit,unit,unit],"rotation":[-q,0,0,q],
+        "children":(1..=instances).collect::<Vec<_>>()}),
+    );
     for part in ordered {
         let name = &part.name;
         let pose = &part.pose;
@@ -169,11 +191,21 @@ pub(super) fn export_frame(
     if let Some(playback) = playback {
         motion::encode(scene, playback, &mut nodes, &mut buffer, &mut doc)?;
     }
+    let product = product.map(|mut p| {
+        p.animate(&mut nodes, &mut buffer, &mut doc);
+        p.report["meshes"] = json!(geometries.len());
+        p.report
+    });
     doc["nodes"] = Value::Array(nodes);
     doc["meshes"] = Value::Array(meshes);
     doc["materials"] = Value::Array(materials);
     if glass {
         doc["extensionsUsed"] = json!(["KHR_materials_transmission", "KHR_materials_ior"]);
     }
-    Ok((buffer.pack(doc)?, frame.instances.len(), geometries.len()))
+    Ok(Export {
+        bytes: buffer.pack(doc)?,
+        instances,
+        meshes: geometries.len(),
+        product,
+    })
 }

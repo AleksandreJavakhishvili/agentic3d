@@ -1823,3 +1823,65 @@ fn study_shares_radiance_and_matches_independent_gallery_shots() {
     assert_eq!(original, call("inspect", json!({})));
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn grounded_delivery_keeps_floor_in_still_and_replays_selected_glb() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}));
+    let args = json!({"bundle":true,"width":96,"height":80,"samples":4,
+        "changes":{"parts":{"floor":{"shape":"box","material":"base","position":[0,0,-8],"dimensions":[50,50,1]}}},
+        "ground":{"floor":"floor","requireContacts":["foot"]},
+        "product":{"heightMm":90,"turntableSeconds":4},"autoExposure":{"objects":["shade"]}});
+    let result = call("render", args);
+    let path = Path::new(result["manifest"].as_str().unwrap());
+    let dir = path.parent().unwrap();
+    let read = |path: &Path| serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap();
+    let manifest = read(path);
+    assert_eq!(manifest["ground"]["verifiedContacts"], json!(["foot"]));
+    assert_eq!(manifest["instances"], 5);
+    assert_eq!(manifest["request"]["product"]["exclude"], json!(["floor"]));
+    assert!(manifest["request"].get("ground").is_none());
+    let scene = read(&dir.join("scene.json"));
+    assert_eq!(scene["parts"]["foot"]["position"][2], -7.);
+    assert_eq!(scene["parts"]["floor"]["position"][2], -8);
+    assert_eq!(call("inspect", json!({})), original);
+    call("replace", json!({"base":1,"scene":scene,"label":"Reopen"}));
+    let replay = call("render", manifest["request"].clone());
+    let reopened = read(Path::new(replay["manifest"].as_str().unwrap()));
+    assert_eq!(reopened["sha256"], manifest["sha256"]);
+    let export = call(
+        "export_glb",
+        json!({"product":manifest["request"]["product"]}),
+    );
+    assert_eq!(export["product"], manifest["product"]);
+    assert_eq!(
+        fs::read(export["asset"].as_str().unwrap()).unwrap(),
+        fs::read(dir.join("model.glb")).unwrap()
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn invalid_products_never_publish_partial_deliveries() {
+    let home = workspace();
+    for product in [
+        json!(null),
+        json!({"include":[]}),
+        json!({"include":["missing"]}),
+        json!({"include":["stem"],"exclude":["shade"]}),
+        json!({"heightMm":0}),
+        json!({"turntableSeconds":0.05}),
+        json!({"review":true}),
+        json!({"exclude":["foot"]}),
+    ] {
+        let args = json!({"product":product,"bundle":true,"ground":{"planeZ":0,"requireContacts":["foot"]},"width":64,"height":64});
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"render","arguments":args}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{product}");
+    }
+    assert!(!home.join("renders").exists());
+    fs::remove_dir_all(home).unwrap();
+}

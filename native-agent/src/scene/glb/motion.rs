@@ -9,7 +9,7 @@ use crate::scene::{
 use crate::scene::quaternion;
 
 impl Buffer {
-    fn motion_stream(&mut self, values: &[f32], width: usize) -> usize {
+    pub(super) fn motion_stream(&mut self, values: &[f32], width: usize) -> usize {
         let id = self.views.len();
         let start = self.data.len();
         for v in values {

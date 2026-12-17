@@ -145,7 +145,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "adaptive":{"type":"boolean","default":false},
     "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
-    "bundle":{"type":"boolean"},"inline":{"type":"boolean"},
+    "ground":super::ground::schema(),"product":super::glb::product::schema(),"bundle":{"type":"boolean"},"inline":{"type":"boolean"},
     "denoise":{"enum":[false,true,"guided"],"default":false}
     })
 }
@@ -209,8 +209,12 @@ pub fn run(
     args: &Value,
     replay: Option<Value>,
     project: Option<Vec<u8>>,
+    ground: Option<Value>,
 ) -> Result<Value, String> {
     let start = Instant::now();
+    if args.get("product").is_some() && project.is_none() {
+        return Err("Product requires bundle:true".into());
+    }
     let (options, mut receipt) = settings(args)?;
     if let Some(ev) = args.get("exposure") {
         source["exposure"] = ev.clone();
@@ -245,13 +249,53 @@ pub fn run(
                 request[key] = v.clone();
             }
         }
-        let (glb, instances, meshes) = super::glb::export_frame(&scene, &frame, None)?;
-        let manifest = json!({"version":1,"revision":revision,"request":request,
+        let mut product_options = args.get("product").cloned();
+        if let Some(floor) = args["ground"].get("floor") {
+            let options = product_options.get_or_insert_with(|| json!({}));
+            if let Some(o) = options.as_object_mut() {
+                if !o.contains_key("include") && !o.contains_key("exclude") {
+                    o.insert("exclude".into(), json!([floor]));
+                }
+            }
+        }
+        if let Some(options) = &product_options {
+            if let Some(contacts) = args["ground"]["requireContacts"].as_array() {
+                for id in contacts {
+                    if options["include"]
+                        .as_array()
+                        .is_some_and(|ids| !ids.contains(id))
+                        || options["exclude"]
+                            .as_array()
+                            .is_some_and(|ids| ids.contains(id))
+                    {
+                        return Err(format!("Required contact omitted from product: {id}"));
+                    }
+                }
+            }
+            request["product"] = options.clone();
+            request["bundle"] = json!(true);
+        }
+        let super::glb::Export {
+            bytes: glb,
+            instances,
+            meshes,
+            product,
+        } = super::glb::export_frame(&scene, &frame, None, product_options.as_ref())?;
+        let mut manifest = json!({"version":1,"revision":revision,"request":request,
             "instances":instances,"meshes":meshes});
+        if let Some(info) = product {
+            manifest["product"] = info;
+        }
+        if let Some(info) = &ground {
+            manifest["ground"] = info.clone();
+        }
         Some((editable, glb, manifest))
     } else {
         None
     };
+    if let Some(info) = ground {
+        receipt["ground"] = info;
+    }
     if let Some(info) = replay {
         receipt["replay"] = info;
     }

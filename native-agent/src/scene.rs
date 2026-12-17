@@ -11,6 +11,8 @@ pub(crate) use generators::{describe_generators, normalize};
 #[cfg(not(target_arch = "wasm32"))]
 pub mod glb;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod ground;
+#[cfg(not(target_arch = "wasm32"))]
 mod meter_mask;
 mod projection;
 #[cfg(not(target_arch = "wasm32"))]
@@ -404,6 +406,10 @@ impl Pose {
             self.axes[0][i] * v[0] + self.axes[1][i] * v[1] + self.axes[2][i] * v[2]
         })
     }
+    fn position(self, point: [f32; 3], dimensions: Vector) -> Vector {
+        let delta = self.rotate(std::array::from_fn(|k| f64::from(point[k]) * dimensions[k]));
+        std::array::from_fn(|k| self.origin[k] + delta[k])
+    }
     fn compose(self, child: Self) -> Self {
         let rotate = |v| self.rotate(v);
         let offset: Vector = rotate(child.origin);
@@ -585,6 +591,28 @@ struct Instance<'a> {
 struct Frame<'a> {
     meshes: BTreeMap<Key<'a>, Geometry>,
     instances: Vec<Instance<'a>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn extents(frame: &Frame<'_>, part: &Instance<'_>) -> (Vector, Vector, Vector) {
+    // Keep the first actual bottom vertex for contact reports. The AABB corner may be empty.
+    let mut bottom = [f64::INFINITY; 3];
+    let mut low = [f64::INFINITY; 3];
+    let mut high = [f64::NEG_INFINITY; 3];
+    let mesh = &frame.meshes[&part.mesh];
+    for &index in &mesh.indices {
+        let v = part
+            .pose
+            .position(mesh.positions[index as usize], part.dimensions);
+        if v[2] < bottom[2] {
+            bottom = v;
+        }
+        for k in 0..3 {
+            low[k] = low[k].min(v[k]);
+            high[k] = high[k].max(v[k]);
+        }
+    }
+    (low, high, bottom)
 }
 
 fn evaluate<'a>(scene: &'a Scene, source: Option<&'a Value>) -> Result<Frame<'a>, String> {

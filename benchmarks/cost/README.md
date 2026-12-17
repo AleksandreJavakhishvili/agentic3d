@@ -39,12 +39,12 @@ The [native server](../../native-agent/README.md#limit-the-tools-for-a-session) 
 
 | Fresh MCP session | Full catalog | Scoped catalog |
 |---|---:|---:|
-| Allegra | 5,779 | 1,666 |
-| Beacon Steps | 6,186 | 3,091 |
-| Harbor Porter | 6,107 | 3,012 |
-| Total | 18,072 | 7,769 |
+| Allegra | 6,192 | 1,791 |
+| Beacon Steps | 6,599 | 3,216 |
+| Harbor Porter | 6,520 | 3,137 |
+| Total | 19,311 | 8,144 |
 
-The optional exposure controls add 277 tokens per full listing (225 for single shots and 52 for studies) and leave these scoped lists unchanged. This 57.0% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
+The optional exposure controls add 277 tokens per full listing (225 for single shots and 52 for studies) and leave these scoped lists unchanged. Product and ground settings add another 413 tokens per full listing and 125 per scoped listing because these sessions include GLB export. The 57.8% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
 
 ## Native delivery in one call
 

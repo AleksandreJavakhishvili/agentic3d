@@ -41,10 +41,7 @@ impl Geometry {
         pose: super::Pose,
         dimensions: Vector,
     ) -> (Vector, Vector) {
-        let delta = pose.rotate(std::array::from_fn(|k| {
-            self.positions[i][k] as f64 * dimensions[k]
-        }));
-        let position = std::array::from_fn(|k| pose.origin[k] + delta[k]);
+        let position = pose.position(self.positions[i], dimensions);
         let normal = unit(pose.rotate(std::array::from_fn(|k| {
             self.normals[i][k] as f64 / dimensions[k]
         })))

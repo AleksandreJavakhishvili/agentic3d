@@ -268,6 +268,12 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 Some(args),
             )?);
         }
+        // Ground the temporary source before serialization, so reopening needs no
+        // second translation. Keep the named floor in the render and editable file.
+        let ground = args
+            .get("ground")
+            .map(|options| scene::ground::apply(&mut scene, options))
+            .transpose()?;
         // Preserve authoring data before animation sampling or replay strips it.
         let project = if name == "render" && args["bundle"] == true {
             let json = serde_json::to_vec(&scene)?;
@@ -342,14 +348,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             } else {
                 None
             };
-            let mut receipt = compile(&scene.to_string(), playback)?;
+            let mut receipt = compile(&scene.to_string(), playback, args.get("product"))?;
             if let Some(info) = replay {
                 receipt["replay"] = info;
             }
             receipt["revision"] = json!(id);
             return Ok(receipt);
         }
-        return Ok(scene::render::run(id, scene, args, replay, project)?);
+        return Ok(scene::render::run(
+            id, scene, args, replay, project, ground,
+        )?);
     }
     if name == "audit_meshes" {
         let (id, mut source) = read(&db, rev)?;

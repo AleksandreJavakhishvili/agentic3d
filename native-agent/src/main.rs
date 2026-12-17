@@ -12,13 +12,27 @@ use std::{
 };
 
 const MAX_SOURCE: usize = 32_000_000;
-fn compile(source: &str, motion: Option<scene::glb::Motion>) -> Result<Value, String> {
+fn compile(
+    source: &str,
+    motion: Option<scene::glb::Motion>,
+    product: Option<&Value>,
+) -> Result<Value, String> {
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
-    let (bytes, instances, meshes) = scene::glb::export(source, motion)?;
+    let scene::glb::Export {
+        bytes,
+        instances,
+        meshes,
+        product,
+    } = scene::glb::export(source, motion, product)?;
     let asset = save(&bytes).map_err(|e| format!("Cannot write GLB: {e}"))?;
-    Ok(json!({"asset":asset,"bytes":bytes.len(),"instances":instances,"meshes":meshes}))
+    let mut receipt =
+        json!({"asset":asset,"bytes":bytes.len(),"instances":instances,"meshes":meshes});
+    if let Some(info) = product {
+        receipt["product"] = info;
+    }
+    Ok(receipt)
 }
 fn home() -> io::Result<PathBuf> {
     let home = env::var_os("AGENTIC3D_HOME")
@@ -138,7 +152,7 @@ fn tools() -> Vec<Value> {
     add(
         "export_glb",
         "Export GLB without the shot. Use motion.fps for authored tracks, motion.steps for native physics at every substep, or time for a still. Default is the authored rest pose.",
-        json!({"revision":rev,"changes":changes,"time":seconds,"replay":replay,"motion":{"type":"object","oneOf":[{"required":["steps"],"not":{"required":["fps"]}},{"not":{"anyOf":[{"required":["steps"]},{"required":["control"]}]}}],"properties":{"control":control,"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),
+        json!({"revision":rev,"changes":changes,"time":seconds,"replay":replay,"product":scene::glb::product::schema(),"motion":{"type":"object","oneOf":[{"required":["steps"],"not":{"required":["fps"]}},{"not":{"anyOf":[{"required":["steps"]},{"required":["control"]}]}}],"properties":{"control":control,"fps":{"type":"integer","minimum":1,"maximum":240},"steps":{"type":"integer","minimum":1,"maximum":10000}},"additionalProperties":false}}),
         &[],
     );
     let mut render = scene::render::schema(&rev, &changes);
@@ -206,7 +220,7 @@ fn call(params: &Value, available: &[Value]) -> Result<Value, String> {
         if args.shot {
             return Err("Native export requires shot:false".into());
         }
-        return compile(&args.source, None);
+        return compile(&args.source, None, None);
     }
     let schema = &tool["inputSchema"];
     for key in args.as_object().ok_or("Expected arguments object")?.keys() {
@@ -318,7 +332,7 @@ fn main() -> Result<(), String> {
         [] => serve(&tools()).map_err(|e| e.to_string()),
         [cmd] if cmd == "compile_glb" => {
             let source = read_input(MAX_SOURCE)?;
-            println!("{}", compile(&source, None)?);
+            println!("{}", compile(&source, None, None)?);
             Ok(())
         }
         [cmd, names @ ..] if cmd == "help" => {

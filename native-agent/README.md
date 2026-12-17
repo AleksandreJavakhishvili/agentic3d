@@ -525,6 +525,24 @@ jq -es '.[0].sha256 == .[1].sha256' "$manifest" "$copy"
 
 The compact reply identifies the manifest, revision and render ID. Use `inline:true` to also get the PNG path and an MCP image below the usual size limit. For regular renders, `inline:false` suppresses only the MCP image. Agents need access to the host filesystem to read the saved files.
 
+## Place and export a product
+
+Run the [lamp request](../examples/grounded-delivery.json) in a fresh workspace. It adds a floor, lowers the assembly 1 mm, verifies foot contact and meters the shade. The floor remains visible in the [render](../benchmarks/exposure/grounded-lamp.png) and editable source. The GLB contains five lamp parts scaled to 90 mm high and a four-second rotation.
+
+```sh
+agent=native-agent/target/release/agentic3d
+export AGENTIC3D_HOME="$(mktemp -d)"
+manifest=$("$agent" render - < examples/grounded-delivery.json | jq -r .manifest)
+jq '{ground,product,request}' "$manifest"
+"$agent" export_glb '{"product":{"include":["shade","globe"],"heightMm":60,"turntableSeconds":6}}'
+```
+
+For `render`, set `ground.floor` to an unrotated root box or `ground.planeZ` to a horizontal plane in world millimeters. The default selection is every assembly root except the floor. Supply `ground.parts` to move specific roots and all their descendants together. The floor must cover the selection. Set `ground.requireContacts` to IDs that must each touch after placement. The default tolerance is 0.001 mm. The report includes measured gaps before and after. This checks geometry only. It does not establish balance or dynamic stability. Prefabs, instances, animated and simulated projects and load-point checks remain outside this grounding path.
+
+For `export_glb` or `render` with `bundle:true`, `product.include` or `product.exclude` filters evaluated object IDs. Explicit selection replaces automatic floor exclusion and must retain required contacts. Selection, `heightMm` and `turntableSeconds` affect only the GLB. The clip rotates once around the selected horizontal bounds center in 0.1–3600 seconds. Choose a single pose for product export. Authored or physics motion export uses the separate `motion` option.
+
+Reopen the saved source with the manifest request as above. The saved source already includes placement. The request retains the effective product selection. Run `node --import tsx tools/native-product-parity.mjs` after a release build to compare actual GLB nodes, dimensions and sampled motion with the full host.
+
 ## Meter a render
 
 Use the default lamp in a fresh workspace to expose for the shade.
