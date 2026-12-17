@@ -23,7 +23,7 @@ struct Packet {
 
 // count covers all variants, each occupying one contiguous frame in both outputs.
 extern "C" unsigned trace_cpu(const U* data, size_t words, float* out, size_t count, size_t variants,
-                              float* guides, size_t stride, bool diffuseVariance, char* error, size_t capacity) noexcept {
+                              float* guides, size_t stride, bool diffuseVariance, bool splitGlass, char* error, size_t capacity) noexcept {
     try {
         constexpr size_t maxBytes = std::numeric_limits<size_t>::max();
         if (!data || words > maxBytes/sizeof(U) || !out || count > maxBytes/sizeof(F4))
@@ -34,6 +34,7 @@ extern "C" unsigned trace_cpu(const U* data, size_t words, float* out, size_t co
             throw std::runtime_error("invalid guide buffer size");
         Packet packet{data, words};
         Scene scene;
+        scene.splitGlass=splitGlass;
         ShadingLayout layout;
         auto frame = loadGeometry(packet, scene, layout);
         const size_t area = size_t(frame.width)*frame.height;

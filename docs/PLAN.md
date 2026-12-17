@@ -1,6 +1,6 @@
 # Agentic3D implementation plan
 
-[Fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) now cover importing, editing, delivery and undo. The [six-scene preview comparison](../benchmarks/denoise/README.md#low-sample-previews) measures edge, highlight and full-image error. Specular noise inside the lamp shade and gemstone reflections remain open.
+[Fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) now cover importing, editing, delivery and undo. The [six-scene preview comparison](../benchmarks/denoise/README.md#low-sample-previews) measures edge, highlight and full-image error. [Split glass sampling](../benchmarks/denoise/README.md#split-glass-sampling) reduces reflection error at equal camera counts. Remaining issues include lamp shade noise, soft facet detail and GPU parity.
 
 [Native saved projects](../native-agent/README.md#start-from-a-saved-project) support scoped discovery, digest checks and a first edit in the import transaction.
 

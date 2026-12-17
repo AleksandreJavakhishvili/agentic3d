@@ -132,3 +132,45 @@ Run from the studio root with an earlier release binary from bde9b8b. Build both
 cargo build --locked --release --features gpu --manifest-path native-agent/Cargo.toml
 node --import tsx benchmarks/denoise/specular.mjs --preview "$OLD_BINARY" /tmp/preview-images > /tmp/preview.json
 ```
+
+## Split glass sampling
+
+The native Rust host now exposes `sampler:"split"` on the CPU. It uses the existing C++ tracer. At the first visible air-to-glass interface, the tracer follows both reflection and transmission with their Fresnel weights when both directions are valid. Later interactions continue with one sampled path. The camera sample count stays fixed while the work per sample can grow. The ordinary progressive sampler remains available.
+
+| Progressive, 16 | Split, 16 | Unfiltered reference, 384 |
+|---|---|---|
+| ![Clear stones progressive](split-allegra-old-16-1.png) | ![Clear stones split](split-allegra-new-16-1.png) | ![Clear stones reference](split-allegra-reference.png) |
+| ![Blue stones progressive](split-dispersion-old-16-1.png) | ![Blue stones split](split-dispersion-new-16-1.png) | ![Blue stones reference](split-dispersion-reference.png) |
+
+The [paired report](split.json) compares progressive on a6be817 with split on the revised build, using identical 256 × 192 guided settings and seeds 1–3. Seed 1 progressive pixels also matched between binaries at both counts. The reference uses 384 random samples with seed 65535. RGB error is mean squared error in display values. Times are median render milliseconds, excluding process startup. Each pair shows progressive / split.
+
+| Scene | RGB error at 4 | RGB error at 16 | Edge error at 16 | Time at 16 (ms) |
+|---|---:|---:|---:|---:|
+| Allegra | 162.17 / 119.83 | 50.74 / 40.12 | 349.85 / 274.56 | 493 / 566 |
+| Blue stones | 532.65 / 369.17 | 232.92 / 175.62 | 909.50 / 685.56 | 491 / 597 |
+| Glass spindle | 86.69 / 74.26 | 26.16 / 23.13 | 158.96 / 116.11 | 43 / 47 |
+| Clear carriage | 75.71 / 71.11 | 27.39 / 26.35 | 106.23 / 99.95 | 66 / 87 |
+| Wedges | 68.74 / 51.96 | 25.15 / 22.27 | 205.86 / 176.57 | 32 / 37 |
+| Opaque assembly | 40.78 / 40.78 | 14.92 / 14.92 | 134.21 / 134.21 | 61 / 53 |
+
+We rejected a stronger smoothing pass. On the four-sample Allegra it reduced RGB error to 146.31 but reduced edge contrast from 0.684 to 0.576. It also increased 16-sample error. Instead, the split sampler achieved 0.678 at four samples and 0.721 at sixteen. Clear carriage highlight error increased slightly from 24.314 to 24.340 at sixteen. These are known scenes from previous experiments, including wedges.
+
+The [contrast test](contrast.mjs) takes each horizontal and vertical pair whose reference luminances differ by at least 24. It fits a slope through the origin from reference differences to observed differences. Matching contrast gives a slope of one. It also counts gradient sign reversals and mean absolute gradient error. For blue stones at sixteen samples, slope increased from 0.614 to 0.644 and reversals fell from 16.6% to 12.8%. Facets are still softer than the reference. These measurements use a noisy reference from our own renderer and cannot establish visual preference or physical accuracy.
+
+### Rendering time and quality
+
+A [second experiment](split-time.json) used the same new binary for both modes, alternating order over seeds 4–9. The progressive sampler got 24 samples and split got 21. Both counts give equal coverage across the three wavelength groups. The clear ring improved from 37.28 to 33.42 RGB error with median time rising from 627 to 648 ms. Its contrast slope fell from 0.728 to 0.721. Blue stones improved from 178.83 to 150.71 with median time rising from 641 to 777 ms. These were different time budgets.
+
+In a [follow-up with 30 progressive samples](split-time30.json) on the same seeds, the clear ring favored progressive for accuracy (32.06 versus 33.42) and split for time (726 versus 643 ms). For blue stones the 21-sample split mode had both lower error (150.71 versus 160.77) and shorter median time (777 versus 836 ms). The two modes had similar gradient slopes on the blue stones (0.672 and 0.673). This small trial suggests trying split on dispersive glass. It does not establish an equal-time win across scenes.
+
+### Reproduce the glass tests
+
+From studio, build the old release at a6be817 in a separate worktree using the same flags as the current release. Set OLD_BINARY to the resulting agentic3d executable. The analytical test sends a ray through a glass interface between red and green light panels and checks reflected and transmitted energy for three refractive indices. It also checks wavelength weights, refraction direction and total internal reflection.
+
+```sh
+cargo build --locked --release --features gpu --manifest-path native-agent/Cargo.toml
+TEST_RENDER=1 node --import tsx --test tests/bvh.test.ts benchmarks/denoise/contrast.test.mjs
+node --import tsx benchmarks/denoise/specular.mjs --split "$OLD_BINARY" /tmp/glass > /tmp/split.json
+node --import tsx benchmarks/denoise/split-time.mjs > /tmp/split-time.json
+node --import tsx benchmarks/denoise/split-time.mjs 30 > /tmp/split-time30.json
+```

@@ -589,6 +589,19 @@ For glass with dispersion, use `sampler:"progressive"` and a sample count divisi
 
 See [matched examples and physical checks](../benchmarks/absorption/README.md). Use separate, non-intersecting glass solids. CPU and Metal still renders trace path lengths. Raster previews can differ.
 
+### Split glass sampling
+
+In the native Rust CLI or MCP server, try `"sampler":"split"` for glass or gemstones visible to the camera. Use this with render, lighting comparisons or deliver. From the band workspace above, compare two shots with the same seed.
+
+```sh
+for sampler in progressive split
+do
+  jq -n --arg sampler "$sampler" '{revision:2,width:320,height:240,samples:12,sampler:$sampler,sampleSeed:1,denoise:"guided"}' | "$agent" render -
+done
+```
+
+The CPU tracer uses progressive camera samples. On a valid first hit entering glass, it traces both the reflected and transmitted rays and combines them using their Fresnel weights. The split occurs at most once per camera sample. Later surfaces, internal reflection and invalid directions retain the usual single-path handling. Dispersion keeps the selected wavelength band on both branches. Sample counts still refer to camera samples. A split can increase tracing time. Use multiples of three for dispersion. Compare [error, contrast and timings](../benchmarks/denoise/README.md#split-glass-sampling) before picking a quality budget. The TypeScript host, Metal and live viewport do not offer this mode.
+
 ## Deliver an editable project
 
 Set `bundle:true` on `render` for one local delivery. This example uses a fresh workspace and the default lamp. The shell uses jq to read JSON replies.

@@ -225,14 +225,21 @@ V microNormal(Random& rng,V n,float roughness) {
     float u=rng.next();
     return rng.hemisphere(n,std::sqrt((1-u)/((1-u)+sq(sq(roughness))*u)));
 }
-V dielectric(Random& rng,V d,V n,float eta) {
+struct Interface {
+    float fresnel;
+    V reflected, transmitted;
+    bool totalInternal=false;
+    V sample(Random& rng) const {
+        return totalInternal || rng.next()<fresnel ? reflected : transmitted;
+    }
+};
+Interface dielectric(V d,V n,float eta) {
     float c=std::clamp(-dot(d,n),0.f,1.f);
     float sin2=sq(eta)*(1-sq(c));
-    if (sin2>=1) return reflect(d,n);
+    if (sin2>=1) return {1,reflect(d,n),{},true};
     float ct=std::sqrt(1-sin2);
     float rs=(eta*c-ct)/(eta*c+ct), rp=(c-eta*ct)/(c+eta*ct);
-    if (rng.next()<.5f*(sq(rs)+sq(rp))) return reflect(d,n);
-    return unit(d*eta+n*(eta*c-ct));
+    return {.5f*(sq(rs)+sq(rp)),reflect(d,n),unit(d*eta+n*(eta*c-ct))};
 }
 
 // Rust display::Guide layout: primary normal, depth in pixels, signed
@@ -247,6 +254,7 @@ struct Shading {
 struct Scene {
     BVH bvh;
     Shading shading;
+    bool splitGlass=false;
     F4 eye,right,up,forward,lens{};
     float floorHit(Ray r) const {
         if (!r.d.z) return inf;
@@ -260,12 +268,12 @@ struct Scene {
         Hit h{end};
         return bvh.intersect(r,h,true);
     }
-    V trace(Ray r,Random& rng,U sample,U samples,bool& spectral,float* guide,float pixelWidth) const {
+    V trace(Ray r,Random& rng,U sample,U samples,bool& spectral,float* guide,float pixelWidth,
+            int startDepth=0,int channel=-1) const {
         V sum{}, weight=white;
         float prevPdf=0;
-        int channel=-1;
         Absorber medium{};
-        for (int depth=0;depth<16;++depth) {
+        for (int depth=startDepth;depth<16;++depth) {
             Hit hit{floorHit(r)};
             const Panel* emitter=nullptr;
             if (depth>0) for (auto& light:shading.lights) {
@@ -341,8 +349,22 @@ struct Scene {
                 V h=microNormal(rng,n,m.roughness);
                 if (dot(h,r.d)>=0) h=g;
                 float eta=entering ? 1/ior : ior;
-                V d=dielectric(rng,r.d,h,eta);
-                if ((dot(d,h)<0)!=(dot(d,g)<0)) d=dielectric(rng,r.d,g,eta);
+                auto face=dielectric(r.d,h,eta);
+                V d=face.sample(rng);
+                // Split only at camera-visible glass, never recursively. A
+                // reflected branch stays in air and retains the selected band.
+                // Keep the transmitted path on the original random sequence.
+                if (splitGlass && depth==0 && entering && face.fresnel>0 && face.fresnel<1
+                    && dot(face.reflected,g)>0 && dot(face.transmitted,g)<0) {
+                    Random branch=rng;
+                    V reflected=trace({origin,face.reflected},branch,sample,samples,spectral,
+                                      nullptr,pixelWidth,1,channel);
+                    sum=sum+weight*reflected*face.fresnel;
+                    weight=weight*(1-face.fresnel);
+                    d=face.transmitted;
+                } else if ((dot(d,h)<0)!=(dot(d,g)<0)) {
+                    d=dielectric(r.d,g,eta).sample(rng);
+                }
                 if (dot(d,g)<0) {
                     origin=p-g*eps;
                     // Reflection, including total internal reflection, keeps

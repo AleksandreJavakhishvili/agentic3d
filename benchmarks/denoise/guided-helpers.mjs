@@ -96,3 +96,14 @@ export function createRenderer(name, scene, home, output, binary) {
     return { image, elapsedMs: shot.elapsedMs }
   }
 }
+
+export function dispersionStudy() {
+  const scene = example('allegra')
+  scene.name = 'Ice blue study'
+  scene.materials.stone.color = '#b3e2ff'
+  scene.materials.stone.dispersion = 0.044
+  scene.materials.metal.color = '#edba66'
+  scene.camera.eye = [-15, -32, 9]
+  scene.camera.span = 14
+  return scene
+}

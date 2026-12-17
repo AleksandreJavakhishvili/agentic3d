@@ -3908,3 +3908,36 @@ fn cli_pipe_and_library_hints_respect_tool_scope() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn split_sampler_keeps_primary_counts_and_reproduces_saved_glass() {
+    let home = workspace();
+    let call = |name: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let pixels = |result: &Value| fs::read(result["png"].as_str().unwrap()).unwrap();
+    let mut args =
+        json!({"width":96,"height":80,"samples":6,"sampleSeed":7,"sampler":"progressive"});
+    let plain = pixels(&call("render", args.clone()));
+    args["sampler"] = json!("split");
+    assert_eq!(plain, pixels(&call("render", args.clone())));
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["materials"]["opal"] = json!({"kind":"glass","color":"#b3e2ff","roughness":0.01,"ior":2.417,"dispersion":0.044,"attenuationDistance":5});
+    let saved = call(
+        "replace",
+        json!({"base":1,"scene":scene,"label":"Glass","deliver":args}),
+    );
+    let folder = Path::new(saved["manifest"].as_str().unwrap())
+        .parent()
+        .unwrap();
+    let result = call("render", args.clone());
+    assert_eq!(result["sampler"], "split");
+    assert_eq!(result["sampling"]["total"], 96 * 80 * 6);
+    assert_eq!(
+        pixels(&result),
+        fs::read(folder.join("render.png")).unwrap()
+    );
+    args["sampler"] = json!("progressive");
+    assert_ne!(pixels(&result), pixels(&call("render", args)));
+    fs::remove_dir_all(home).unwrap();
+}

@@ -31,6 +31,7 @@ unsafe extern "C" {
         guides: *mut f32,
         stride: usize,
         diffuse_variance: bool,
+        split_glass: bool,
         error: *mut u8,
         capacity: usize,
     ) -> u32;
@@ -189,7 +190,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "sampleSeed":{"type":"integer","minimum":0,"maximum":65535,"default":0},
     "backend":{"enum":["cpu","auto"],"default":"cpu"},
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
-    "sampler":{"enum":["random","progressive"],"default":"random"},
+    "sampler":{"enum":["random","progressive","split"],"default":"random"},
     "adaptive":{"type":"boolean","default":false},
     "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
@@ -244,7 +245,7 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
             height: number("height"),
             samples: number("samples"),
             seed: number("sampleSeed"),
-            progressive: v["sampler"] == "progressive",
+            progressive: v["sampler"] != "random",
             adaptive: v["adaptive"] == true,
         },
         v,
@@ -312,6 +313,7 @@ fn trace(
                 .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
             std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
             robust || options.samples <= 16,
+            receipt["sampler"] == "split",
             error.as_mut_ptr(),
             error.len(),
         )

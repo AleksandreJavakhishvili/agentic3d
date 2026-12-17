@@ -1,12 +1,14 @@
-// From studio: node --import tsx benchmarks/denoise/specular.mjs [--preview] OLD_BINARY [PNG_DIRECTORY] > report.json
+// From studio: node --import tsx benchmarks/denoise/specular.mjs [--preview|--split] OLD_BINARY [PNG_DIRECTORY] > report.json
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { edgeContrast } from './contrast.mjs'
 import { binary } from '../native-cli.mjs'
 import {
   createRenderer,
+  dispersionStudy,
   edgeThreshold,
   example,
   luminance,
@@ -19,10 +21,14 @@ import {
   summarize,
 } from './guided-helpers.mjs'
 
+const split = process.argv[2] === '--split'
 const preview = process.argv[2] === '--preview'
-const args = process.argv.slice(preview ? 3 : 2)
+const args = process.argv.slice(preview || split ? 3 : 2)
 const [old, output] = args
-assert.ok(old && args.length <= 2, 'Usage: node specular.mjs [--preview] OLD_BINARY [PNG_DIRECTORY]')
+assert.ok(
+  old && args.length <= 2,
+  'Usage: node specular.mjs [--preview|--split] OLD_BINARY [PNG_DIRECTORY]',
+)
 const candidate = { sampler: 'progressive', denoise: 'guided' }
 const samples = [4, 16]
 const highlightFraction = 0.01
@@ -51,17 +57,6 @@ function glassAssembly() {
   return scene
 }
 
-function dispersionStudy() {
-  const scene = example('allegra')
-  scene.name = 'Ice blue study'
-  scene.materials.stone.color = '#b3e2ff'
-  scene.materials.stone.dispersion = 0.044
-  scene.materials.metal.color = '#edba66'
-  scene.camera.eye = [-15, -32, 9]
-  scene.camera.span = 14
-  return scene
-}
-
 function clearCarriage() {
   const scene = example('carriage')
   scene.name = 'Clear carriage'
@@ -85,7 +80,7 @@ function summary(trials) {
       count,
       summarize(
         trials.filter((row) => row.samples === count),
-        ['highlightRgbMse', 'highlightLumaBias'],
+        ['highlightRgbMse', 'highlightLumaBias', 'slope', 'reversed', 'mae'],
       ),
     ]),
   )
@@ -116,6 +111,7 @@ function benchmark(name, scene, root, binaries) {
       sampleSeed,
       elapsedMs,
       ...score(image, target.image, edges),
+      ...edgeContrast(image, target.image),
       highlightRgbMse: maskedRgbMse(image, target.image, highlights),
       highlightLumaBias:
         highlights.reduce((sum, offset) => sum + (actual[offset / 4] - luma[offset / 4]), 0) /
@@ -141,7 +137,13 @@ function benchmark(name, scene, root, binaries) {
     for (const sampleSeed of seeds) {
       const options = { ...candidate, samples: count, sampleSeed }
       for (const mode of order) {
-        const { image, elapsedMs } = render[mode](`${mode}-${count}-${sampleSeed}`, options)
+        const label = `${mode}-${count}-${sampleSeed}`
+        const request = split && mode === 'new' ? { ...options, sampler: 'split' } : options
+        const { image, elapsedMs } = render[mode](label, request)
+        if (split && mode === 'old' && sampleSeed === 1) {
+          const control = render.new('progressive-' + count, options)
+          assert.ok(image.data.equals(control.image.data), name + ' progressive output changed')
+        }
         trials.push(measure(mode, count, sampleSeed, image, elapsedMs))
       }
       order.reverse()
@@ -190,7 +192,7 @@ try {
         builds,
         settings,
         reference: { ...reference, build: 'old' },
-        candidate,
+        candidate: split ? { old: candidate, new: { ...candidate, sampler: 'split' } } : candidate,
         ...(preview ? { raw: { samples: 4, sampler: 'random', denoise: false, build: 'old' } } : {}),
         samples,
         seeds,
@@ -199,6 +201,11 @@ try {
           edges:
             'Reference pixels differing from a four-connected neighbor by at least edgeThreshold in luma',
           edgeThreshold,
+          slope:
+            'Origin-constrained gradient slope across reference edges. One means matching contrast on average.',
+          reversed:
+            'Fraction of signed gradients opposite to the reference. Flat gradients count as zero reversals.',
+          mae: 'Mean absolute error of signed luma differences across adjacent reference pixels at or above edgeThreshold.',
           highlights:
             'Brightest 1% by reference luma including ties. Bias is mean candidate minus reference luma.',
           highlightFraction,
@@ -216,7 +223,11 @@ try {
   for (const { name, summary } of scenes) {
     for (const count of samples) {
       const pair = summary[count]
-      if (preview) {
+      if (split) {
+        if (name === 'assembly') assert.equal(pair.new.meanRgbMse, pair.old.meanRgbMse)
+        if (pair.new.meanRgbMse > pair.old.meanRgbMse)
+          console.warn(name + ' at ' + count + ' samples has higher RGB error')
+      } else if (preview) {
         assert.ok(pair.new.meanRgbMse <= pair.old.meanRgbMse, name + ' RGB error increased')
         if (pair.new.meanEdgeRgbMse > pair.old.meanEdgeRgbMse)
           console.warn(name + ' at ' + count + ' samples has higher edge error')

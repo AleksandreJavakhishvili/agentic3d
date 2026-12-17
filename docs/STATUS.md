@@ -1,10 +1,12 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Split glass sampling](../benchmarks/denoise/README.md#split-glass-sampling) is available in the Rust CPU host through its C++ tracer. At 16 camera samples RGB error fell 21% for Allegra and 25% for the blue stones, with median time rising 15% and 21%. With 21 split versus 30 progressive samples, split was faster on both scenes and more accurate only on blue stones. The extra sampler choice costs two tokens in the full and compact MCP listings.
+
 [Low-sample CPU previews](../benchmarks/denoise/README.md#low-sample-previews) reduced four-sample desk lamp RGB error by 19.6% over the previous guided filter. Overall error fell in six scenes at four and sixteen samples. The ring changed little and its edge error increased slightly. Unfiltered four-sample and guided 32-sample checks matched the previous pixels.
 
 [Eight fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) exposed a CLI pipe failure. With stdin handling and help updated, failed calls fell from five to zero and total tokens fell 24.6% across rounds. The library had no clear token advantage over shell streaming. All eight outputs matched.
 
-[Saved project imports](../benchmarks/cost/README.md#saved-project-import) reduced serialized MCP traffic for a lamp color edit from 80,588 to 1,041 tokens with a host-provided project. A small assembly saved 8.7%. All three test pairs reproduced the same editable scene, GLB and PNG.
+[Saved project imports](../benchmarks/cost/README.md#saved-project-import) reduced serialized MCP traffic for a lamp color edit from 80,590 to 1,043 tokens with a host-provided project. A small assembly saved 8.6%. All three test pairs reproduced the same editable scene, GLB and PNG.
 
 [Native sweep bands](../benchmarks/cost/README.md#derive-sweep-placement) now preserve the shared surface through GLB and reconstruct complete CAD shells. Deriving placement saved 4,668 serialized request tokens across two desk lamp replacements. The explicit and derived versions produced byte-identical preview PNGs.
 
@@ -62,7 +64,7 @@ The [rigid physics migration](PHYSICS-COVERAGE.md) has a shared Rust broadphase,
 
 [One-call delivery](../native-agent/README.md#deliver-an-editable-project) uses one evaluated frame for rendering and static GLB export. [Three workflows](../benchmarks/cost/README.md#native-delivery-in-one-call) reproduce PNG and GLB bytes after reopening. With inline images disabled, serialized messages fell from 843 to 255 tokens across those deliveries. Real agent usage for this change remains unmeasured.
 
-[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. The expanded schema outweighs the lookup savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 22,815 to 9,011 tokens across three scripted revisions. [Eight fresh-agent trials](../benchmarks/catalog/README.md) measured 15.7% fewer total tokens with scoped CLI help on a hood-only revision. All eight deliveries passed. One failed edit prompted inclusion of material finish fields in search. The four-sample image is noisy and the test measures reproducibility only.
+[Material discovery](../benchmarks/cost/README.md#discover-the-material-before-editing) now checks part references without tessellation. All three workflows reproduce identical GLBs across four modes, both games win and undo restores the color. The expanded schema outweighs the lookup savings for independent single-edit sessions. [Scoped tool lists](../benchmarks/cost/README.md#tool-listing-plus-revision) reduce the serialized total with one listing per session from 22,821 to 9,011 tokens across three scripted revisions. [Eight fresh-agent trials](../benchmarks/catalog/README.md) measured 15.7% fewer total tokens with scoped CLI help on a hood-only revision. All eight deliveries passed. One failed edit prompted inclusion of material finish fields in search. The four-sample image is noisy and the test measures reproducibility only.
 
 ## Rust physics checkpoint · 2026-12-17
 

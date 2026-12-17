@@ -56,6 +56,7 @@ The last command launches installed Chrome headlessly against the running local 
 ## Command groups
 
 - Author with inspect, generators, objects, import_obj, edit, replace, history and restore. The SDK in src/sdk.ts exposes the same command names as the CLI and MCP.
+- For camera-visible gemstones in the Rust CPU host, compare `"sampler":"split"` against progressive at a fixed seed. Allow extra time for tracing both glass branches.
 - For a quick Rust CPU preview, use `"sampler":"progressive","denoise":"guided"` with 4–16 samples in render or deliver. Recheck fine details without denoising.
 - For a native still or lighting study, try [progressive sampling](docs/LIGHTING.md#ray-sampling) with 32 or 64 samples. Keep `sampleSeed` fixed when comparing materials or lighting.
 - Review with render, optimize_lighting and renders. Temporary shots belong to their original revision. The renderer supports auto, metal and cpu. The default auto setting tries Metal on Apple silicon and reports fallback failures when the CPU takes over.

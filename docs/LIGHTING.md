@@ -164,6 +164,8 @@ The search evaluates the input model once. Each candidate validates its lights a
 
 ## Ray sampling
 
+The Rust CPU host also supports [split glass sampling](../native-agent/README.md#split-glass-sampling) for camera-visible glass. Compare at the same seed and record both sample count and elapsed time.
+
 For cleaner edges and soft shadows at a fixed sample budget, try the progressive sampler. Use a power of two for the most even coverage. With dispersion also check a multiple of three for balanced wavelength counts. Compare actual images for each scene.
 
 ```sh
