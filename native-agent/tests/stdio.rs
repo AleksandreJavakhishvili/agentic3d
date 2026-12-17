@@ -4428,12 +4428,40 @@ fn compare_deliveries_checks_pixels_and_matches_the_saved_crop() {
         true
     );
     assert_eq!(fs::read_dir(home.join("renders")).unwrap().count(), 2);
+    let image = |args: Value| {
+        let reply = compare(args);
+        let value: Value =
+            serde_json::from_str(reply["content"][0]["text"].as_str().unwrap()).unwrap();
+        decode(Path::new(value["png"].as_str().unwrap()))
+    };
+    let full = image(json!({"compareTo":2,"layout":"full"}));
+    assert_eq!(full.len(), 512 * 83 * 4);
+    for side in 0..2 {
+        for (y, row) in sources[side].chunks_exact(111 * 4).enumerate() {
+            let start = 4 * (512 * y + side * 256 + 72);
+            assert_eq!(&full[start..start + row.len()], row);
+        }
+    }
+    let both = image(json!({"compareTo":2,"layout":"both"}));
+    assert_eq!(both, [full, crop].concat());
+    for args in [
+        json!({"layout":"both"}),
+        json!({"compareTo":2,"layout":"full","detailSamples":4}),
+        json!({"compareTo":2,"layout":"other"}),
+    ] {
+        assert_eq!(compare(args)["isError"], true);
+    }
     save(3, "#ffaabb", 2);
     let same = compare(json!({"compareTo":3}));
     assert_eq!(same["content"].as_array().unwrap().len(), 1);
     let meta: Value = serde_json::from_str(same["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(meta["changedPixels"], 0);
     assert!(meta.get("png").is_none());
+    let control = image(json!({"compareTo":3,"layout":"both"}));
+    assert_eq!(control.len(), 512 * (83 + 256) * 4);
+    for row in control.chunks_exact(2048) {
+        assert_eq!(row[..1024], row[1024..]);
+    }
     save(4, "#ffaabb", 3);
     for args in [
         json!({"compareTo":4}),

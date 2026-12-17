@@ -190,7 +190,7 @@ fn tools() -> Vec<Value> {
     add(
         "renders",
         "List saved PNGs and metrics for a revision, optionally including exact scene snapshots. compareTo takes a prior saved still revision and returns a magnified before/after crop of the strongest pixel changes.",
-        json!({"revision":rev,"compareTo":rev,"detailSamples":{"type":"integer","minimum":1,"maximum":128,"description":"Retrace the comparison crop at 4x linear resolution with CPU split sampling and guided denoising."},"inline":{"type":"boolean"},"includeScene":{"type":"boolean","default":false}}),
+        json!({"revision":rev,"compareTo":rev,"layout":{"enum":["detail","full","both"],"description":"With compareTo, show the strongest change, both full views, or full views above the detail."},"detailSamples":{"type":"integer","minimum":1,"maximum":128,"description":"Retrace the comparison crop at 4x linear resolution with CPU split sampling and guided denoising."},"inline":{"type":"boolean"},"includeScene":{"type":"boolean","default":false}}),
         &[],
     );
     for (name, description, field, schema) in [

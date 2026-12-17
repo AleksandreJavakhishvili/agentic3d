@@ -1,4 +1,4 @@
-//! Review a local edit without resampling the scene.
+//! Compare committed stills, optionally retracing the strongest local difference.
 use super::sheet;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -70,12 +70,44 @@ fn detail(
         .ok_or_else(|| "Missing comparison image".into())
 }
 
+// Keep both columns aligned with the detail pair. Average source pixels
+// when shrinking so small highlights do not disappear between sample points.
+fn overview(images: &[Vec<u8>; 2], w: usize, h: usize) -> Vec<u8> {
+    let scale = w.max(h).max(256);
+    let (width, height) = (w * 256 / scale, h * 256 / scale);
+    let mut pixels = [24, 24, 24, 255u8].repeat(512 * height);
+    for (side, image) in images.iter().enumerate() {
+        for row in 0..height {
+            for col in 0..width {
+                let mut sum = [0u32; 4];
+                let mut n = 0;
+                for y in row * h / height..(row + 1) * h / height {
+                    for x in col * w / width..(col + 1) * w / width {
+                        let i = 4 * (y * w + x);
+                        for c in 0..4 {
+                            sum[c] += image[i + c] as u32;
+                        }
+                        n += 1;
+                    }
+                }
+                let i = 4 * (row * 512 + side * 256 + (256 - width) / 2 + col);
+                pixels[i..i + 4].copy_from_slice(&sum.map(|s| ((s + n / 2) / n) as u8));
+            }
+        }
+    }
+    pixels
+}
+
 pub fn compare(
     before: (i64, String),
     after: (i64, String),
     samples: Option<i64>,
+    layout: &str,
     sources: impl FnOnce(&Value) -> Result<[Value; 2]>,
 ) -> Result<Value> {
+    if !matches!(layout, "full" | "detail" | "both") || (layout == "full" && samples.is_some()) {
+        return Err("Use full without detailSamples, detail or both".into());
+    }
     let mut out = json!({"compareTo":before.0,"revision":after.0});
     let (request, a) = load(before)?;
     let (other, b) = load(after)?;
@@ -117,43 +149,59 @@ pub fn compare(
             .sum::<u32>();
     }
     out["changedPixels"] = json!(changed);
-    if changed == 0 {
+    if changed == 0 && layout == "detail" {
         return Ok(out);
     }
-    let tile = weights
-        .iter()
-        .enumerate()
-        .max_by_key(|(_, v)| **v)
-        .unwrap()
-        .0;
-    let origin = |t: usize, n: usize| (16 * t + 8).saturating_sub(32).min(n - 64);
-    let (x, y) = (origin(tile % cols, w), origin(tile / cols, h));
-    let bytes = if let Some(samples) = samples {
-        drop(images);
-        let [a, b] = sources(&request)?;
-        let shots = [
-            detail(a, &request, x, y, samples)?,
-            detail(b, &request, x, y, samples)?,
-        ];
-        out["detailSamples"] = json!(samples);
-        sheet::sheet(&shots, 256, 256)?
+    let mut pixels = if layout == "detail" {
+        Vec::new()
     } else {
-        let mut pixels = Vec::with_capacity(512 * 256 * 4);
-        for row in 0..256 {
-            for image in &images {
-                let start = 4 * ((y + row / 4) * w + x);
-                for pixel in image[start..start + 256].chunks_exact(4) {
-                    for _ in 0..4 {
-                        pixels.extend_from_slice(pixel)
+        overview(&images, w, h)
+    };
+    if layout != "full" {
+        let tile = weights
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, v)| **v)
+            .unwrap()
+            .0;
+        let origin = |t: usize, n: usize| (16 * t + 8).saturating_sub(32).min(n - 64);
+        let (x, y) = if changed == 0 {
+            ((w - 64) / 2, (h - 64) / 2)
+        } else {
+            (origin(tile % cols, w), origin(tile / cols, h))
+        };
+        out["crop"] = json!({"x":x,"y":y,"width":64,"height":64,"scale":4});
+        if let Some(samples) = samples {
+            drop(images);
+            let [a, b] = sources(&request)?;
+            let mut buffer = vec![0; 256 * 256 * 4];
+            let start = pixels.len();
+            pixels.resize(start + 512 * 256 * 4, 0);
+            for (side, source) in [a, b].into_iter().enumerate() {
+                let (png, _) = detail(source, &request, x, y, samples)?;
+                sheet::decode(&png, 256, 256, &mut buffer)?;
+                for (row, line) in buffer.chunks_exact(1024).enumerate() {
+                    let i = start + row * 2048 + side * 1024;
+                    pixels[i..i + 1024].copy_from_slice(line);
+                }
+            }
+            out["detailSamples"] = json!(samples);
+        } else {
+            for row in 0..256 {
+                for image in &images {
+                    let start = 4 * ((y + row / 4) * w + x);
+                    for pixel in image[start..start + 256].chunks_exact(4) {
+                        for _ in 0..4 {
+                            pixels.extend_from_slice(pixel)
+                        }
                     }
                 }
             }
         }
-        sheet::encode(&pixels, 512, 256)?
-    };
+    }
+    let bytes = sheet::encode(&pixels, 512, (pixels.len() / 2048) as u32)?;
     let path = crate::output_dir("exports", "compare")?.join("comparison.png");
     fs::write(&path, bytes)?;
-    out["crop"] = json!({"x":x,"y":y,"width":64,"height":64,"scale":4});
     out["png"] = json!(path);
     Ok(out)
 }

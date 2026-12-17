@@ -682,6 +682,10 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 (prior, delivery(prior)?),
                 (id, delivery(id)?),
                 samples,
+                args.get("layout")
+                    .unwrap_or(&json!("detail"))
+                    .as_str()
+                    .ok_or("Invalid comparison layout")?,
                 |request| {
                     let mut scenes = [
                         serde_json::from_str(&read(&db, Some(prior))?.1)?,
@@ -694,8 +698,8 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 },
             );
         }
-        if args.get("detailSamples").is_some() {
-            return Err("detailSamples requires compareTo".into());
+        if args.get("detailSamples").is_some() || args.get("layout").is_some() {
+            return Err("detailSamples and layout require compareTo".into());
         }
         return scene::render::list(id, include, committed(id)?.as_deref());
     }
