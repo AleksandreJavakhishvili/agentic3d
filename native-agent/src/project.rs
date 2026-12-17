@@ -189,6 +189,27 @@ fn scalar_diff(before: &Value, after: &Value) -> Option<Value> {
     (diff.added.is_empty() && diff.removed.is_empty()).then_some(Value::Object(diff.fields))
 }
 
+// If scalar detail overflows, give agents a complete set of changed top-level
+// pointers. Never emit a truncated set that could hide an affected section.
+fn changed_roots(before: &Value, after: &Value) -> Option<Vec<String>> {
+    let (old, new) = (before.as_object()?, after.as_object()?);
+    let mut roots = Vec::new();
+    for key in old
+        .keys()
+        .chain(new.keys().filter(|key| !old.contains_key(*key)))
+    {
+        if old.get(key) == new.get(key) {
+            continue;
+        }
+        if roots.len() == 16 || key.len() > 80 {
+            return None;
+        }
+        roots.push(child_pointer("", key));
+    }
+    roots.sort_unstable();
+    Some(roots)
+}
+
 // Compare saved snapshots without needing the command that created them.
 // Account for newly linked definitions separately, relative to the old link.
 // Remaining differences must fit in a complete bounded scalar report.
@@ -233,7 +254,13 @@ fn source_diff(before: &Value, after: &Value) -> Value {
         }
         Some(report)
     }
-    summarize(before, after).unwrap_or_else(|| json!({"complete":false}))
+    summarize(before, after).unwrap_or_else(|| {
+        let mut report = json!({"complete":false});
+        if let Some(roots) = changed_roots(before, after) {
+            report["changedRoots"] = json!(roots);
+        }
+        report
+    })
 }
 
 // Independently reconstruct the allowed differences from the saved base.
@@ -1172,8 +1199,23 @@ mod receipt_tests {
             8
         );
         many["extra"] = json!(1);
-        assert_eq!(source_diff(&json!({}), &many), json!({"complete":false}));
+        let expected = json!({"complete":false,"changedRoots":["/0","/1","/2","/3","/4","/5","/6","/7","/extra"]});
+        assert_eq!(source_diff(&json!({}), &many), expected);
+        assert_eq!(source_diff(&many, &json!({})), expected);
+        for n in 8..16 {
+            many[n.to_string()] = json!(n);
+        }
         assert_eq!(source_diff(&many, &json!({})), json!({"complete":false}));
+    }
+
+    #[test]
+    fn structural_changes_report_only_affected_roots() {
+        let old = json!({"a~/":[1], "same":true, "gone":null});
+        let new = json!({"a~/":[1,2], "same":true, "new":null});
+        assert_eq!(
+            source_diff(&old, &new),
+            json!({"complete":false,"changedRoots":["/a~0~1","/gone","/new"]})
+        );
     }
 
     #[test]

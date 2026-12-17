@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Pendant repair](../benchmarks/catalog/README.md#repairing-a-pendant) repeated the missing-part benchmark on jewelry. All eight agents delivered identical exports. Four of four updated agents and three of four previous agents stayed within ten calls. Median total tokens fell 51.5% and elapsed time fell 48.6%. Aggregate uncached input was effectively unchanged. In a separate follow-up, [Rust comparisons](../native-agent/README.md#compare-saved-scenes) now identify changed top-level sections when full detail exceeds the budget.
+
 [Shared project test](../tools/native-restore-parity.mjs) passed on macOS ARM64. The Rust CLI, Rust MCP and SDK agreed on nine carriage revisions. Chrome and the packaged desktop app displayed the restored render. Both writers won in separate runs. When the SDK won, the native writer removed its staged files. The viewer now accepts native render IDs and checks the committed delivery before exposing a staged save.
 
 [Selective restore](../native-agent/README.md#repair-a-draft-without-undoing-approved-edits) now supports recovering or keeping specific fields in Rust and the SDK. In [two matched missing-cap trials](../benchmarks/catalog/README.md#repairing-a-draft-without-losing-approved-changes), exposing added and removed paths in Rust reduced median total tokens by 27.3% and active time by 34.8%. Four of four updated agents and three of four previous agents met the ten-call budget. All eight saved matching GLB and PNG files.

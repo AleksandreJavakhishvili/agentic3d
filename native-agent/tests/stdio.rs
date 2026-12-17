@@ -4393,10 +4393,14 @@ fn verified_copy_receipts_exclude_unrelated_writes() {
         "replace",
         json!({"base":5,"label":"Lamp","scene":original,"select":[]}),
     );
-    assert_eq!(
-        call("inspect", json!({"compareTo":5}))["sceneDiff"],
-        json!({"complete":false})
-    );
+    let report = call("inspect", json!({"compareTo":5}));
+    let diff = &report["sceneDiff"];
+    assert_eq!(diff["complete"], false);
+    assert!(diff["changedRoots"]
+        .as_array()
+        .unwrap()
+        .contains(&json!("/parts")));
+    assert!(diff.get("fields").is_none());
     fs::remove_dir_all(home).unwrap();
 }
 
