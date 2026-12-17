@@ -1,0 +1,97 @@
+[
+  {
+    "arm": "prior",
+    "elapsedMs": 27383,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 1",
+      "time_action 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 8,
+    "input": 93764,
+    "cached": 89538,
+    "uncached": 4226,
+    "output": 594,
+    "total": 94358,
+    "toolCalls": 7,
+    "passed": true,
+    "html": "47b11959414d99d8537c3801cb032fdd71ae6e9e1a09a5a8b678bd47ce8fda97",
+    "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d",
+    "ticks": 422
+  },
+  {
+    "arm": "updated",
+    "elapsedMs": 19823,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "inspect 0",
+      "edit 0"
+    ],
+    "records": 4,
+    "input": 44523,
+    "cached": 41269,
+    "uncached": 3254,
+    "output": 446,
+    "total": 44969,
+    "toolCalls": 3,
+    "passed": true,
+    "html": "47b11959414d99d8537c3801cb032fdd71ae6e9e1a09a5a8b678bd47ce8fda97",
+    "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d",
+    "ticks": 422
+  },
+  {
+    "arm": "updated",
+    "elapsedMs": 17903,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "inspect 0",
+      "edit 0"
+    ],
+    "records": 4,
+    "input": 44555,
+    "cached": 41295,
+    "uncached": 3260,
+    "output": 472,
+    "total": 45027,
+    "toolCalls": 3,
+    "passed": true,
+    "html": "47b11959414d99d8537c3801cb032fdd71ae6e9e1a09a5a8b678bd47ce8fda97",
+    "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d",
+    "ticks": 422
+  },
+  {
+    "arm": "prior",
+    "elapsedMs": 30460,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": [
+      "help 0",
+      "describe 0",
+      "inspect 0",
+      "time_action 0",
+      "time_action 0",
+      "edit 0"
+    ],
+    "records": 7,
+    "input": 81740,
+    "cached": 77561,
+    "uncached": 4179,
+    "output": 725,
+    "total": 82465,
+    "toolCalls": 6,
+    "passed": true,
+    "html": "47b11959414d99d8537c3801cb032fdd71ae6e9e1a09a5a8b678bd47ce8fda97",
+    "png": "b551112dc963f2b09ee95670002d399531c4de636bddd603a64a7d77b645bb1d",
+    "ticks": 422
+  }
+]

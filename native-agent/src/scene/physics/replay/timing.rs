@@ -87,6 +87,105 @@ fn trial(
     })
 }
 
+const MAX_TRIAL_TICKS: usize = 240_000;
+const MAX_PAIR_STEPS: u64 = 100_000_000;
+const MAX_CANDIDATES: usize = 256;
+
+fn check_budget(ticks: usize, resolutions: &[u8], bodies: usize) -> Result<(), String> {
+    if ticks * resolutions.len() > MAX_TRIAL_TICKS {
+        return Err("Action search exceeds 240000 replay ticks".into());
+    }
+    let substeps = resolutions.iter().map(|&v| u64::from(v)).sum::<u64>();
+    if (ticks as u64) * substeps * (bodies as u64).pow(2) > MAX_PAIR_STEPS {
+        return Err(
+            "Action search exceeds body-pair budget. Narrow the range or reduce substeps.".into(),
+        );
+    }
+    Ok(())
+}
+
+#[cfg(feature = "web-export")]
+pub(super) fn nearest(source: Value, inputs: &Value) -> Result<Value, String> {
+    let mut tape = Tape::parse(serde_json::from_value(inputs.clone()).map_err(|e| e.to_string())?)?;
+    let (scene, game) = load(source)?;
+    let config = &scene.physics.as_ref().ok_or("Expected physics")?.0;
+    let n = tape.0.len();
+    let budget = |count| check_budget(count * n, &[config.substeps], config.bodies.len());
+    budget(1)?;
+    let original = trial(&scene, &game, &tape, None, 1, 0)?;
+    if original.hit.is_some() {
+        return Ok(json!({"timing":{"tested":0,"shift":0},"replay":{"inputs":inputs}}));
+    }
+
+    // Half-open, zero-based runs. Changes in direction do not split a held press.
+    let mut runs = Vec::new();
+    let mut i = 0;
+    while i < n {
+        if !tape.0[i].1 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < n && tape.0[i].1 {
+            i += 1;
+        }
+        runs.push(start..i);
+    }
+    if runs.is_empty() {
+        return Err("No recorded action press to move".into());
+    }
+    let mut tested = 0;
+    // Increasing displacement proves minimality even when the budget only
+    // covers a prefix. Never merge two presses or swap their order.
+    for distance in 1..n {
+        let before = tested;
+        for (index, run) in runs.iter().enumerate() {
+            let left = if index == 0 {
+                0
+            } else {
+                runs[index - 1].end + 1
+            };
+            let right = runs.get(index + 1).map_or(n, |next| next.start - 1);
+            for start in [run.start.checked_sub(distance), Some(run.start + distance)]
+                .into_iter()
+                .flatten()
+            {
+                if start < left || start + run.len() > right {
+                    continue;
+                }
+                if tested >= MAX_CANDIDATES || budget(tested + 2).is_err() {
+                    return Err(format!("Nearest search budget exhausted after {tested} candidates at shift {distance}. Try an explicit press and range."));
+                }
+                tested += 1;
+                for (_, action) in &mut tape.0[run.clone()] {
+                    *action = false;
+                }
+                let result = trial(&scene, &game, &tape, None, start + 1, run.len())?;
+                if result.hit.is_some() {
+                    for (_, action) in &mut tape.0[start..start + run.len()] {
+                        *action = true;
+                    }
+                    return Ok(
+                        json!({"timing":{"press":index+1,"original":run.start+1,"selected":start+1,
+                        "hold":run.len(),"shift":start as i64-run.start as i64,"tested":tested},
+                        "replay":tape.snapshot(tape.len())?}),
+                    );
+                }
+                for (_, action) in &mut tape.0[run.clone()] {
+                    *action = true;
+                }
+            }
+        }
+        // Legal start positions for each press form one continuous interval.
+        if tested == before {
+            break;
+        }
+    }
+    Err(format!(
+        "No winning single-press shift among {tested} candidates"
+    ))
+}
+
 fn remove_press(tape: &mut Tape, press: Option<usize>) -> Result<(), String> {
     let mut count = 0;
     let mut down = false;
@@ -131,7 +230,7 @@ pub(crate) fn search(source: Value, args: &Value) -> Result<Value, String> {
     if from == 0 || through < from || through > length || hold == 0 || hold > length - through + 1 {
         return Err("Action range must fit the recording".into());
     }
-    if through - from >= 256 {
+    if through - from >= MAX_CANDIDATES {
         return Err("Action range exceeds 256 candidates".into());
     }
     remove_press(&mut tape, press)?;
@@ -153,16 +252,7 @@ pub(crate) fn search(source: Value, args: &Value) -> Result<Value, String> {
         }
     }
     let ticks = (through - from + 2) * length * (payloads.len() + 1);
-    if ticks * resolutions.len() > 240000 {
-        return Err("Action search exceeds 240000 replay ticks".into());
-    }
-    let bodies = config.bodies.len() as u64;
-    let total_substeps = resolutions.iter().map(|&v| u64::from(v)).sum::<u64>();
-    if (ticks as u64) * total_substeps * bodies * bodies > 100_000_000 {
-        return Err(
-            "Action search exceeds body-pair budget. Narrow the range or reduce substeps.".into(),
-        );
-    }
+    check_budget(ticks, &resolutions, config.bodies.len())?;
     for Object(payload) in &payloads {
         for (id, &mass) in payload {
             if mass <= 0.
@@ -249,4 +339,70 @@ pub(crate) fn search(source: Value, args: &Value) -> Result<Value, String> {
     Ok(
         json!({"shared":shared,"conflicts":windows(conflicts),"tested":starts.len(),"levels":levels,"selected":selected,"replay":replay}),
     )
+}
+
+#[cfg(all(test, feature = "web-export"))]
+mod tests {
+    use super::*;
+
+    fn prism() -> (Value, Value) {
+        let scene =
+            serde_json::from_str(include_str!("../../../../../examples/prism-lock.json")).unwrap();
+        let mut tape: Value = serde_json::from_str(include_str!(
+            "../../../../../examples/replays/prism-lock.json"
+        ))
+        .unwrap();
+        (scene, tape["inputs"].take())
+    }
+
+    #[test]
+    fn nearest_preserves_wins_and_recovers_either_press() {
+        let (scene, inputs) = prism();
+        let kept = nearest(scene.clone(), &inputs).unwrap();
+        assert_eq!(kept["timing"], json!({"tested":0,"shift":0}));
+        assert_eq!(kept["replay"]["inputs"], inputs);
+        for (name, position, press, original, selected) in
+            [("coral", -12, 1, 121, 135), ("foam", 15, 2, 347, 336)]
+        {
+            let mut changed = scene.clone();
+            changed["instances"][name]["position"][0] = json!(position);
+            let recovered = nearest(changed.clone(), &inputs).unwrap();
+            let timing = &recovered["timing"];
+            assert_eq!(timing["press"], press);
+            assert_eq!(timing["original"], original);
+            assert_eq!(timing["selected"], selected);
+            assert_eq!(timing["shift"], selected - original);
+            let outcome = super::super::play(changed, &recovered["replay"]).unwrap();
+            assert_eq!(outcome["status"], "won");
+            let track =
+                Tape::parse(serde_json::from_value(recovered["replay"]["inputs"].clone()).unwrap())
+                    .unwrap();
+            assert_eq!(track.len(), 468);
+            for (i, (axes, action)) in track.0.iter().enumerate() {
+                assert_eq!(*axes, [1., 0.]);
+                let tick = i as i32 + 1;
+                assert_eq!(
+                    *action,
+                    tick == selected || tick == if press == 1 { 347 } else { 121 }
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn nearest_distinguishes_exhaustion_from_impossibility() {
+        let (scene, _) = prism();
+        let idle = json!({"ticks":1,"x":0,"y":0});
+        let press = json!({"ticks":1,"x":0,"y":0,"action":true});
+        for (inputs, reason) in [
+            (json!([idle]), "No recorded action"),
+            (json!([press, idle, press]), "among 0 candidates"),
+            (json!([idle, press, idle]), "among 2 candidates"),
+            (json!([press,{"ticks":600,"x":0,"y":0}]), "budget exhausted"),
+        ] {
+            assert!(nearest(scene.clone(), &inputs)
+                .unwrap_err()
+                .contains(reason));
+        }
+    }
 }

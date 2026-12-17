@@ -39,3 +39,27 @@ Substitute each printed directory for HOME in the brief. Run a fresh agent per d
 ```sh
 node benchmarks/recovery/check.mjs HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
 ```
+
+## Unknown press and range
+
+The [Prism Lock brief](nearest.txt) moves an instance and requires the smallest possible timing change. Agents receive the original controls. They must identify the affected press and determine the timing without a supplied range. [Nearest recovery](../../native-agent/README.md#find-the-nearest-winning-press-automatically) tests the scene in Rust. Both arms can already search explicit ranges and deliver a verified win.
+
+Four new medium-effort sessions ran concurrently in each round with the same indexed CLI setup, model, launch order and limits as above. Here the baseline is commit 8ca6f72. Each cell gives the median for two prior / two updated sessions, including unsuccessful commands.
+
+| Round | CLI calls | Total tokens | Uncached input | Output | Elapsed seconds |
+|---|---:|---:|---:|---:|---:|
+| [Nearest solver](nearest.json) | 6.5 / 4 | 88,280 / 56,396 | 4,178.5 / 3,365 | 585 / 489.5 | 27.040 / 20.063 |
+| [Solver and placement lookup](placements.json) | 6.5 / 3 | 88,411.5 / 44,998 | 4,202.5 / 3,257 | 659.5 / 459 | 28.922 / 18.863 |
+
+All eight sessions succeeded. Each baseline pair included one rejected time_action invocation followed by a successful retry. The first two updated agents searched for coral, then read its instance by JSON pointer. Adding instance IDs and prefab names to search let both updated agents in the next round finish with help, inspect and edit. In that round median total tokens fell 49.1%, uncached input fell 22.5%, output fell 30.4% and elapsed time fell 34.8%. Most of the token difference was cached input. Small concurrent samples on one game cannot establish general savings or a billing advantage.
+
+The checker independently replays all shifts from −14 to +14 ticks for each press. Only shifting the first press from 121 to 135 wins in that set. It compares all 468 directional and button samples, verifies the original failure, checks the edited source, regenerates the package and restores the original. All eight HTML hashes matched. The browser test replays the revised scene with both recordings. Chrome's CPU rendering matched the native preview at tick 422.
+
+![Prism Lock after recovering the first action](prism.png)
+
+Repeat the setup above using the new baseline, the nearest brief and these commands.
+
+```sh
+node benchmarks/recovery/setup.mjs --nearest
+node benchmarks/recovery/check.mjs --nearest HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```

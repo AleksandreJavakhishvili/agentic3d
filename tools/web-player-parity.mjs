@@ -241,27 +241,33 @@ try {
     assert.deepEqual(await snapshot(), paused)
     assert.deepEqual(errors, [])
   }
-  // A higher gate makes the old tape lose. Play the exact corrected sidecar in the exported build.
-  const original = read('examples/replays/glide-relay.json')
-  const recovered = call('export_game', {
-    scene: read('examples/glide-relay.json'),
-    changes: { parts: { second: { position: [32, 23, 0] } } },
-    winningInputs: original.inputs,
-    retime: { from: 330, through: 470, press: 2, hold: 8 },
-  })
-  assert.ok(!recovered.isError, recovered.content[0].text)
-  const revised = JSON.parse(recovered.content[0].text)
-  assert.equal(revised.timing.selected, 350)
-  await page.goto(pathToFileURL(revised.asset).href + (gpu ? '' : '?renderer=cpu'))
-  await page.waitForFunction(() => window.agentic3d?.replay !== undefined)
-  const play = (tape) => page.evaluate((runs) => window.agentic3d.replay(runs), tape.inputs)
-  assert.equal((await play(original)).status, 'lost')
-  const fixed = await play(read(revised.replay))
-  assert.equal(fixed.status, 'won')
-  for (const key of ['ticks', 'status', 'score']) assert.equal(fixed[key], revised.frame[key])
-  const difference = await compareFrame(page, recovered.content[1].data)
-  console.log('retimed relay', fixed.status, fixed.ticks, 'mean channel error', difference)
-  assert.ok(difference < (gpu ? 5 : 0.1))
+  // Verify both the original failure and corrected recording in the exported game.
+  for (const [name, changes, retime, selected, oldStatus] of [
+    ['glide-relay', { parts: { second: { position: [32, 23, 0] } } },
+      { from: 330, through: 470, press: 2, hold: 8 }, 350, 'lost'],
+    ['prism-lock', { instances: { coral: { position: [-12, 0, 0] } } }, 'nearest', 135, 'playing'],
+  ]) {
+    const original = read('examples/replays/' + name + '.json')
+    const recovered = call('export_game', {
+      scene: read('examples/' + name + '.json'),
+      changes,
+      winningInputs: original.inputs,
+      retime,
+    })
+    assert.ok(!recovered.isError, recovered.content[0].text)
+    const revised = JSON.parse(recovered.content[0].text)
+    assert.equal(revised.timing.selected, selected)
+    await page.goto(pathToFileURL(revised.asset).href + (gpu ? '' : '?renderer=cpu'))
+    await page.waitForFunction(() => window.agentic3d?.replay !== undefined)
+    const play = (tape) => page.evaluate((runs) => window.agentic3d.replay(runs), tape.inputs)
+    assert.equal((await play(original)).status, oldStatus)
+    const fixed = await play(read(revised.replay))
+    assert.equal(fixed.status, 'won')
+    for (const key of ['ticks', 'status', 'score']) assert.equal(fixed[key], revised.frame[key])
+    const difference = await compareFrame(page, recovered.content[1].data)
+    console.log('retimed ' + name, fixed.status, fixed.ticks, 'mean channel error', difference)
+    assert.ok(difference < (gpu ? 5 : 0.1))
+  }
   // The gate finishes at its initial orientation, so endpoint-only tests miss the push.
   const gate = read('verification/swing-gate.json')
   gate.game.rules = [{

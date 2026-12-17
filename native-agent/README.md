@@ -168,6 +168,25 @@ The winning window spans ticks 330–371. The host selects tick 350, independent
 
 Use the same pair of fields at the top level of `export_game` for a temporary variant. The solver changes one action press. It preserves directional controls and all other presses. Tick numbers and press indices start at one. Hold defaults to one tick. The search tests up to 256 possible start ticks and uses the earliest widest common winning interval, rounding its midpoint down. The same substeps, backends, payloads and computation limits apply as in `time_action`. Delivery always requires a win, so rule targets are unsupported. If no timing works, the command fails before writing. Use `time_action` for detailed diagnosis.
 
+### Find the nearest winning press automatically
+
+If the affected press and range are unknown, pass `retime:"nearest"` with the original `winningInputs`. This example moves the coral gate in Prism Lock using the release executable and WebAssembly player from the game setup above.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:"Lock",scene:.,select:[]}' examples/prism-lock.json | "$agent" replace -
+"$agent" inspect '{"find":"coral"}'
+jq '{base:2,label:"Move gate",changes:{instances:{coral:{position:[-12,0,0]}}},
+     deliver:{winningInputs:.inputs,retime:"nearest"}}' examples/replays/prism-lock.json | "$agent" edit -
+```
+
+The receipt reports press 1 moving from tick 121 to 135, a shift of +14 ticks. The game ends at tick 422 while the recording keeps all 468 ticks. See [independent replay checks](../benchmarks/recovery/README.md#unknown-press-and-range).
+
+The Rust solver first tests the original recording. A win returns `timing.shift` and `timing.tested` both zero. Otherwise it tries one existing press at a time in increasing absolute displacement. Ties favor the earliest press index, then the earlier start. A candidate must reach its new press before or on the winning tick. Held actions crossing direction changes count as one press. The solver preserves directional inputs, durations, order, at least one released tick between presses and total recording length.
+
+`timing.tested` counts shifted candidates. Search stops at 256 candidates, 240,000 replay ticks or 100 million body-pair substeps, whichever comes first. Budget exhaustion leaves the revision unchanged. Try a specific press and range to narrow the search. This mode uses the actual scene settings. Use explicit ranges for substep and mass comparisons. It cannot insert or delete presses or change several at once.
+
 ## Simulate without Node
 
 Run `simulate` through CLI or MCP against a saved revision. This [tray example](../examples/native-tray.json) uses jq to pass the final pose to the renderer and GLB exporter. The marble first touches the tray at tick 12 and reaches the stop at tick 53.
@@ -597,7 +616,7 @@ printf '{"base":1,"label":"Copper vane","scene":%s,"select":[]}' "$(cat examples
 
 At one second the vane has turned 90 degrees and the camera span is 19.5 mm. The CLI and MCP share these commands.
 
-- `sample` accepts nonnegative playback seconds. For an unfamiliar project, try `"$agent" inspect '{"find":"hood"}'`. Search matches substrings of part IDs, shapes, material references, material IDs, kinds and colors, ignoring case. Use 1–80 characters. Results contain up to 12 direct matches plus the materials used by matching parts. Pass the returned `next` as `offset` with the same query and revision to continue. The `total` counts direct matches only. Search skips geometry evaluation. It reads authored records, so a generated ring can have zero explicit parts and many visible stones.
+- `sample` accepts nonnegative playback seconds. For an unfamiliar project, try `"$agent" inspect '{"find":"hood"}'`. Search matches substrings of part IDs, shapes, material references, material IDs, kinds, colors, instance IDs and prefab names, ignoring case. Matching instances include the authored prefab name, position and any rotation. Use 1–80 characters. Results contain up to 12 direct matches plus the materials used by matching parts. Pass the returned `next` as `offset` with the same query and revision to continue. The `total` counts direct matches only. Search skips geometry evaluation. It reads authored records, so a generated ring can have zero explicit parts and many visible stones.
 
 Search includes the source finish fields (roughness, IOR, dispersion, attenuation distance and grain when present). Remove the extra `partCount` field before copying a material into an edit. Check `partCount` before recoloring. In Beacon Steps, `hood` and `gem` both reference `coral`. Search for `coral` to see both. For a hood-only change, copy the material under a new ID and assign it to the hood in the same edit. Use `select` separately when you know the path.
 

@@ -1956,6 +1956,18 @@ fn discover_authored_parts_and_materials() {
     assert_eq!(stone, scene["materials"]["stone"]);
     assert_eq!(cli("inspect", json!({"find":"hood"}))["total"], 0);
     assert_eq!(cli("inspect", json!({"find":"hood","revision":2})), hood);
+    let scene: Value =
+        serde_json::from_str(include_str!("../../examples/prism-lock.json")).unwrap();
+    cli(
+        "replace",
+        json!({"base":3,"label":"Lock","scene":scene,"select":[]}),
+    );
+    let found = cli("inspect", json!({"find":"CoRaL"}));
+    assert_eq!(found["instances"]["coral"], scene["instances"]["coral"]);
+    assert_eq!(found["materials"]["coral"]["kind"], "matte");
+    let lane = cli("inspect", json!({"find":"lane","offset":8}));
+    assert_eq!(lane["total"], 10);
+    assert_eq!(lane["instances"].as_object().unwrap().len(), 2);
     fs::remove_dir_all(home).unwrap();
 }
 

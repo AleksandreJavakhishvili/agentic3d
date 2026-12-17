@@ -1,146 +1,146 @@
 {
   "encoding": "o200k_base",
   "orchardCompactSeparate": {
-    "total": 1160,
+    "total": 1192,
     "requests": [
       6,
       33,
       75
     ],
     "responses": [
-      924,
+      956,
       21,
       101
     ]
   },
   "orchardCompactTogether": {
-    "total": 1130,
+    "total": 1162,
     "requests": [
       6,
       95
     ],
     "responses": [
-      924,
+      956,
       105
     ]
   },
   "orchardIndexSeparate": {
-    "total": 618,
+    "total": 644,
     "requests": [
       6,
       40,
       82
     ],
     "responses": [
-      368,
+      394,
       21,
       101
     ]
   },
   "orchardIndexTogether": {
-    "total": 580,
+    "total": 606,
     "requests": [
       6,
       101
     ],
     "responses": [
-      368,
+      394,
       105
     ]
   },
   "glide-relayCompactSeparate": {
-    "total": 1183,
+    "total": 1215,
     "requests": [
       6,
       33,
       101
     ],
     "responses": [
-      924,
+      956,
       21,
       98
     ]
   },
   "glide-relayCompactTogether": {
-    "total": 1153,
+    "total": 1185,
     "requests": [
       6,
       121
     ],
     "responses": [
-      924,
+      956,
       102
     ]
   },
   "glide-relayIndexSeparate": {
-    "total": 641,
+    "total": 667,
     "requests": [
       6,
       40,
       108
     ],
     "responses": [
-      368,
+      394,
       21,
       98
     ]
   },
   "glide-relayIndexTogether": {
-    "total": 603,
+    "total": 629,
     "requests": [
       6,
       127
     ],
     "responses": [
-      368,
+      394,
       102
     ]
   },
   "porterCompactSeparate": {
-    "total": 1127,
+    "total": 1159,
     "requests": [
       6,
       34,
       45
     ],
     "responses": [
-      924,
+      956,
       21,
       97
     ]
   },
   "porterCompactTogether": {
-    "total": 1097,
+    "total": 1129,
     "requests": [
       6,
       66
     ],
     "responses": [
-      924,
+      956,
       101
     ]
   },
   "porterIndexSeparate": {
-    "total": 585,
+    "total": 611,
     "requests": [
       6,
       41,
       52
     ],
     "responses": [
-      368,
+      394,
       21,
       97
     ]
   },
   "porterIndexTogether": {
-    "total": 547,
+    "total": 573,
     "requests": [
       6,
       72
     ],
     "responses": [
-      368,
+      394,
       101
     ]
   }

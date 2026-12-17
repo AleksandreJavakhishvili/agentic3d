@@ -10,9 +10,13 @@ export const player = join(
   'native-agent/target/wasm32-unknown-unknown/release/examples/web_player.wasm',
 )
 const read = (path) => JSON.parse(readFileSync(join(root, path)))
-export const scene = read('examples/glide-relay.json')
-export const { inputs } = read('examples/replays/glide-relay.json')
-export const target = [32, 23, 0]
+export const nearest = process.argv[2] === '--nearest'
+const name = nearest ? 'prism-lock' : 'glide-relay'
+export const scene = read('examples/' + name + '.json')
+export const { inputs } = read('examples/replays/' + name + '.json')
+export const revised = structuredClone(scene)
+if (nearest) revised.instances.coral.position = [-12, 0, 0]
+else revised.parts.second.position = [32, 23, 0]
 export const order = ['prior', 'updated', 'updated', 'prior']
 const quote = (value) => "'" + value.replaceAll("'", "'\\''") + "'"
 

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { usage } from '../../tools/agent-cost.mjs'
 import { run } from '../native-cli.mjs'
-import { inputs, order, player, scene, target } from './setup.mjs'
+import { inputs, order, player, scene, nearest, revised } from './setup.mjs'
 
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
 const read = (path) => JSON.parse(readFileSync(path))
@@ -20,20 +20,22 @@ function verify(home) {
     cpSync(join(home, 'studio.sqlite'), join(copy, 'studio.sqlite'))
     const original = run(copy, 'inspect', { revision: 2 }).scene
     assert.deepEqual(original, scene)
-    const expected = structuredClone(original)
-    expected.parts.second.position = target
+    const expected = revised
     const current = run(copy, 'inspect', {})
     assert.equal(current.revision, 3)
     assert.deepEqual(current.scene, expected)
     const project = read(join(output, 'scene.json'))
     assert.deepEqual(project, expected)
-    assert.equal(run(copy, 'replay_game', { scene: project, inputs }).status, 'lost')
+    assert.notEqual(run(copy, 'replay_game', { scene: project, inputs }).status, 'won')
     const replay = read(join(output, 'replay.json'))
     // Expand run lengths independently. Equivalent segmentation is allowed.
     const expand = (controls) =>
       controls.flatMap(({ ticks, x, y, action = false }) => Array(ticks).fill([x, y, action]))
     const track = expand(inputs)
-    for (let i = 68; i < track.length; i++) track[i] = [0, 0, i >= 349 && i < 357]
+    if (nearest) {
+      track[120] = [1, 0, false]
+      track[134] = [1, 0, true]
+    } else for (let i = 68; i < track.length; i++) track[i] = [0, 0, i >= 349 && i < 357]
     assert.deepEqual(expand(replay.inputs), track)
     const outcome = run(copy, 'replay_game', { scene: project, inputs: replay.inputs })
     assert.equal(outcome.status, 'won')
@@ -53,20 +55,29 @@ function verify(home) {
 // Check the winning window by exhaustive replay, independent of the search implementation.
 const ref = mkdtempSync(join(tmpdir(), 'oracle-'))
 try {
-  const revised = structuredClone(scene)
-  revised.parts.second.position = target
-  for (let start = 330; start <= 470; start++) {
-    const tape = structuredClone(inputs)
-    tape[2].ticks = start - 69
-    tape[4].ticks = 553 - start
-    const result = run(ref, 'replay_game', { scene: revised, inputs: tape })
-    assert.equal(result.status, start <= 371 ? 'won' : 'lost')
-  }
+  if (nearest) {
+    // Enumerate every shift up to and including the claimed minimum, both presses.
+    for (const index of [1, 3])
+      for (let delta = -14; delta <= 14; delta++) {
+        const tape = structuredClone(inputs)
+        tape[index - 1].ticks += delta
+        tape[index + 1].ticks -= delta
+        const outcome = run(ref, 'replay_game', { scene: revised, inputs: tape })
+        assert.equal(outcome.status === 'won', index === 1 && delta === 14)
+      }
+  } else
+    for (let start = 330; start <= 470; start++) {
+      const tape = structuredClone(inputs)
+      tape[2].ticks = start - 69
+      tape[4].ticks = 553 - start
+      const result = run(ref, 'replay_game', { scene: revised, inputs: tape })
+      assert.equal(result.status, start <= 371 ? 'won' : 'lost')
+    }
 } finally {
   rmSync(ref, { recursive: true, force: true })
 }
 
-const args = process.argv.slice(2)
+const args = process.argv.slice(nearest ? 3 : 2)
 assert.equal(args.length, order.length * 2)
 const results = []
 for (const [i, arm] of order.entries()) {

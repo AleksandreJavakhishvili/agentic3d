@@ -201,7 +201,7 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
     out["parts"] = json!({});
     out["materials"] = json!({});
     let mut total = 0;
-    for group in ["parts", "materials"] {
+    for group in ["parts", "materials", "instances"] {
         let Some(records) = scene[group].as_object() else {
             continue;
         };
@@ -212,7 +212,7 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
                 }
             }
             if !key.to_lowercase().contains(&query)
-                && !["shape", "material", "kind", "color"]
+                && !["shape", "material", "kind", "color", "prefab"]
                     .iter()
                     .filter_map(|field| record[*field].as_str())
                     .any(|s| s.to_lowercase().contains(&query))
@@ -234,6 +234,15 @@ fn find_source(mut out: Value, scene: &Value, query: &Value, offset: usize) -> R
                 if let Some(m) = record["material"].as_str() {
                     out["materials"][m] = Value::Null;
                 }
+            } else if group == "instances" {
+                // Return the authored placement, without expanding every descendant.
+                let mut placement = json!({});
+                for field in ["prefab", "position", "rotation"] {
+                    if let Some(value) = record.get(field) {
+                        placement[field] = value.clone();
+                    }
+                }
+                out["instances"][key] = placement;
             } else {
                 out["materials"][key] = Value::Null;
             }

@@ -114,7 +114,7 @@ fn tools() -> Vec<Value> {
     );
     add(
         "inspect",
-        "Read a revision. Combine find (part/material name, shape, kind or color) with select. Up to 12 hits plus linked finishes and part counts.",
+        "Read a revision. Combine find (part/material/instance name, prefab, shape, kind or color) with select. Up to 12 hits plus linked finishes and part counts.",
         json!({"revision":rev,"select":select,"find":{"type":"string","minLength":1,"maxLength":80},"offset":{"type":"integer","minimum":0}}),
         &[],
     );
@@ -145,7 +145,7 @@ fn tools() -> Vec<Value> {
     "substeps":{"type":"array","maxItems":8,"items":{"type":"integer","minimum":1,"maximum":8}},
     "backends":{"type":"array","maxItems":2,"items":{"const":"native"}},
     "payloads":{"type":"array","maxItems":8,"items":{"type":"object","additionalProperties":{"type":"number","exclusiveMinimum":0}}}});
-    let retime = json!({"type":"object","description":"Search winningInputs for a winning action timing. One-based press and tick range. Hold defaults to one tick.","properties":timing,"required":["from","through"],"additionalProperties":false});
+    let retime = json!({"oneOf":[{"type":"string","const":"nearest","description":"Find the smallest winning shift of one existing action press. Preserve hold lengths, order and directions."},{"type":"object","description":"Search winningInputs for a winning action timing. One-based press and tick range. Hold defaults to one tick.","properties":timing,"required":["from","through"],"additionalProperties":false}]});
     timing.as_object_mut().unwrap().extend(json!({"scene":{"type":"object"},"revision":rev,"changes":changes,"inputs":inputs,"rule":{"type":"integer","minimum":0,"maximum":255}}).as_object().unwrap().clone());
     add("time_action","Find a winning press tick or target a fired rule across native substeps and payloads. Replace a one-based press or insert one when absent. Returns the midpoint replay of the widest common interval.",
         timing,&["inputs","from","through"]);
