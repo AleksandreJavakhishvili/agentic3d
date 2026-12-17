@@ -17,7 +17,28 @@ import { createHash } from 'node:crypto'
 const backend = process.env.BACKEND ?? 'cpu'
 if (!['cpu', 'metal'].includes(backend)) throw Error('Expected cpu or metal')
 const orbit = process.env.ORBIT === '1'
+const lamp = process.env.LAMP === '1'
+const samples = Number(process.env.SAMPLES ?? 8)
+if (lamp && orbit) throw Error('Choose a single scene')
+if (!Number.isInteger(samples) || samples < 1 || samples > 512) throw Error('Invalid sample count')
 function source() {
+  if (lamp) {
+    const model = JSON.parse(readFileSync(new URL('../../examples/assembly.json', import.meta.url)))
+    model.animation = {
+      duration: 1,
+      loop: false,
+      tracks: [
+        {
+          target: 'camera.eye',
+          keys: [
+            { time: 0, value: model.camera.eye },
+            { time: 1, value: [-16, -35, 14] },
+          ],
+        },
+      ],
+    }
+    return Buffer.from(JSON.stringify(model))
+  }
   const bytes = readFileSync(new URL('./scene.json', import.meta.url))
   if (!orbit) return bytes
   const scene = JSON.parse(bytes)
@@ -50,8 +71,14 @@ const sampleSeed = Number(process.env.SEED ?? 0)
 const config = { width, height, fps, referenceSamples: 512, referenceSeed: 7431 }
 const key = createHash('sha256').update(scene).update(JSON.stringify(config)).digest('hex')
 const cache = join(base, key)
-const output = join(base, ...(orbit ? ['orbit'] : []), ...(backend === 'metal' ? ['metal'] : []))
-const supported = ['raw', 'guided', 'robust', 'diffuse']
+const output = join(
+  base,
+  ...(samples === 8 ? [] : [String(samples) + 'spp']),
+  ...(lamp ? ['lamp'] : []),
+  ...(orbit ? ['orbit'] : []),
+  ...(backend === 'metal' ? ['metal'] : []),
+)
+const supported = ['raw', 'guided', 'robust', 'diffuse', 'smooth']
 const modes = process.argv.slice(3)
 if (modes.some((m) => !supported.includes(m))) throw Error('Unknown filter')
 if (!Number.isSafeInteger(sampleSeed) || sampleSeed < 0 || sampleSeed === config.referenceSeed)
@@ -129,10 +156,14 @@ function measure(data, reference, prior, metrics, disks) {
     if (disk) add(metrics[disk], square)
     if (prior) add(metrics.temporal, change)
     if (edge) add(metrics.edge, square)
+    else {
+      add(metrics.flat, square)
+      if (square > 3 * 32 ** 2) metrics.flat.large++
+    }
     const r = reference[p],
       g = reference[p + 1],
       b = reference[p + 2]
-    if (g > 85 && g - r > 45 && g - b > 12) add(metrics.mint, square)
+    if (!lamp && g > 85 && g - r > 45 && g - b > 12) add(metrics.mint, square)
   }
   return residual
 }
@@ -144,7 +175,13 @@ try {
   for (const mode of modes.length ? modes : supported) {
     const dir = join(output, String(sampleSeed), mode)
     mkdirSync(dir, { recursive: true })
-    const metrics = { all: score(), edge: score(), mint: score(), temporal: score() }
+    const metrics = {
+      all: score(),
+      edge: score(),
+      ...(lamp ? {} : { mint: score() }),
+      temporal: score(),
+      flat: { ...score(), large: 0 },
+    }
     if (orbit) Object.assign(metrics, { lens: score(), weight: score() })
     const interior = orbit ? createHash('sha256') : null
     let prior
@@ -164,7 +201,7 @@ try {
       times.push(
         render(path, time, {
           backend,
-          samples: 8,
+          samples,
           sampler: 'split',
           sampleSeed,
           denoise: mode === 'raw' ? false : mode,
@@ -180,16 +217,21 @@ try {
     for (const [region, { sse, count }] of Object.entries(metrics)) {
       if (!count) throw Error('Empty mask ' + region)
       row[region] = { pixels: count / 3, rmse: Math.sqrt(sse / count) }
+      if (region === 'flat') row[region].above32 = metrics.flat.large
     }
     if (interior) row.interiorSha256 = interior.digest('hex')
     rows[mode] = row
     console.error(mode, row)
   }
-  if (orbit && rows.guided && rows.diffuse && rows.guided.interiorSha256 !== rows.diffuse.interiorSha256)
-    throw Error('Diffuse filter changed glass or brass interiors')
+  if (orbit) {
+    const hashes = ['guided', 'diffuse', 'smooth']
+      .filter((m) => rows[m])
+      .map((m) => rows[m].interiorSha256)
+    if (new Set(hashes).size > 1) throw Error('Diffuse filter changed glass or brass interiors')
+  }
   writeFileSync(
     join(output, 'results-' + sampleSeed + '.json'),
-    JSON.stringify({ config, key, sampleSeed, backend, orbit, rows }, null, 2) + '\n',
+    JSON.stringify({ config, key, sampleSeed, samples, backend, orbit, lamp, rows }, null, 2) + '\n',
   )
 } finally {
   rmSync(home, { recursive: true, force: true })

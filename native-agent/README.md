@@ -1046,6 +1046,8 @@ Guided filtering uses the primary hit’s material, normal and depth. It adds 24
 
 For low-sample previews of matte characters and props, try `"sampler":"split","denoise":"diffuse","samples":8`. The native CPU and Metal tracers record how many primary rays hit each of two matte materials in a boundary pixel. At 2–16 samples the Rust filter uses that ratio to blend nearby colors, retaining some of the pixel's own shading. It falls back to the normal filtered pixel when either side lacks unmixed neighbors. The filter also uses estimated noise on matte surfaces. It works on independent frames, so there is no history buffer or required frame order. Fine surface detail can soften. See [motion results and limitations](../benchmarks/hop/README.md#full-motion-and-material-boundaries).
 
+For a smoother matte preview at 2–16 samples, use `"denoise":"smooth"`. This adds a variance-weighted pass across nearby surface samples. It costs extra time and can soften fine details. Outside that range it behaves like `diffuse`. See [paired frames and timings](../benchmarks/smooth/README.md).
+
 For isolated bright speckles on matte surfaces, try `"denoise":"robust"` with at least four samples. The native CPU renderer records diffuse path variance. Before guided filtering, Rust checks for an unusually bright, noisy pixel with at least five neighboring pixels of the same material at similar depth and orientation. It scales RGB together to keep hue. Glass, metal, grain and mixed coverage skip this extra step. Real concentrated light on a matte surface can also look like an outlier. Check fine caustics against a higher-sample unfiltered image before delivery. See the [comparison](../benchmarks/denoise/README.md#diffuse-outliers).
 
 

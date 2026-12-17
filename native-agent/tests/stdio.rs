@@ -652,7 +652,11 @@ fn jewelry_without_node() {
     args["denoise"] = json!("robust");
     let robust = cli("render", args.clone());
     args["denoise"] = json!("diffuse");
-    let diffuse = cli("render", args);
+    let diffuse = cli("render", args.clone());
+    args["denoise"] = json!("smooth");
+    let smooth = cli("render", args);
+    assert_eq!(smooth["denoise"], "smooth");
+    assert_eq!(raw["sampling"], smooth["sampling"]);
     assert_eq!(diffuse["denoise"], "diffuse");
     assert_eq!(raw["sampling"], diffuse["sampling"]);
     assert_eq!(robust["denoise"], "robust");

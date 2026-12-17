@@ -1,0 +1,65 @@
+{
+  "config": {
+    "width": 320,
+    "height": 240,
+    "fps": 30,
+    "referenceSamples": 512,
+    "referenceSeed": 7431
+  },
+  "key": "b9f78c6c07bf1570487ed8569a1bec76629b1025735a165781b66a80c6e1e8ca",
+  "sampleSeed": 89,
+  "samples": 16,
+  "backend": "cpu",
+  "orbit": false,
+  "lamp": false,
+  "rows": {
+    "smooth": {
+      "medianMs": 377.8054580000007,
+      "all": {
+        "pixels": 2380800,
+        "rmse": 4.772609529315178
+      },
+      "edge": {
+        "pixels": 37213,
+        "rmse": 9.159696713945916
+      },
+      "mint": {
+        "pixels": 7887,
+        "rmse": 8.526457504681453
+      },
+      "temporal": {
+        "pixels": 2304000,
+        "rmse": 2.684570647270283
+      },
+      "flat": {
+        "pixels": 2343587,
+        "rmse": 4.66982472573814,
+        "above32": 614
+      }
+    },
+    "diffuse": {
+      "medianMs": 111.4703329999993,
+      "all": {
+        "pixels": 2380800,
+        "rmse": 5.293854931295544
+      },
+      "edge": {
+        "pixels": 37213,
+        "rmse": 9.38515272828182
+      },
+      "mint": {
+        "pixels": 7887,
+        "rmse": 8.747752946149292
+      },
+      "temporal": {
+        "pixels": 2304000,
+        "rmse": 2.8102116204748446
+      },
+      "flat": {
+        "pixels": 2343587,
+        "rmse": 5.203007661610946,
+        "above32": 893
+      }
+    }
+  }
+}

@@ -56,7 +56,7 @@ pub fn develop(
 
     if denoise {
         let mut fine = vec![[0.0; 4]; pixels.len()];
-        let diffuse = options["denoise"] == "diffuse";
+        let diffuse = matches!(options["denoise"].as_str(), Some("diffuse" | "smooth"));
         if options["denoise"] == "robust" {
             outliers::suppress(&mut pixels, width as usize, guides.ok_or("Missing guides")?);
         }
@@ -65,7 +65,16 @@ pub fn develop(
         if guides.is_some() && (2..=16).contains(&samples) {
             // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
             filter(&pixels, &mut fine, width as usize, 4, diffuse, guides);
-            pixels = fine;
+            if options["denoise"] == "smooth" {
+                smooth_matte(
+                    &fine,
+                    &mut pixels,
+                    width as usize,
+                    guides.ok_or("Missing guides")?,
+                );
+            } else {
+                pixels = fine;
+            }
         }
     }
 
@@ -202,6 +211,52 @@ fn resolve_edge(src: &[[f32; 4]], guides: &[Guide], i: usize, width: usize) -> [
         }
     }
     result
+}
+
+// Recombine adjacent pixels after the strided passes. Restrict this final
+// pass to noisy matte surfaces and preserve subpixel coverage at boundaries.
+fn smooth_matte(src: &[[f32; 4]], dst: &mut [[f32; 4]], width: usize, guides: &[Guide]) {
+    let height = src.len() / width;
+    for (i, pixel) in dst.iter_mut().enumerate() {
+        *pixel = src[i];
+        let [a, b, c, z, id, variance] = guides[i];
+        if id <= 0. || variance <= 0. || pixel[3] < 2. {
+            continue;
+        }
+        let [r, g, b0, _] = src[i];
+        let (x, y) = (i % width, i / width);
+        let mut delta = [0.; 3];
+        let mut weight = 4.;
+        for ny in y.saturating_sub(1)..=(y + 1).min(height - 1) {
+            for nx in x.saturating_sub(1)..=(x + 1).min(width - 1) {
+                let j = ny * width + nx;
+                let [u, v, w, d, other, noise] = guides[j];
+                // ID 1 is the continuous analytic floor. At grazing angles
+                // adjacent floor pixels may be many pixel widths apart in depth.
+                if i == j
+                    || id != other
+                    || (id != 1. && (z - d).abs() > 4.)
+                    || a * u + b * v + c * w < 0.98
+                {
+                    continue;
+                }
+                let [nr, ng, nb, _] = src[j];
+                let diff = [nr - r, ng - g, nb - b0];
+                let error = diff[0] * diff[0] + diff[1] * diff[1] + diff[2] * diff[2];
+                let limit = ((variance + noise.min(variance)) * 0.12)
+                    .min((r * r + g * g + b0 * b0 + 0.01) * 0.08);
+                let spatial = if x == nx || y == ny { 2. } else { 1. };
+                let k = spatial * limit / (limit + error + 1e-12);
+                weight += k;
+                for ch in 0..3 {
+                    delta[ch] += k * diff[ch];
+                }
+            }
+        }
+        for ch in 0..3 {
+            pixel[ch] += delta[ch] / weight;
+        }
+    }
 }
 
 // Match denoise.ts: accumulate in double precision and round to f32 between passes.
@@ -438,6 +493,38 @@ mod tests {
             &[None]
         )
         .is_err());
+    }
+
+    #[test]
+    fn matte_reconstruction_preserves_edges_and_sample_counts() {
+        let pixels = [[0.4, 0.3, 0.2, 16.], [0.45, 0.35, 0.25, 8.]];
+        let surface = [0., 0., 1., 10., 2., 0.15];
+        let pass = |a, b| {
+            let mut out = [[0.; 4]; 2];
+            smooth_matte(&pixels, &mut out, 2, &[a, b]);
+            out
+        };
+        let out = pass(surface, surface);
+        assert!(out[0][0] > pixels[0][0] && out[1][0] < pixels[1][0]);
+        assert_eq!([out[0][3], out[1][3]], [16., 8.]);
+        for (index, value) in [(4, -2.), (4, 0.), (4, 3.), (3, 17.), (2, 0.5)] {
+            let mut other = surface;
+            other[index] = value;
+            assert_eq!(pass(surface, other), pixels);
+        }
+        let mut stable = surface;
+        stable[5] = 0.;
+        assert_eq!(pass(stable, surface)[0], pixels[0]);
+        for id in [-1., 0.] {
+            let mut excluded = surface;
+            excluded[4] = id;
+            assert_eq!(pass(excluded, excluded), pixels);
+        }
+        let mut floor = surface;
+        floor[4] = 1.;
+        let mut farther = floor;
+        farther[3] = 20.;
+        assert_ne!(pass(floor, farther), pixels);
     }
 
     #[test]
