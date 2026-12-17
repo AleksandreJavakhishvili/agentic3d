@@ -10,6 +10,10 @@ const cases = {
   glass: ['openwork', 'star0', 'star1', 'blush', '#ffc7df'],
 }
 export async function brief(mode) {
+  if (mode === 'library') {
+    const fixture = JSON.parse(readFileSync(new URL('../lamp/agentic3d/scene.json', import.meta.url)))
+    return { fixture, part: 'part5', shared: 'part10', color: '#496588' }
+  }
   const [file, part, shared, newId, color] = cases[mode] ?? cases.character
   const fixture = JSON.parse(readFileSync(new URL('../../examples/' + file + '.json', import.meta.url)))
   // Both Rust builds accept indexed meshes. Freeze only the four extrusions
@@ -33,6 +37,7 @@ export async function brief(mode) {
   return { fixture: JSON.parse(JSON.stringify(fixture)), part, shared, newId, color }
 }
 export function order(mode) {
+  if (mode === 'library') return ['shell', 'library', 'library', 'shell']
   if (mode === 'delivery') return ['prior', 'delivery', 'delivery', 'prior']
   if (mode === 'index') return ['compact', 'index', 'index', 'compact']
   if (mode === 'finish' || mode === 'glass') return ['baseline', 'copy', 'copy', 'baseline']
@@ -45,16 +50,30 @@ function prepare(mode, fixture) {
   if (!executable) throw Error('Set AGENTIC3D_BASELINE to the original binary')
   const scoped = mode === 'scoped'
   const home = mkdtempSync(join(tmpdir(), 'catalog-'))
-  run(home, 'replace', { base: 1, scene: fixture, label: 'Original', select: [] }, executable)
-  const names = scoped ? ['inspect', 'edit', 'export_glb', 'render', 'restore'] : []
+  const cold = ['shell', 'library'].includes(mode)
+  if (cold) writeFileSync(join(home, 'Lamp.json'), JSON.stringify(fixture))
+  else run(home, 'replace', { base: 1, scene: fixture, label: 'Original', select: [] }, executable)
+  const names = cold
+    ? ['inspect', 'replace', 'edit', 'render', 'export_glb']
+    : scoped
+      ? ['inspect', 'edit', 'export_glb', 'render', 'restore']
+      : []
+  const discovery =
+    cold || compare || mode === 'compact'
+      ? '--compact'
+      : ['index', 'prior', 'delivery'].includes(mode)
+        ? '--index'
+        : ''
+  const help = [discovery, ...names].filter(Boolean).join(' ')
   writeFileSync(
     join(home, 'studio'),
     `#!/bin/sh
 set -eu
 export AGENTIC3D_HOME="$(cd "$(dirname "$0")" && pwd)"
+${mode === 'library' ? 'export AGENTIC3D_LIBRARY="$AGENTIC3D_HOME"' : 'unset AGENTIC3D_LIBRARY'}
 case "$1" in
-  help) set -- help ${compare || mode === 'compact' ? '--compact' : ['index', 'prior', 'delivery'].includes(mode) ? '--index' : names.join(' ')} ;;
-  ${scoped ? names.join('|') : '*'}) ;;
+  help) set -- help ${help} ;;
+  ${scoped || cold ? names.join('|') : '*'}) ;;
   *) echo 'Unknown tool' >&2; exit 1 ;;
 esac
 status=0

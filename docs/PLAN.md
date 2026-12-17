@@ -1,6 +1,8 @@
 # Agentic3D implementation plan
 
-[Native saved projects](../native-agent/README.md#start-from-a-saved-project) support scoped discovery, digest checks and a first edit in the import transaction. Next, measure full agent sessions including project preparation and revisions.
+[Fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) now cover importing, editing, delivery and undo. The four-sample preview is visibly noisy. Compare low-sample lighting and denoising against a high-sample reference across multiple scenes.
+
+[Native saved projects](../native-agent/README.md#start-from-a-saved-project) support scoped discovery, digest checks and a first edit in the import transaction.
 
 [Offline Rust game packaging](DESKTOP.md#offline-rust-games-in-the-browser) shares the native session, replay validation, CPU viewport and GPU draw data with WebAssembly. Nine recorded games check platform parity, including [Signal Run](../examples/signal-run.json) with [nonblocking primitive sensors](../native-agent/README.md#inspect-a-shape-sensor). Hardware testing covers WebGPU and recovery after device loss. [Live recordings](DESKTOP.md#record-and-rewind-a-game) transfer between the Rust player, WebAssembly and headless replay. Broader sandbox support remains open.
 

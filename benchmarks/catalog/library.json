@@ -1,0 +1,94 @@
+[
+  {
+    "catalog": "shell",
+    "elapsedMs": 20705,
+    "model": "gpt-6.3-astra",
+    "calls": 3,
+    "records": 4,
+    "input": 46568,
+    "cached": 42679,
+    "uncached": 3889,
+    "output": 443,
+    "total": 47011,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 2,
+    "inspections": 0,
+    "errors": 0,
+    "libraryImport": false,
+    "artifacts": {
+      "glb": "092c4f1ad689da1e7df2333158c9c6942ac1fd1f586d5e301c81abda7428b514",
+      "png": "c39ad8b225cda485057b3c5bb977887da9e9dfb5714dfb968ebc5f428ec55c3b"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "library",
+    "elapsedMs": 17752,
+    "model": "gpt-6.3-astra",
+    "calls": 3,
+    "records": 4,
+    "input": 46655,
+    "cached": 42774,
+    "uncached": 3881,
+    "output": 400,
+    "total": 47055,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 3,
+    "inspections": 1,
+    "errors": 0,
+    "libraryImport": true,
+    "artifacts": {
+      "glb": "092c4f1ad689da1e7df2333158c9c6942ac1fd1f586d5e301c81abda7428b514",
+      "png": "c39ad8b225cda485057b3c5bb977887da9e9dfb5714dfb968ebc5f428ec55c3b"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "library",
+    "elapsedMs": 18002,
+    "model": "gpt-6.3-astra",
+    "calls": 3,
+    "records": 4,
+    "input": 46889,
+    "cached": 42802,
+    "uncached": 4087,
+    "output": 390,
+    "total": 47279,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 3,
+    "inspections": 1,
+    "errors": 0,
+    "libraryImport": true,
+    "artifacts": {
+      "glb": "092c4f1ad689da1e7df2333158c9c6942ac1fd1f586d5e301c81abda7428b514",
+      "png": "c39ad8b225cda485057b3c5bb977887da9e9dfb5714dfb968ebc5f428ec55c3b"
+    },
+    "passed": true
+  },
+  {
+    "catalog": "shell",
+    "elapsedMs": 17889,
+    "model": "gpt-6.3-astra",
+    "calls": 3,
+    "records": 4,
+    "input": 46726,
+    "cached": 42762,
+    "uncached": 3964,
+    "output": 424,
+    "total": 47150,
+    "effort": "medium",
+    "reasoning": 0,
+    "invocations": 2,
+    "inspections": 0,
+    "errors": 0,
+    "libraryImport": false,
+    "artifacts": {
+      "glb": "092c4f1ad689da1e7df2333158c9c6942ac1fd1f586d5e301c81abda7428b514",
+      "png": "c39ad8b225cda485057b3c5bb977887da9e9dfb5714dfb968ebc5f428ec55c3b"
+    },
+    "passed": true
+  }
+]

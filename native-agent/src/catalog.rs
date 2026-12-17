@@ -70,11 +70,20 @@ impl Catalog {
     // Generate signatures from the same scoped schemas used by dispatch. Never
     // expose a second, independently maintained set of argument names.
     pub fn cli_help(&self) -> Value {
-        if self.mode == Mode::Index {
+        let mut help = if self.mode == Mode::Index {
             self.index(true)
         } else {
             self.listing()
+        };
+        if self.mode != Mode::Index {
+            help["usage"] = json!("TOOL 'JSON' or pipe JSON to TOOL -");
         }
+        if std::env::var_os("AGENTIC3D_LIBRARY").is_some()
+            && self.available.iter().any(|op| op["name"] == "replace")
+        {
+            help["library"]=json!("Import ID.json directly with replace {base,label,scene:{library:ID,changes:{materials:{NAME:{color:HEX}}}},select:[],deliver:{width,height,samples}}. Changes optional.");
+        }
+        help
     }
 
     fn index(&self, cli: bool) -> Value {
@@ -140,7 +149,7 @@ impl Catalog {
             description.push_str("edit merges changes. For a local finish use changes.parts.ID.material={copyAs:newName,color:hex}.");
         }
         if cli {
-            return json!({"usage":"TOOL 'JSON'. Run commands directly, e.g. describe '{\"tool\":\"TOOL\",\"argument\":\"FIELD\"}' (argument optional).","commands":description});
+            return json!({"usage":"TOOL 'JSON' or pipe JSON to TOOL -. Run commands directly, e.g. describe '{\"tool\":\"TOOL\",\"argument\":\"FIELD\"}' (argument optional).","commands":description});
         }
         json!({"tools":[{"name":"invoke","description":description,
             "inputSchema":{"type":"object","properties":{"tool":{"type":"string","enum":names},"args":{"type":"object"}},"required":["tool"],"additionalProperties":false}},describe]})

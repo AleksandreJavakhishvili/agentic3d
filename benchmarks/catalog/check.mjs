@@ -19,25 +19,33 @@ function only(home, dir, file) {
 
 async function verify(home, fused) {
   const { fixture, part, shared, newId, color } = await brief(mode)
-  assert.deepEqual(run(home, 'inspect', { revision: 2 }).scene, fixture)
+  const cold = mode === 'library'
+  const revision = cold ? 2 : 3
+  const original = run(home, 'inspect', { revision: revision - 1 }).scene
   const expected = structuredClone(fixture)
-  expected.materials[newId] = { ...fixture.materials[fixture.parts[part].material], color }
-  expected.parts[part].material = newId
+  if (cold) {
+    assert.equal(readFileSync(join(home, 'Lamp.json'), 'utf8'), JSON.stringify(fixture))
+    expected.materials[fixture.parts[part].material].color = color
+  } else {
+    assert.deepEqual(original, fixture)
+    expected.materials[newId] = { ...fixture.materials[fixture.parts[part].material], color }
+    expected.parts[part].material = newId
+  }
   const current = run(home, 'inspect', {})
-  assert.equal(current.revision, 3)
+  assert.equal(current.revision, revision)
   assert.deepEqual(current.scene, expected)
   const asset = only(home, fused ? 'renders' : 'exports', 'model.glb')
   if (fused) {
     assert.deepEqual(JSON.parse(readFileSync(only(home, 'renders', 'scene.json'))), expected)
     const manifest = JSON.parse(readFileSync(only(home, 'renders', 'delivery.json')))
-    assert.equal(manifest.revision, 3)
+    assert.equal(manifest.revision, revision)
     for (const file of ['scene.json', 'render.png', 'model.glb']) {
       assert.equal(manifest.sha256[file], digest(only(home, 'renders', file)))
     }
   }
   const png = only(home, 'renders', 'render.png')
   const shot = JSON.parse(readFileSync(only(home, 'renders', 'shot.json')))
-  assert.equal(shot.revision, 3)
+  assert.equal(shot.revision, revision)
   assert.equal(shot.samples, 4)
   assert.deepEqual(shot.scene, expected)
   const image = PNG.sync.read(readFileSync(png))
@@ -57,12 +65,15 @@ async function verify(home, fused) {
   const temp = mkdtempSync(join(tmpdir(), 'catalog-check-'))
   try {
     cpSync(join(home, 'studio.sqlite'), join(temp, 'studio.sqlite'))
-    assert.equal(digest(run(temp, 'export_glb', { revision: 3 }).asset), digest(asset))
+    assert.equal(digest(run(temp, 'export_glb', { revision }).asset), digest(asset))
     assert.equal(
-      digest(run(temp, 'render', { revision: 3, width: 320, height: 240, samples: 4 }).png),
+      digest(run(temp, 'render', { revision, width: 320, height: 240, samples: 4 }).png),
       digest(png),
     )
-    assert.deepEqual(run(temp, 'restore', { base: 3, revision: 2, label: 'Undo' }).scene, fixture)
+    assert.deepEqual(
+      run(temp, 'restore', { base: revision, revision: revision - 1, label: 'Undo' }).scene,
+      original,
+    )
   } finally {
     rmSync(temp, { recursive: true, force: true })
   }
@@ -70,7 +81,7 @@ async function verify(home, fused) {
 }
 
 const args = process.argv.slice(2)
-const mode = ['--delivery', '--index', '--compact', '--finish', '--glass'].includes(args[0])
+const mode = ['--library', '--delivery', '--index', '--compact', '--finish', '--glass'].includes(args[0])
   ? args.shift().slice(2)
   : 'scoped'
 assert.equal(args.length, 8)
@@ -104,20 +115,29 @@ for (const catalog of order(mode)) {
     )
     assert.equal(
       wrapper.includes('set -- help --compact'),
-      ['compact', 'baseline', 'copy'].includes(catalog),
+      ['compact', 'baseline', 'copy', 'shell', 'library'].includes(catalog),
     )
     assert.equal(
       wrapper.includes('set -- help --index'),
       ['prior', 'delivery', 'index'].includes(catalog),
     )
     assert.equal(commands[0], 'help 0')
-    const fused = mode === 'delivery' && !commands.includes('render 0')
+    if (mode === 'library') {
+      assert.equal(wrapper.includes('export AGENTIC3D_LIBRARY='), catalog === 'library')
+      row.libraryImport = events.some(
+        (e) =>
+          e.type === 'response_item' &&
+          ['custom_tool_call', 'function_call'].includes(e.payload.type) &&
+          /library["']?\s*:\s*["']Lamp["']/.test(e.payload.input ?? e.payload.arguments ?? ''),
+      )
+    }
+    const fused = ['delivery', 'library'].includes(mode) && !commands.includes('render 0')
     if (mode === 'delivery') {
       row.fused = fused
       row.redundantExport = fused && commands.includes('export_glb 0')
     }
     assert.equal(commands.filter((c) => c === 'render 0').length, fused ? 0 : 1)
-    assert.equal(commands.filter((c) => c === 'edit 0').length, 1)
+    assert.equal(commands.filter((c) => c === (mode === 'library' ? 'replace 0' : 'edit 0')).length, 1)
     assert.equal(
       commands.filter((c) => c === 'export_glb 0').length,
       fused && !row.redundantExport ? 0 : 1,

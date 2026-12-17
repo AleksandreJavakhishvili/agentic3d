@@ -10,6 +10,10 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
+### Pipe a large request
+
+Use `agentic3d TOOL -` to read a JSON request from standard input. This avoids shell argument size limits. Commands that require arguments also accept a pipe without the dash. For example, `jq -c '{base:1,label:"Import",scene:.,select:[]}' examples/assembly.json | agentic3d replace` saves a scene in a fresh workspace. For commands that accept empty arguments, including `inspect`, use the dash explicitly so a bare command can return immediately. The standalone `compile_glb` command reads a raw scene.
+
 ### Start from a saved project
 
 For a fresh workspace, the host can make a directory of trusted, shareable scene files available to the Rust CLI and MCP server. Leave `AGENTIC3D_LIBRARY` unset to disable this feature. Agents with access to inspect or replace can read those projects. Use a dedicated absolute directory and keep unrelated JSON and secrets elsewhere.

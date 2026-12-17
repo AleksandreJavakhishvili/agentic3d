@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
     env, fs,
-    io::{self, BufRead, Read, Write},
+    io::{self, BufRead, IsTerminal, Read, Write},
     path::PathBuf,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -368,17 +368,36 @@ fn main() -> Result<(), String> {
             Ok(())
         }
         [cmd] | [cmd, _] => {
-            let input = match args.get(1).map(String::as_str) {
-                Some("-") => read_input(2 * MAX_SOURCE + 4096)?,
-                Some(raw) => raw.to_owned(),
-                None => "{}".to_owned(),
-            };
-            let args = serde_json::from_str::<Value>(&input).map_err(|e| e.to_string())?;
             let available = if cmd == "describe" {
                 Catalog::new(&["--compact".into()])?.available
             } else {
                 tools()
             };
+            // Only infer a pipe when an empty call cannot succeed. Commands
+            // such as inspect must still return immediately with inherited stdin.
+            let requires_args = available.iter().any(|op| {
+                let schema = &op["inputSchema"];
+                op["name"] == cmd.as_str()
+                    && (schema["required"]
+                        .as_array()
+                        .is_some_and(|keys| !keys.is_empty())
+                        || schema.get("oneOf").is_some())
+            });
+            let limit = 2 * MAX_SOURCE + 4096;
+            let input = match args.get(1).map(String::as_str) {
+                Some("-") => read_input(limit)?,
+                Some(raw) => raw.to_owned(),
+                None if requires_args && !io::stdin().is_terminal() => {
+                    let data = read_input(limit)?;
+                    if data.trim().is_empty() {
+                        "{}".to_owned()
+                    } else {
+                        data
+                    }
+                }
+                None => "{}".to_owned(),
+            };
+            let args = serde_json::from_str::<Value>(&input).map_err(|e| e.to_string())?;
             println!(
                 "{}",
                 call(&json!({"name":cmd,"arguments":args}), &available)?

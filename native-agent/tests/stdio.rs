@@ -3863,3 +3863,48 @@ fn library_paging_is_sorted_and_search_does_not_invent_a_revision() {
     assert!(found["materials"]["shell"].is_object());
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn required_cli_commands_accept_piped_json_without_a_dash() {
+    let home = workspace();
+    let source: Value = serde_json::from_str(SCENE).unwrap();
+    let request = json!({"base":1,"label":"Pipe","scene":source,"select":[]});
+    let saved: Value =
+        serde_json::from_str(&run(&home, &["replace"], &request.to_string())).unwrap();
+    assert_eq!(saved["revision"], 2);
+    let edit = json!({"base":2,"label":"Rename","changes":{"name":"Piped edit"},"select":[]});
+    let edited: Value = serde_json::from_str(&run(&home, &["edit"], &edit.to_string())).unwrap();
+    assert_eq!(edited["revision"], 3);
+    // Valid zero-argument reads must not silently consume inherited data.
+    let latest: Value =
+        serde_json::from_str(&run(&home, &["inspect"], r#"{"revision":2}"#)).unwrap();
+    assert_eq!(latest["scene"]["name"], "Piped edit");
+    let old: Value =
+        serde_json::from_str(&run(&home, &["inspect", "-"], r#"{"revision":2}"#)).unwrap();
+    assert_eq!(old["scene"], source);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn cli_pipe_and_library_hints_respect_tool_scope() {
+    let home = workspace();
+    let library = library_fixture(&home);
+    for flag in ["--compact", "--index"] {
+        let args = ["help", flag, "replace"];
+        let plain: Value = serde_json::from_str(&run(&home, &args, "")).unwrap();
+        assert!(plain["usage"].as_str().unwrap().contains("TOOL -"));
+        assert!(plain.get("library").is_none());
+        let enabled: Value =
+            serde_json::from_str(&run_with_library(&home, &args, "", Some(&library))).unwrap();
+        assert!(enabled["library"].as_str().unwrap().contains("library:ID"));
+        let scoped: Value = serde_json::from_str(&run_with_library(
+            &home,
+            &["help", flag, "inspect"],
+            "",
+            Some(&library),
+        ))
+        .unwrap();
+        assert!(scoped.get("library").is_none());
+    }
+    fs::remove_dir_all(home).unwrap();
+}

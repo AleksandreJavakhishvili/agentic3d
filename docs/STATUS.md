@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Eight fresh lamp sessions](../benchmarks/catalog/README.md#import-a-lamp-from-disk) exposed a CLI pipe failure. With stdin handling and help updated, failed calls fell from five to zero and total tokens fell 24.6% across rounds. The library had no clear token advantage over shell streaming. All eight outputs matched.
+
 [Saved project imports](../benchmarks/cost/README.md#saved-project-import) reduced serialized MCP traffic for a lamp color edit from 80,588 to 1,041 tokens with a host-provided project. A small assembly saved 8.7%. All three test pairs reproduced the same editable scene, GLB and PNG.
 
 [Native sweep bands](../benchmarks/cost/README.md#derive-sweep-placement) now preserve the shared surface through GLB and reconstruct complete CAD shells. Deriving placement saved 4,668 serialized request tokens across two desk lamp replacements. The explicit and derived versions produced byte-identical preview PNGs.

@@ -95,3 +95,28 @@ Both initial agents used deliver, looked up their outputs and exported the GLB a
 In the final round both pairs improved on elapsed time and total model tokens. Aggregate total tokens including cached input fell 23.4% and elapsed time fell 16.0%. Uncached input only fell from 6,712 to 6,541 tokens. Output fell from 917 to 846 tokens. These two pairs do not establish a general speed advantage or billed cost reduction. Compilation, fixture preparation, orchestration and verification are excluded.
 
 To repeat the final round, build the release GPU binary from 3563d82 separately, point AGENTIC3D_BASELINE at that executable and build the updated binary. Run `node benchmarks/catalog/setup.mjs delivery`, launch the four agents with the brief above, then pass `--delivery` and the four home and log pairs to `node benchmarks/catalog/check.mjs`. The first row records the development version before the receipt change.
+
+## Import a lamp from disk
+
+Eight fresh agents imported a 196,536-byte lamp and recolored a shared material. Both groups could use shell tools to stream the request without passing geometry through the model. One group could also use the Rust project library. Every delivery preserved all other scene fields, regenerated exactly and passed undo. The GLB and PNG hashes matched across both rounds. The four-sample image is visibly noisy.
+
+| Round | Library enabled | Total tokens | Uncached input | Output | Seconds | Failed CLI calls |
+|---|---|---:|---:|---:|---:|---:|
+| [Original](library-initial.json) | No | 131,012 | 8,168 | 1,010 | 44.391 | 3 |
+| Original | Yes | 118,981 | 8,157 | 977 | 41.534 | 2 |
+| [Updated](library.json) | No | 94,161 | 7,853 | 867 | 38.594 | 0 |
+| Updated | Yes | 94,334 | 7,968 | 790 | 35.754 | 0 |
+
+Each row sums two concurrent sessions. All four original agents piped JSON without the required dash, received a missing base error and retried. Neither library agent used the library. The updated CLI accepts implicit pipes for commands with required arguments, explains explicit stdin syntax and shows a library example when enabled. Both updated library agents used digest-pinned imports. All four updated agents succeeded on the first attempt.
+
+Across rounds, total model tokens fell 24.6%, uncached input fell 3.1% and summed elapsed time fell 13.5%. The changes were tested together. Within the updated round the library pair used 8.9% fewer output tokens and 0.2% more total tokens. One library agent was slower than its paired shell agent. The [large inline MCP savings](../cost/README.md#saved-project-import) do not carry over to agents that already stream files. This small test establishes no billing advantage.
+
+### Reproduce the import trial
+
+Build the Rust binary with `cargo build --manifest-path native-agent/Cargo.toml --locked --release --features gpu`. Run `node benchmarks/catalog/setup.mjs library`. It creates four temporary workspaces in shell, library, library, shell order. All receive the same minified lamp file, compact CLI help and permission to pipe JSON. The two library wrappers also set the library root. The first round used the executable from a7a501a. The second adds pipe handling and CLI guidance. Both use the same five scoped commands.
+
+Start four independent fresh sessions with the same model and effort. Substitute only the directory in this brief.
+
+> Work only in HOME_DIR. First run ./studio help there. Import Lamp.json into the fresh workspace (base 1) with the existing material used by part5 recolored to #496588 everywhere it is used. Preserve all other scene fields. Deliver one committed revision 2 with its editable scene, GLB and 320x240 PNG at 4 samples. Use only ./studio for project operations. You may use shell, jq or Python to read Lamp.json and pipe JSON, without changing the source. No wrapper inspection, repository access, direct DB access or other agents. Limit 10 studio calls and 180 seconds. Report revision and file paths briefly.
+
+Run `node benchmarks/catalog/check.mjs --library` with four alternating home and session-log pairs in setup order. Keep session logs private. The checker collects one complete task per log, checks the untouched source and exact saved scene, reads the GLB, verifies the delivery file hashes and PNG settings, regenerates the GLB and PNG in an isolated workspace, and restores the original revision. The library-use field detects literal references in agent commands, so verify indirect invocations separately. Totals include cached input and all retries. They exclude the coordinator, fixture preparation, compilation and independent verification. Runtime sums individual agent durations, which overlap. Cache reuse and shared machine load can affect results.

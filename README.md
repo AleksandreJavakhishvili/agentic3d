@@ -24,7 +24,7 @@ Times include the artists’ own checks. Total tokens include cached input and d
 
 ### Native agent discovery
 
-For large projects already on disk, enable the optional [Rust project library](native-agent/README.md#start-from-a-saved-project). An agent can inspect a material and import a pinned copy with its first edit. A [scripted desk lamp import](benchmarks/cost/README.md#saved-project-import) used 1,041 serialized MCP tokens versus 80,588 for sending the edited scene inline.
+For large projects already on disk, enable the optional [Rust project library](native-agent/README.md#start-from-a-saved-project). An agent can inspect a material and import a pinned copy with its first edit. A [scripted desk lamp import](benchmarks/cost/README.md#saved-project-import) used 1,041 serialized MCP tokens versus 80,588 for sending the edited scene inline. In [fresh CLI trials](benchmarks/catalog/README.md#import-a-lamp-from-disk), agents could already stream local files. The library pair used 0.2% more total model tokens than the shell pair.
 
 Use `agentic3d mcp --compact` for [on-demand argument schemas](native-agent/README.md#load-argument-details-on-demand). Three [scripted revisions](benchmarks/cost/README.md#tool-listing-plus-revision) used 22,815 serialized tokens with complete listings, 8,671 with compact listings and 4,005 with [indexed MCP](native-agent/README.md#index-all-commands), including schema lookups. Indexed mode groups operations under one client permission. In [four fresh CLI trials](benchmarks/catalog/README.md#compact-discovery-with-all-tools-available) on one character edit, the compact pair used 7.5% fewer total model tokens and took 7.8% longer. All four produced identical assets and passed undo checks.
 
