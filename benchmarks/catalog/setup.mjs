@@ -5,13 +5,14 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const cases = {
+  pendant: ['openwork', 'star0', 'star1', 'blush', '#ffc7df'],
   repair: ['carriage', 'payload', 'disk', 'enamel', '#338773'],
   character: ['beacon-steps', 'hood', 'gem', 'iris', '#758bff'],
   finish: ['assembly', 'stem', 'shade', 'lagoon', '#127c83'],
   shape: ['openwork', 'star0Seat', 'star1Seat', 'soloSeat'],
   glass: ['openwork', 'star0', 'star1', 'blush', '#ffc7df'],
 }
-export const isRepair = (mode) => mode === 'repair' || mode === 'missing'
+export const isRepair = (mode) => ['repair', 'missing', 'pendant'].includes(mode)
 export async function brief(mode) {
   if (mode === 'missing') mode = 'repair'
   if (mode === 'library') {
@@ -22,7 +23,7 @@ export async function brief(mode) {
   const fixture = JSON.parse(readFileSync(new URL('../../examples/' + file + '.json', import.meta.url)))
   // Both Rust builds accept indexed meshes. Freeze only the four extrusions
   // in their original normalized coordinates, retaining native diamond cuts.
-  if (['shape', 'review'].includes(mode)) fixture.shapes.brilliant.pavilionAngle ??= 40.75
+  if (['shape', 'review', 'pendant'].includes(mode)) fixture.shapes.brilliant.pavilionAngle ??= 40.75
   if (mode === 'glass') {
     const { tsImport } = await import('tsx/esm/api')
     const { evaluate } = await tsImport('../../src/sdk.ts', import.meta.url)
@@ -52,6 +53,15 @@ export function order(mode) {
 }
 export function draft(fixture, task) {
   const draft = structuredClone(fixture)
+  if (task === 'pendant') {
+    draft.materials.blush = { ...fixture.materials.ice, color: '#ffc7df' }
+    draft.parts.star0.material = 'blush'
+    draft.camera.span = 43
+    delete draft.parts.star7Seat
+    draft.shapes.brilliant.tableRatio = 0.57
+    draft.materials.gold.roughness = 0.65
+    return draft
+  }
   draft.materials.enamel = { ...draft.materials.blue, color: '#338773', roughness: 0.19 }
   draft.parts.payload.material = 'enamel'
   draft.animation.tracks[0].keys[1].value[0] = 23

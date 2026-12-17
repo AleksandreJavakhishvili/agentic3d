@@ -225,3 +225,35 @@ node benchmarks/catalog/check.mjs --missing HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOM
 ```
 
 The checker exits nonzero if an attempt fails, preserving the JSON report on stdout. The first two rounds compare 5d08247 against 595361c. The last two compare 595361c against d266017.
+
+## Repairing a pendant
+
+The [pendant brief](pendant.txt) repeats the missing-part test on jewelry. The draft drops a setting, widens the diamond table and roughens the gold. A private pink tint and tighter framing must survive. Each agent sees only its own CLI. Both builds offer selective restore. On this draft, the older build reports an incomplete comparison. The newer build lists the missing setting alongside the field changes.
+
+[First round](pendant.json) and [repeat](pendant-repeat.json) used four fresh medium-effort agents each, launched concurrently in prior, updated, updated, prior order. No human repairs. All eight generated identical PNG and GLB hashes and passed the source and undo checks. One prior attempt took 11 CLI calls, exceeding the ten-call limit. Its cost remains in every aggregate.
+
+| Measure across four attempts each | 595361c | d266017 |
+|---|---:|---:|
+| Within ten calls and three minutes | 3/4 | 4/4 |
+| Median total tokens including cached input | 130,429.5 | 63,196 |
+| Median elapsed seconds | 75.26 | 38.65 |
+| Median CLI calls | 10 | 4.5 |
+| Total uncached input | 31,004 | 31,076 |
+| Total output | 3,939 | 1,936 |
+| All tokens divided by passes | 170,141 | 63,376 |
+| All agent seconds divided by passes | 99.4 | 41.0 |
+
+Median total tokens fell 51.5% and median elapsed time fell 48.6%. The second round ran slower for both builds. Concurrent scheduling and caching affect these figures. Uncached input rose slightly overall, so these measurements do not establish a billing reduction. Reading the final replies separately, one prior agent and all four updated agents named the missing seat, cut change and roughness change. Only the over-budget prior agent named all three. This small study measures repair of an existing design. It does not assess original modeling, visual preference or performance against another engine.
+
+| Draft | Repaired |
+|---|---|
+| ![Matte gold draft](pendant-3.png) | ![Recovered setting, polished gold and restored cut](pendant-4.png) |
+
+These views use 512 × 384, 64 split samples and guided denoising outside the timed run. The timed deliverable uses 320 × 240 and four CPU samples. The checker validates the entire saved source, every part's exported vertex positions against revision 2, the restored seat material, private and shared glass, bundle checksums, image regeneration, GLB regeneration and undo. It scores delivery separately from the agent's written explanation.
+
+Build 595361c and d266017 with web export. Use the same four-agent procedure as the carriage test for each round, substituting the pendant brief.
+
+```sh
+AGENTIC3D_BASELINE=/absolute/path/to/prior node benchmarks/catalog/setup.mjs pendant
+node benchmarks/catalog/check.mjs --pendant HOME1 LOG1 HOME2 LOG2 HOME3 LOG3 HOME4 LOG4
+```

@@ -17,6 +17,10 @@ function only(home, dir, file) {
   return join(root, entries[0], file)
 }
 
+function vertices(model, id) {
+  return model.scene.getObjectByName(id).geometry.attributes.position.array
+}
+
 async function verify(home, fused, stage = 0) {
   const review = mode === 'review'
   const [width, height, samples] = review ? [640, 480, 8] : [320, 240, 4]
@@ -40,10 +44,16 @@ async function verify(home, fused, stage = 0) {
   if (isRepair(mode)) {
     assert.deepEqual(run(home, 'inspect', { revision: 2 }).scene, fixture)
     assert.deepEqual(original, draft(fixture, mode))
-    expected.materials.enamel = { ...fixture.materials.blue, color: '#338773', roughness: 0.19 }
-    expected.parts.payload.material = 'enamel'
-    expected.animation.tracks[0].keys[1].value[0] = 23
-    assert.equal(run(home, 'sample', { revision, time: 2 }).parts.sled.position[0], 23)
+    if (mode === 'pendant') {
+      expected.materials[newId] = { ...fixture.materials.ice, color }
+      expected.parts[part].material = newId
+      expected.camera.span = 43
+    } else {
+      expected.materials.enamel = { ...fixture.materials.blue, color: '#338773', roughness: 0.19 }
+      expected.parts.payload.material = 'enamel'
+      expected.animation.tracks[0].keys[1].value[0] = 23
+      assert.equal(run(home, 'sample', { revision, time: 2 }).parts.sled.position[0], 23)
+    }
   } else if (cold) {
     assert.equal(readFileSync(join(home, 'Lamp.json'), 'utf8'), JSON.stringify(fixture))
     expected.materials[fixture.parts[part].material].color = color
@@ -84,7 +94,9 @@ async function verify(home, fused, stage = 0) {
   const image = PNG.sync.read(readFileSync(png))
   assert.deepEqual([image.width, image.height], [width, height])
   const glb = await loadGlb(asset)
-  if (isRepair(mode)) {
+  if (mode === 'pendant') {
+    assert.equal(glb.scene.getObjectByName('star7Seat').material.name, 'gold')
+  } else if (isRepair(mode)) {
     const cap = glb.scene.getObjectByName('cap')
     assert.equal(cap.material.name, 'alloy')
     assert.deepEqual(cap.position.toArray(), [-8, 0, 25])
@@ -93,7 +105,7 @@ async function verify(home, fused, stage = 0) {
     const part = glb.scene.getObjectByName(id)
     const material = expected.parts[id].material
     assert.equal(part.material.name, material)
-    if (mode === 'glass') {
+    if (mode === 'glass' || mode === 'pendant') {
       assert.equal(part.material.ior, expected.materials[material].ior)
       assert.equal(part.material.transmission, 1)
     }
@@ -103,15 +115,20 @@ async function verify(home, fused, stage = 0) {
   const temp = mkdtempSync(join(tmpdir(), 'catalog-check-'))
   try {
     cpSync(join(home, 'studio.sqlite'), join(temp, 'studio.sqlite'))
+    if (mode === 'pendant') {
+      const reference = await loadGlb(run(temp, 'export_glb', { revision: 2 }).asset)
+      for (const id of Object.keys(fixture.parts)) {
+        assert.deepEqual(vertices(glb, id), vertices(reference, id), id)
+      }
+    }
     if (mode === 'shape' || stage) {
       const before = await loadGlb(run(temp, 'export_glb', { revision: revision - 1 }).asset)
       const originalSeat = fixture.parts[part].asset
       const seats = Object.keys(fixture.parts).filter((id) => fixture.parts[id].asset === originalSeat)
       assert.equal(seats.length, 12)
       for (const id of seats) {
-        const vertices = (model) => model.scene.getObjectByName(id).geometry.attributes.position.array
-        if (id === part) assert.notDeepEqual(vertices(glb), vertices(before))
-        else assert.deepEqual(vertices(glb), vertices(before))
+        if (id === part) assert.notDeepEqual(vertices(glb, id), vertices(before, id))
+        else assert.deepEqual(vertices(glb, id), vertices(before, id))
       }
     }
     assert.equal(digest(run(temp, 'export_glb', { revision }).asset), digest(asset))
@@ -129,6 +146,7 @@ async function verify(home, fused, stage = 0) {
 
 const args = process.argv.slice(2)
 const mode = [
+  '--pendant',
   '--missing',
   '--repair',
   '--review',
