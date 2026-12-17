@@ -188,7 +188,7 @@ fn tools() -> Vec<Value> {
     );
     let mut render = scene::render::schema(&rev, &changes);
     render["replay"] = replay;
-    add("render","Use settingsFrom to reuse a saved delivery request. CPU still with optional temporary changes. Set bundle for editable scene, PNG, GLB and manifest. motion.fps animates the GLB while time selects the PNG. MCP inline image defaults off for bundles, on otherwise.",render,&[]);
+    add("render","Render temporary changes. settingsFrom reuses saved options. bundle writes editable scene, PNG, GLB and manifest. MCP inline defaults on except for bundles.",render,&[]);
     add(
         "renders",
         "List saved PNGs and metrics for a revision, optionally including exact scene snapshots. compareTo takes a prior saved still revision and returns a magnified before/after crop of the strongest pixel changes.",

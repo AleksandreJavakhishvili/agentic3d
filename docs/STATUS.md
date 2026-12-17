@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-17
 
+[Native previews](../benchmarks/detail/README.md) saved 14 argument tokens per equivalent render and 22 including focused CLI help. On the paper cone the preset reduced image error but retained about 88% of the measured reference pigment signal.
+
 [Paired sampling](../benchmarks/paired/README.md) lowered unfiltered RGB error 2.5–6% at 16 samples per pixel. Character CLI timing was similar. The mode is opt-in on CPU and Metal.
 
 [Matte preview smoothing](../benchmarks/smooth/README.md) reduced character RGB error by 9.9% and temporal residual error by 4.5% at 16 samples. Both blind reviewers slightly preferred the character and tied the lamp. Glass and brass interior hashes stayed identical within CPU and Metal runs. Median CPU time increased from 94.39 to 96.90 ms. The filter is opt-in.

@@ -4922,3 +4922,43 @@ fn rebuild_animation_bundle_after_deleting_all_outputs() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn preview_expands_before_render_and_persists_concrete_options() {
+    let home = workspace();
+    let call = |name: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let manifest = |v: &Value| -> Value {
+        serde_json::from_slice(&fs::read(v["manifest"].as_str().unwrap()).unwrap()).unwrap()
+    };
+    let pixels = |v: &Value| fs::read(v["png"].as_str().unwrap()).unwrap();
+    let shortcut = call("render", json!({"preview":true}));
+    let original = pixels(&shortcut);
+    let explicit = call(
+        "render",
+        json!({"width":320,"height":240,"samples":16,"sampler":"paired","denoise":"smooth"}),
+    );
+    assert_eq!(original, pixels(&explicit));
+    let saved = call(
+        "replace",
+        json!({"base":1,"label":"Lamp","scene":serde_json::from_str::<Value>(SCENE).unwrap(),"deliver":{"preview":true,"width":120,"samples":3,"denoise":false}}),
+    );
+    let first = manifest(&saved);
+    let request = &first["request"];
+    assert!(request.get("preview").is_none());
+    assert_eq!(request["width"], 120);
+    assert_eq!(request["height"], 240);
+    assert_eq!(request["samples"], 3);
+    assert_eq!(request["denoise"], false);
+    assert_eq!(request["sampler"], "paired");
+    assert_eq!(first, manifest(&call("render", json!({"settingsFrom":2}))));
+    let revised = manifest(&call(
+        "render",
+        json!({"settingsFrom":2,"preview":true,"height":96}),
+    ));
+    assert_eq!(revised["request"]["width"], 320);
+    assert_eq!(revised["request"]["height"], 96);
+    assert_eq!(revised["request"]["denoise"], "smooth");
+    fs::remove_dir_all(home).unwrap();
+}

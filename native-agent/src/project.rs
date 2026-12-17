@@ -709,6 +709,34 @@ fn resolve_inputs(db: &Connection, revision: i64, args: &Value, field: &str) -> 
 // Only inherit output settings. Scene data, changes and the destination revision
 // always come from the new command. Never follow a chain of references.
 fn render_request(db: &Connection, args: &Value, save: bool) -> Result<Option<Value>> {
+    // Expand before inheriting settings so verification, preview promotion
+    // and persisted manifests all see the same concrete sampling options.
+    let expanded;
+    let args = if let Some(preview) = args.get("preview") {
+        let mut options = match preview.as_bool() {
+            Some(true) => {
+                json!({"width":320,"height":240,"samples":16,"sampler":"paired","denoise":"smooth"})
+            }
+            Some(false) => json!({}),
+            None => return Err("Invalid render option preview".into()),
+        };
+        for (key, value) in args.as_object().unwrap() {
+            if key != "preview" {
+                options[key] = value.clone();
+            }
+        }
+        if options.get("settingsFrom").is_none() {
+            return Ok(Some(if save {
+                scene::render::delivery_options(&options)?
+            } else {
+                options
+            }));
+        }
+        expanded = options;
+        &expanded
+    } else {
+        args
+    };
     let Some(id) = number(args, "settingsFrom")? else {
         return Ok(None);
     };
@@ -1310,7 +1338,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             .as_object()
             .is_some_and(|o| o.keys().all(|k| k == "product"));
         let inherited = render_request(&db, options, true)?;
-        let inherit_pose = inherited.is_none();
+        let inherit_pose = options.get("settingsFrom").is_none();
         let mut options = match inherited {
             Some(request) => request,
             None => scene::render::delivery_options(options)?,

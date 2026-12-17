@@ -10,6 +10,15 @@ native-agent/target/release/agentic3d compile_glb < examples/assembly.json
 
 Use the absolute executable path with no arguments for an MCP server. On Windows use the .exe suffix. Set `AGENTIC3D_HOME` to a writable directory. The default is `.local` under the working directory. Both interfaces create a unique directory under `exports` for each successful export and return a JSON receipt with the asset path, byte count, instances and distinct geometries. The server accepts one JSON-RPC message per line. Pass `{"source":"<scene JSON>","shot":false}` to `compile_glb`. The CLI reads the scene directly and always omits the shot.
 
+## Quick preview
+
+```sh
+native-agent/target/release/agentic3d render '{"preview":true}'
+native-agent/target/release/agentic3d render '{"preview":true,"denoise":false,"samples":64}'
+```
+
+Use the first command for composition and the second to inspect subtle texture. The [speaker comparison](../benchmarks/detail/README.md) shows how much grain smoothing removes. The shortcut sets 320×240, 16 samples, paired sampling and smooth denoising. Pass either dimension independently to override it. The same option works in a saved edit with `"deliver":{"preview":true}`. Explicit options take priority over preview settings, which take priority over settingsFrom. Bundles store the resolved options so a later preset change cannot change those requests.
+
 ## Render with Metal
 
 On macOS, install the Swift toolchain available through xcrun and build with the metal feature. The executable embeds the shader and calls Swift directly. The Rust CLI and MCP server default to CPU even with this feature enabled. Select Metal explicitly for stills, lighting comparisons and deliveries. The separate gpu feature controls real-time graphics.

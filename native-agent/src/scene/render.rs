@@ -189,10 +189,11 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     json!({
     "revision":revision,"settingsFrom":revision,"changes":changes,"time":{"type":"number","minimum":0},"freeze":{"type":"boolean"},
     "label":{"type":"string","minLength":1,"maxLength":64,"default":"Studio render"},
-    "verify":{"type":"object","required":["width","height","samples"],"description":"Lighting only. Recheck original and 1–6 alternatives at fixed preview exposures. alternatives defaults to 1."},
-    "winnerOnly":{"type":"boolean","description":"Lighting search returns just the selected shot."},
+    "verify":{"type":"object","required":["width","height","samples"],"description":"Lighting recheck at preview exposures. Original plus alternatives (1–6, default 1)."},
+    "winnerOnly":{"type":"boolean","description":"Return only the lighting winner."},
     "lighting":{"enum":["studio","camera-fill","fill-sweep"],"description":"Rank added panels with autoExposure. Returns winning renderId and ordered comparison."},
-    "variants":{"type":"array","minItems":2,"maxItems":8,"items":{"type":"object","properties":{"materials":{"type":"object"},"lights":{"type":"object"}},"additionalProperties":false},"description":"Compare existing finishes or lights at fixed exposure. {} is control. Max 4194304 total pixels."},
+    "variants":{"type":"array","minItems":2,"maxItems":8,"items":{"type":"object","properties":{"materials":{"type":"object"},"lights":{"type":"object"}},"additionalProperties":false},"description":"Compare finishes or lights at fixed exposure. Control {}. Max 4194304 pixels total."},
+    "preview":{"type":"boolean","description":"320x240, 16 samples, paired sampler, smooth denoise. Explicit fields win."},
     "width":dimension(800),"height":dimension(600),
     "samples":{"type":"integer","minimum":1,"maximum":512,"default":16},
     "sampleSeed":{"type":"integer","minimum":0,"maximum":65535,"default":0},
@@ -202,7 +203,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "adaptive":{"type":"boolean","default":false},
     "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
-    "motion":{"type":"object","description":"With bundle:true, animate the GLB from authored tracks. time selects only the PNG.","properties":{"fps":{"type":"integer","minimum":1,"maximum":240}},"additionalProperties":false},
+    "motion":{"type":"object","description":"Requires bundle. Animate GLB tracks. time selects PNG pose.","properties":{"fps":{"type":"integer","minimum":1,"maximum":240}},"additionalProperties":false},
     "ground":super::ground::schema(),"product":super::glb::product::schema(),"bundle":{"type":"boolean"},"inline":{"type":"boolean"},
     "denoise":{"enum":[false,true,"guided","robust","diffuse","smooth"],"default":false}
     })
@@ -270,9 +271,10 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
 }
 
 const DELIVERY_HINT: &str =
-    "deliver:{width,height,samples} also renders and exports. Use deliver.settingsFrom:N to reuse revision N’s saved bundle settings with optional overrides. Add deliver.motion:{fps:30} for animated GLB, deliver.time for PNG pose. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
+    "deliver:{preview:true} renders and exports at 320x240. Override width,height,samples as needed. Use deliver.settingsFrom:N to reuse revision N’s saved bundle settings with optional overrides. Add deliver.motion:{fps:30} for animated GLB, deliver.time for PNG pose. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
 const DELIVERY_KEYS: &[&str] = &[
     "settingsFrom",
+    "preview",
     "width",
     "height",
     "samples",
