@@ -3547,3 +3547,64 @@ fn verified_lighting_reuses_identical_quality_and_pins_subject() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn sweep_bands_derive_one_placement_and_reassemble_for_cad() {
+    let home = workspace();
+    let call = |tool, args| preview_call(&home, tool, args);
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["shapes"] = json!({"arc":{"kind":"sweep","path":[[1,0,0],[1,0,6],[1,0,12]],"radius":2,"caps":["round","flat"]}});
+    scene["parts"] = json!({
+        "a":{"shape":"procedural","asset":"arc","sweepSpans":[0,1],"material":"shell"},
+        "b":{"shape":"procedural","asset":"arc","sweepSpans":[1,2],"material":"base"}
+    });
+    let saved = call("replace", json!({"base":1,"scene":scene,"label":"Bands"}));
+    for id in ["a", "b"] {
+        let part = &saved["scene"]["parts"][id];
+        assert_eq!(part["position"], json!([1., 0., 5.]));
+        assert_eq!(part["dimensions"], json!([4., 4., 14.]));
+    }
+    for format in ["step", "stl"] {
+        let result = call("export_cad", json!({"format":format}));
+        assert_eq!(result["objects"], 1);
+        assert_eq!(result["solids"], 1);
+        assert_eq!(result["triangles"], 640);
+    }
+    for range in [json!([0, 0]), json!([0, 3]), json!([1, 0]), json!([-1, 1])] {
+        let result = mcp_results(
+            &home,
+            &[],
+            vec![mcp_call(
+                "edit",
+                json!({"base":2,"label":"bad","changes":{"parts":{"a":{"sweepSpans":range}}}}),
+            )],
+        );
+        assert_eq!(result[0]["isError"], true);
+    }
+    assert_eq!(call("inspect", json!({"select":[]}))["revision"], 2);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn only_selected_sweep_spans_collide() {
+    let home = workspace();
+    let mut scene: Value =
+        serde_json::from_str(include_str!("../../examples/ring-drop.json")).unwrap();
+    scene["generator"] = json!("assembly");
+    scene["parameters"] = json!({});
+    scene["shapes"] =
+        json!({"form":{"kind":"sweep","path":[[-5,0,0],[5,0,0],[15,0,0]],"radius":2}});
+    scene["parts"]["form"] =
+        json!({"shape":"procedural","asset":"form","sweepSpans":[1,2],"material":"surface"});
+    preview_call(
+        &home,
+        "replace",
+        json!({"base":1,"scene":scene,"label":"Partial tube"}),
+    );
+    // Both balls start over the full tube. Only the right half is solid.
+    let result = preview_call(&home, "simulate", json!({"steps":30,"stride":30}));
+    let motion = &result["frames"][1]["motion"];
+    assert_eq!(motion["through"]["velocityMmS"][2], -50.);
+    assert!(motion["rim"]["velocityMmS"][2].as_f64().unwrap() > 0.);
+    fs::remove_dir_all(home).unwrap();
+}

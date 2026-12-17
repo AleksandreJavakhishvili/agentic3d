@@ -22,6 +22,18 @@ const path = Array.from({ length: 32 }, (_, i) => {
 const loop = c.tube(finish, [...path, path[0]], 1)
 const line = Array.from({ length: 49 }, (_, i) => [i, 8, 0])
 const tube = c.tube(finish, line, 0.5, ['round', 'flat'])
+const accent = c.mat('stripe', '#015b6e')
+const bands = c.bandedTube(
+  line.slice(1).map((_, i) => (i >= 16 && i < 32 ? accent : finish)),
+  line,
+  0.5,
+  ['round', 'round'],
+)
+const loopBands = c.bandedTube(
+  path.map((_, i) => (i < 16 ? finish : accent)),
+  [...path, path[0]],
+  1,
+)
 const spatial = c.tube(
   finish,
   [
@@ -72,7 +84,13 @@ const cases = [
   ['large instance', { include: [anchor, loop, 'large'], maxDeviationMm: 0.15 }, []],
   ['open caps', { include: [anchor, tube], maxDeviationMm: 0.001 }, [tube]],
   ['spatial loop and elliptic cap', { include: [spatial, tapered], maxDeviationMm: 1e-8 }, []],
-  ['mixed', { exclude: ['large', spatial, tapered], maxDeviationMm: 0.15 }, [loop, tube]],
+  ['round bands', { include: [anchor, ...bands], maxDeviationMm: 0.001 }, bands],
+  ['closed seam', { include: loopBands, maxDeviationMm: 0.001 }, []],
+  [
+    'mixed',
+    { exclude: ['large', spatial, tapered, ...bands, ...loopBands], maxDeviationMm: 0.15 },
+    [loop, tube],
+  ],
 ]
 
 function near(actual, expected, tolerance, label) {

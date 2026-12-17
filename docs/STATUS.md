@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-15
 
+[Native sweep bands](../benchmarks/cost/README.md#derive-sweep-placement) now preserve the shared surface through GLB and reconstruct complete CAD shells. Deriving placement saved 4,668 serialized request tokens across two desk lamp replacements. The explicit and derived versions produced byte-identical preview PNGs.
+
 [Native headphone exports](../benchmarks/headphones/README.md#native-cli-export) now build curved tubes and reduce product geometry without Node. At 200 mm height, the larger GLB fell from 14.75 MB to 3.88 MB within 0.1 mm displacement. The largest fraction of canvas pixels changing by more than 10 levels in any channel across six browser comparisons was 0.432%.
 
 [Offline product delivery](../benchmarks/cost/README.md#package-an-approved-preview) now reuses an approved render for product-only changes. Allegra took 27 ms median to package versus 437 ms with another identical render. Offline Chrome tests checked both SDK and native exports, including turntable controls and byte-identical GLB downloads.

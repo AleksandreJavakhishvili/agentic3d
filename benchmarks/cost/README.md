@@ -17,6 +17,19 @@ Timing covers the winner-only request through receipt of the path. [Counts](rigs
 
 The first ring pair matched in every RGB channel. The lamp winners scored 99.987 and 99.978 with mean absolute channel difference 0.011 and peak 30 on a 0–255 scale. These preview results do not establish a visual preference. The native search supports final-quality checks below. Extra camera-fill refinement remains available in the full host.
 
+## Derive sweep placement
+
+Run `uv run --script benchmarks/cost/discovery.py bands` after a release build. The [serialized counts](bands.json) cover one MCP replacement with `select:[]` per input. Each reply used 21 tokens. The shorter request omits only position and dimensions on sweep bands whose original transforms came from the authored path.
+
+| Desk lamp | Bands | Explicit request | Derived request | Tokens saved |
+|---|---:|---:|---:|---:|
+| Original | 63 | 79,818 | 77,643 | 2,175 |
+| Revised | 69 | 85,150 | 82,657 | 2,493 |
+
+The [harness](bands.mjs) checks saved placement, validates the GLBs, compares indices, positions, normals and world matrices and requires byte-identical 192 × 128 preview PNGs at four samples. Those validation calls are outside the counts. These are two full replacements of existing projects. The 2.8% reduction measures serialized request traffic and says little about authoring time or model billing.
+
+[Revised lamp](../lamp/native-bands.png) rendered with the native CLI at 600 × 600, 192 progressive samples, robust denoising, filmic mapping and 1.45 EV. This separate illustration uses the derived placements.
+
 ## Package an approved preview
 
 Run `node benchmarks/cost/review.mjs /tmp/allegra.html` with a release CLI to repeat [four paired trials](review.json). Each trial starts with a fresh project and a 240 × 160 Allegra preview at 24 samples. The timer covers the CLI invocation that promotes the preview, commits the revision and writes the delivery. It excludes creating and reviewing the original preview. Pair order alternates.

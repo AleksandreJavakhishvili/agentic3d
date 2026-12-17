@@ -1,0 +1,39 @@
+{
+  "encoding": "o200k_base",
+  "agentic3d-explicit": {
+    "total": 79839,
+    "requests": [
+      79818
+    ],
+    "responses": [
+      21
+    ]
+  },
+  "agentic3d-derived": {
+    "total": 77664,
+    "requests": [
+      77643
+    ],
+    "responses": [
+      21
+    ]
+  },
+  "agentic3d-edit-explicit": {
+    "total": 85171,
+    "requests": [
+      85150
+    ],
+    "responses": [
+      21
+    ]
+  },
+  "agentic3d-edit-derived": {
+    "total": 82678,
+    "requests": [
+      82657
+    ],
+    "responses": [
+      21
+    ]
+  }
+}

@@ -67,6 +67,57 @@ fn transport(v: Vector, from: Vector, to: Vector) -> Vector {
 }
 
 impl Sweep {
+    pub(in crate::scene) fn spans(&self) -> usize {
+        self.path.len().saturating_sub(1)
+    }
+
+    // Slice after normalization and normal generation. A material boundary
+    // shares the exact original ring and never introduces an internal cap.
+    pub(in crate::scene) fn slice(
+        &self,
+        source: &Geometry,
+        [from, to]: [usize; 2],
+    ) -> Result<Geometry, String> {
+        let spans = self.spans();
+        if from >= to || to > spans {
+            return Err("Invalid sweep span range".into());
+        }
+        let stride = 6 * self.segments;
+        let cap = if source.indices.len() == spans * stride {
+            0
+        } else if self.caps[0] == Cap::Round {
+            stride * self.segments.div_ceil(4) - stride / 2
+        } else {
+            stride / 2
+        };
+        let start = if from == 0 { 0 } else { cap + from * stride };
+        let end = if to == spans {
+            source.indices.len()
+        } else {
+            cap + to * stride
+        };
+        if start == 0 && end == source.indices.len() {
+            return Ok(Geometry {
+                positions: source.positions.clone(),
+                normals: source.normals.clone(),
+                indices: source.indices.clone(),
+            });
+        }
+        let mut remap = vec![u32::MAX; source.positions.len()];
+        let mut mesh = Geometry::default();
+        mesh.indices.reserve(end - start);
+        for &index in &source.indices[start..end] {
+            let i = index as usize;
+            if remap[i] == u32::MAX {
+                remap[i] = mesh.positions.len() as u32;
+                mesh.positions.push(source.positions[i]);
+                mesh.normals.push(source.normals[i]);
+            }
+            mesh.indices.push(remap[i]);
+        }
+        Ok(mesh)
+    }
+
     fn sections(&self) -> Result<(Vec<Ring>, bool, f64), String> {
         let mut path = self.path.clone();
         let n = path.len();
@@ -168,7 +219,7 @@ impl Sweep {
         Ok((rings, closed, twist))
     }
 
-    pub(in crate::scene) fn geometry(&self) -> Result<Geometry, String> {
+    fn asset(&self) -> Result<Asset, String> {
         let (rings, closed, twist) = self.sections()?;
         let n = self.segments;
         let mut positions = Vec::new();
@@ -209,13 +260,21 @@ impl Sweep {
         for pair in loops.windows(2) {
             super::bridge(&mut indices, pair[0], pair[1]);
         }
-        let mut geometry = Asset {
+        Ok(Asset {
             positions,
             indices,
             normals: None,
             reference: None,
-        }
-        .geometry()?;
+        })
+    }
+
+    pub(in crate::scene) fn placement(&self) -> Result<(Vector, Vector), String> {
+        let bounds = self.asset()?.bounds()?;
+        Ok((add(bounds.min, bounds.extent, 0.5), bounds.extent))
+    }
+
+    pub(in crate::scene) fn geometry(&self) -> Result<Geometry, String> {
+        let mut geometry = self.asset()?.geometry()?;
         fill_normals(&mut geometry);
         Ok(geometry)
     }

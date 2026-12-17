@@ -418,11 +418,14 @@ impl Config {
                     world.set_contact_surface(i, &points, indices)?;
                 } else {
                     let geometry = match part.shape {
-                        Shape::Procedural => scene
-                            .shapes
-                            .get(asset)
-                            .ok_or("Missing contact shape")?
-                            .geometry()?,
+                        Shape::Procedural => {
+                            let profile = scene.shapes.get(asset).ok_or("Missing contact shape")?;
+                            let mesh = profile.geometry()?;
+                            match part.sweep_spans {
+                                Some(range) => profile.slice(&mesh, range)?,
+                                None => mesh,
+                            }
+                        }
                         _ => super::Geometry::new(part.shape),
                     };
                     world.set_contact_surface(i, &geometry.positions, &geometry.indices)?;

@@ -60,6 +60,66 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
             }
         }
     }
+    sweep_placements(scene)
+}
+
+// Expand omitted transforms into ordinary project fields at the authoring
+// boundary. A slice always uses the full sweep's bounds, including caps.
+fn sweep_placements(scene: &mut Value) -> Result<(), String> {
+    fn pending(part: &Value) -> Option<&str> {
+        if part["shape"] == "procedural"
+            && part.get("position").is_none()
+            && part.get("dimensions").is_none()
+        {
+            part["asset"].as_str()
+        } else {
+            None
+        }
+    }
+    let Some(shapes) = scene.get("shapes").and_then(Value::as_object) else {
+        return Ok(());
+    };
+    let mut placements = std::collections::BTreeMap::new();
+    let prefabs = scene
+        .get("prefabs")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|defs| defs.values());
+    for owner in std::iter::once(&*scene).chain(prefabs) {
+        let Some(parts) = owner["parts"].as_object() else {
+            continue;
+        };
+        for asset in parts.values().filter_map(pending) {
+            if placements.contains_key(asset) {
+                continue;
+            }
+            if let Some(value) = shapes.get(asset).filter(|v| v["kind"] == "sweep") {
+                if let Profile::Sweep(sweep) =
+                    Profile::deserialize(value).map_err(|e| e.to_string())?
+                {
+                    placements.insert(asset.to_owned(), sweep.placement()?);
+                }
+            }
+        }
+    }
+    if placements.is_empty() {
+        return Ok(());
+    }
+    let apply = |owner: &mut Value| {
+        let Some(parts) = owner.get_mut("parts").and_then(Value::as_object_mut) else {
+            return;
+        };
+        for part in parts.values_mut() {
+            if let Some((position, dimensions)) = pending(part).and_then(|s| placements.get(s)) {
+                part["position"] = json!(position);
+                part["dimensions"] = json!(dimensions);
+            }
+        }
+    };
+    apply(scene);
+    if let Some(defs) = scene.get_mut("prefabs").and_then(Value::as_object_mut) {
+        defs.values_mut().for_each(apply);
+    }
     Ok(())
 }
 
@@ -141,6 +201,12 @@ pub(super) enum Profile {
     RoundedBox(super::rounded_box::RoundedBox),
 }
 impl Profile {
+    pub(super) fn slice(&self, source: &Geometry, range: [usize; 2]) -> Result<Geometry, String> {
+        match self {
+            Self::Sweep(s) => s.slice(source, range),
+            _ => Err("Expected sweep for span range".into()),
+        }
+    }
     pub(super) fn geometry(&self) -> Result<Geometry, String> {
         match self {
             Self::Diamond(d) => d.geometry(),

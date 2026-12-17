@@ -230,6 +230,12 @@ struct Part {
     #[serde(default, deserialize_with = "present")]
     #[serde(skip_serializing_if = "Option::is_none")]
     asset: Option<String>,
+    #[serde(
+        default,
+        rename = "sweepSpans",
+        skip_serializing_if = "Option::is_none"
+    )]
+    sweep_spans: Option<[usize; 2]>,
     material: String,
     position: Vector,
     dimensions: Vector,
@@ -340,6 +346,9 @@ impl Scene {
         }
         validate_surfaces(&self.materials, &self.lights)?;
         for (name, p) in &self.parts {
+            if p.sweep_spans.is_some() && p.shape != Shape::Procedural {
+                return Err(format!("Expected sweep for {name}"));
+            }
             if p.shape == Shape::Mesh {
                 if !p
                     .asset
@@ -354,6 +363,12 @@ impl Scene {
                     .as_ref()
                     .and_then(|key| self.shapes.get(key))
                     .ok_or_else(|| format!("Missing procedural asset for {name}"))?;
+                if let Some([from, to]) = p.sweep_spans {
+                    if !matches!(profile,generators::Profile::Sweep(s) if from<to && to<=s.spans())
+                    {
+                        return Err(format!("Invalid sweep span range for {name}"));
+                    }
+                }
                 if let generators::Profile::Plate(plate) = profile {
                     if plate.size != p.dimensions {
                         return Err(format!("Plate dimensions must match size for {name}"));
@@ -579,10 +594,10 @@ impl Geometry {
     }
 }
 
-type Key<'a> = (Shape, Option<&'a str>);
+type Key<'a> = (Shape, Option<&'a str>, Option<[usize; 2]>);
 impl Part {
     fn key(&self) -> Key<'_> {
-        (self.shape, self.asset.as_deref())
+        (self.shape, self.asset.as_deref(), self.sweep_spans)
     }
 }
 
@@ -634,7 +649,7 @@ fn evaluate<'a>(scene: &'a Scene, source: Option<&'a Value>) -> Result<Frame<'a>
     let mut instances = Vec::with_capacity(scene.parts.len());
     if let Some(model) = generators::generate(scene)? {
         for (i, g) in model.meshes.into_iter().enumerate() {
-            meshes.insert((Shape::Generated(i), None), g.into());
+            meshes.insert((Shape::Generated(i), None, None), g.into());
         }
         for item in model.instances {
             if scene.parts.contains_key(&item.name) {
@@ -650,7 +665,7 @@ fn evaluate<'a>(scene: &'a Scene, source: Option<&'a Value>) -> Result<Frame<'a>
             }
             instances.push(Instance {
                 name: item.name.into(),
-                mesh: (Shape::Generated(item.mesh), None),
+                mesh: (Shape::Generated(item.mesh), None, None),
                 material,
                 pose: Pose {
                     origin: item.origin,
@@ -662,20 +677,32 @@ fn evaluate<'a>(scene: &'a Scene, source: Option<&'a Value>) -> Result<Frame<'a>
     }
     for (name, asset) in &scene.assets {
         meshes.insert(
-            (Shape::Mesh, Some(name.as_str())),
+            (Shape::Mesh, Some(name.as_str()), None),
             asset.geometry().map_err(|e| format!("Asset {name}: {e}"))?,
         );
     }
     for (name, shape) in &scene.shapes {
-        meshes.insert((Shape::Procedural, Some(name.as_str())), shape.geometry()?);
+        meshes.insert(
+            (Shape::Procedural, Some(name.as_str()), None),
+            shape.geometry()?,
+        );
     }
     let mut poses = BTreeMap::new();
     let mut append = |name: &'a String| -> Result<(), String> {
         let part = &scene.parts[name];
         let pose = world_pose(name, &scene.parts, &mut poses)?;
-        meshes
-            .entry(part.key())
-            .or_insert_with(|| Geometry::new(part.shape));
+        if let Some(range) = part.sweep_spans {
+            if !meshes.contains_key(&part.key()) {
+                let asset = part.asset.as_deref().ok_or("Missing sweep")?;
+                let original = &meshes[&(Shape::Procedural, Some(asset), None)];
+                let slice = scene.shapes[asset].slice(original, range)?;
+                meshes.insert(part.key(), slice);
+            }
+        } else {
+            meshes
+                .entry(part.key())
+                .or_insert_with(|| Geometry::new(part.shape));
+        }
         instances.push(Instance {
             name: name.as_str().into(),
             mesh: part.key(),

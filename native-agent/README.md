@@ -839,7 +839,29 @@ Use `audit_meshes` with optional `changes.assets` to preview replacements withou
 
 ## Round the edges of a box
 
-A `sweep` carries a circular or elliptical cross section along a 3D path, for example `{"kind":"sweep","path":[[0,0,0],[0,0,20],[8,0,28]],"radius":2,"caps":["round","flat"]}`. Use 2–128 path points, 6–96 segments (default 32) and either one radius or one pair of radii per point. Open ends default to flat caps. Repeat the first point to close a loop with circular radii and matching end sizes. The solver rejects sharp reversals, overly thick bends and spans that lack a separating plane. The part dimensions scale the resulting normalized mesh. This covers whole paths. Use the SDK for material slices along one path.
+A `sweep` carries a circular or elliptical cross section along a 3D path, for example `{"kind":"sweep","path":[[0,0,0],[0,0,20],[8,0,28]],"radius":2,"caps":["round","flat"]}`. Use 2–128 path points, 6–96 segments (default 32) and either one radius or one pair of radii per point. Open ends default to flat caps. Repeat the first point to close a loop with circular radii and matching end sizes. The solver rejects sharp reversals, overly thick bends and spans that lack a separating plane. The part dimensions scale the resulting normalized mesh.
+
+### Divide a sweep into material bands
+
+In a native project edit, replacement or preview, omit both `position` and `dimensions` on a new procedural sweep part to use the authored path in its parent's coordinate system. Rust measures the complete mesh including caps. It stores explicit transforms for SDK compatibility. Later path edits keep those saved transforms. Raw `compile_glb` input requires explicit transforms.
+
+Set `sweepSpans` to a half-open range of path intervals. The example below uses the first two intervals for insulation and the last for a connector. The join shares positions and normals without an internal cap. Omit the range or set it to null to use the whole sweep.
+
+```json
+{
+  "shapes": {
+    "lead": {"kind":"sweep","path":[[0,0,0],[0,0,8],[6,0,14],[14,0,14]],"radius":1,"caps":["round","flat"]}
+  },
+  "parts": {
+    "insulation":{"shape":"procedural","asset":"lead","sweepSpans":[0,2],"material":"base"},
+    "connector":{"shape":"procedural","asset":"lead","sweepSpans":[2,3],"material":"shell"}
+  }
+}
+```
+
+Use this object as `edit.changes` with the default lamp materials. Mesh contact surfaces collide only with the selected triangles. STEP and STL require all spans exactly once in one world pose. Filtering out a band by material rejects the incomplete shell. See the [desk lamp check](../benchmarks/cost/README.md#derive-sweep-placement).
+
+### Revolved and rounded shapes
 
 A `lathe` revolves a profile of 2–128 radius and height pairs around Z. Only endpoints may touch the axis. Open ends close to the axis automatically. For example, `{"kind":"lathe","profile":[[12,0],[10,4],[6,6]],"segments":96}` makes a tapered solid. Use 8–256 segments (default 96).
 

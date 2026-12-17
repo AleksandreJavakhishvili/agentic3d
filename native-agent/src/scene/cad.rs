@@ -2,14 +2,19 @@
 //! connected components. No boolean union or analytic surface fitting.
 mod shell;
 mod step;
+#[cfg(test)]
+mod tests;
 
 use super::{
     asset::{cross, unit},
-    evaluate, parse,
+    evaluate,
+    generators::Profile,
+    parse, Frame, Scene, Shape,
 };
 use serde_json::{json, Value};
 use shell::Shell;
 use std::{
+    collections::BTreeMap,
     fs,
     io::{BufWriter, Seek, SeekFrom, Write},
 };
@@ -32,6 +37,59 @@ fn stl(out: &mut impl Write, shell: &Shell) -> Result<()> {
     Ok(())
 }
 
+fn cad_frame<'a>(scene: &'a Scene, material: Option<&str>) -> Result<Frame<'a>> {
+    let mut frame = evaluate(scene, None)?;
+    frame
+        .instances
+        .retain(|p| material.is_none_or(|m| m == p.material));
+    if frame.instances.is_empty() {
+        return Err("No matching parts".into());
+    }
+
+    // Only selected bands at the same world transform can form a closed sweep.
+    let mut groups = BTreeMap::new();
+    for part in &frame.instances {
+        if let (Shape::Procedural, Some(asset), Some(range)) = part.mesh {
+            // Compare exactly, treating signed zeros alike.
+            let matrix =
+                part.pose
+                    .matrix(part.dimensions)
+                    .map(|v| if v == 0.0 { 0 } else { v.to_bits() });
+            groups
+                .entry((asset, matrix))
+                .or_insert_with(Vec::new)
+                .push(range);
+        }
+    }
+    for ((asset, _), mut ranges) in groups {
+        let Some(Profile::Sweep(sweep)) = scene.shapes.get(asset) else {
+            return Err(format!("Expected sweep for {asset}").into());
+        };
+        ranges.sort_unstable();
+        let mut cursor = 0;
+        for [start, end] in ranges {
+            if start != cursor || end <= start {
+                return Err(format!("Sweep {asset} has a gap or overlap at span {cursor}").into());
+            }
+            cursor = end;
+        }
+        if cursor != sweep.spans() {
+            return Err(format!("Incomplete sweep {asset}: select all spans in one pose").into());
+        }
+    }
+
+    // Keep the name and ordering of the band starting at zero.
+    frame.instances.retain_mut(|part| match part.mesh.2 {
+        Some([0, _]) => {
+            part.mesh.2 = None;
+            true
+        }
+        Some(_) => false,
+        None => true,
+    });
+    Ok(frame)
+}
+
 pub fn export(revision: i64, source: &Value, args: &Value) -> Result<Value> {
     let format = match args["format"].as_str() {
         Some(f @ ("step" | "stl")) => f,
@@ -42,19 +100,12 @@ pub fn export(revision: i64, source: &Value, args: &Value) -> Result<Value> {
         .map(|v| v.as_str().ok_or("Expected material name"))
         .transpose()?;
     let scene = parse(&source.to_string())?;
-    let frame = evaluate(&scene, None)?;
-    let selected = || {
-        frame
-            .instances
-            .iter()
-            .filter(|p| material.is_none_or(|m| m == p.material))
-    };
-    let objects = selected().count();
-    if objects == 0 {
-        return Err("No matching parts".into());
-    }
+    let frame = cad_frame(&scene, material)?;
+    let objects = frame.instances.len();
     let limit = if format == "step" { 200_000 } else { 1_000_000 };
-    if selected()
+    if frame
+        .instances
+        .iter()
         .map(|p| frame.meshes[&p.mesh].indices.len() / 3)
         .sum::<usize>()
         > limit
@@ -78,7 +129,7 @@ pub fn export(revision: i64, source: &Value, args: &Value) -> Result<Value> {
         }
         let mut triangles = 0u32;
         let mut solids = 0;
-        for part in selected() {
+        for part in &frame.instances {
             let mesh = &frame.meshes[&part.mesh];
             let points: Vec<_> = mesh
                 .positions
