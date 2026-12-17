@@ -4324,3 +4324,40 @@ fn local_shape_and_finish_resolve_before_shared_changes() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn verified_copy_receipts_exclude_unrelated_writes() {
+    let home = workspace();
+    let call = |cmd: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[cmd, "-"], &args.to_string())).unwrap()
+    };
+    let scene: Value = serde_json::from_str(include_str!("../../examples/openwork.json")).unwrap();
+    call(
+        "replace",
+        json!({"base":1,"label":"Original","scene":scene,"select":[]}),
+    );
+    let shape = json!({"asset":{"copyAs":"soloSeat","bevel":0.18}});
+    let saved = call(
+        "edit",
+        json!({"base":2,"label":"Edge","changes":{"parts":{"star0Seat":shape}},
+        "select":[],"deliver":{"width":64,"height":64,"samples":1}}),
+    );
+    assert_eq!(
+        saved["verifiedCopies"],
+        json!([{"part":"star0Seat","field":"asset","from":"seat","to":"soloSeat","overrides":{"bevel":0.18}}])
+    );
+    let local = json!({"asset":{"copyAs":"spot","cut":"oval"},"material":{"copyAs":"pink","color":"#ffc7df"}});
+    let saved = call(
+        "edit",
+        json!({"base":3,"label":"Gem","changes":{"parts":{"star0":local}},"select":[]}),
+    );
+    assert_eq!(saved["verifiedCopies"].as_array().unwrap().len(), 2);
+    let mixed = call(
+        "edit",
+        json!({"base":4,"label":"Additional","changes":{"parts":{
+        "star1Seat":{"asset":{"copyAs":"otherSeat","bevel":0.18},"position":[0,0,1]}
+    }},"select":[]}),
+    );
+    assert!(mixed.get("verifiedCopies").is_none());
+    fs::remove_dir_all(home).unwrap();
+}

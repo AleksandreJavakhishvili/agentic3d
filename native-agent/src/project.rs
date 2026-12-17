@@ -113,6 +113,46 @@ fn copy_references(scene: &mut Value, changes: &Value, field: &str, group: &str)
     Ok(())
 }
 
+// Independently reconstruct the allowed differences from the saved base.
+// Issue a receipt only when the full normalized candidate matches that result.
+fn copy_report(
+    mut base: Value,
+    candidate: &Value,
+    parts: &serde_json::Map<String, Value>,
+) -> Option<Value> {
+    let mut report = vec![];
+    for (id, patch) in parts {
+        for (field, group) in [("asset", "shapes"), ("material", "materials")] {
+            let Some(fields) = patch[field].as_object() else {
+                continue;
+            };
+            let name = fields.get("copyAs")?.as_str()?;
+            let from = base["parts"][id][field].as_str()?.to_owned();
+            let mut expected = base[group][&from].clone();
+            let mut changed = json!({});
+            for (key, value) in fields {
+                if key == "copyAs" || expected.get(key) == Some(value) {
+                    continue;
+                }
+                // Limit the receipt even when an override replaces a large array.
+                changed[key] = if value.is_number()
+                    || value.is_boolean()
+                    || value.as_str().is_some_and(|s| s.len() <= 80)
+                {
+                    value.clone()
+                } else {
+                    json!({"replaced":true})
+                };
+                expected[key] = value.clone();
+            }
+            base[group][name] = expected;
+            base["parts"][id][field] = json!(name);
+            report.push(json!({"part":id,"field":field,"from":from,"to":name,"overrides":changed}));
+        }
+    }
+    (!report.is_empty() && base == *candidate).then(|| Value::Array(report))
+}
+
 pub(crate) fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
     copy_references(&mut scene, changes, "material", "materials")?;
     copy_references(&mut scene, changes, "asset", "shapes")?;
@@ -734,6 +774,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if !(1..=120).contains(&label.encode_utf16().count()) {
         return Err("Expected a label of 1–120 characters".into());
     }
+    let mut copy_base = None;
     let mut imported = None;
     let mut picked = None;
     let mut scene = match name {
@@ -746,10 +787,21 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                 &json!({"assets":{(key):asset}}),
             )?
         }
-        "edit" => patch(
-            serde_json::from_str(&read(&db, Some(base))?.1)?,
-            &args["changes"],
-        )?,
+        "edit" => {
+            let changes = &args["changes"];
+            let source = read(&db, Some(base))?.1;
+            let candidate = patch(serde_json::from_str(&source)?, changes)?;
+            if changes.as_object().is_some_and(|c| c.len() == 1) {
+                if let Some(parts) = changes["parts"].as_object().filter(|p| {
+                    p.len() <= 32
+                        && p.values()
+                            .any(|part| part["asset"].is_object() || part["material"].is_object())
+                }) {
+                    copy_base = Some((source, parts));
+                }
+            }
+            candidate
+        }
         "replace" if args["scene"].get("library").is_some() => library::import(&args["scene"])?,
         "replace" if args["scene"].get("renderId").is_some() => {
             let mut pick = scene::render::Preview::load(base, &args["scene"])?;
@@ -774,6 +826,16 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         return Err("Scene exceeds 32 MB".into());
     }
     scene::counts(&source)?;
+    let report = match copy_base {
+        Some((original, parts)) => copy_report(serde_json::from_str(&original)?, &scene, parts),
+        None => None,
+    };
+    let finish = |mut receipt: Value| {
+        if let Some(report) = report {
+            receipt["verifiedCopies"] = report;
+        }
+        Ok(receipt)
+    };
     if let Some(options) = args.get("deliver") {
         let latest: i64 =
             db.query_row("SELECT max(revision) FROM revisions", [], |row| row.get(0))?;
@@ -799,7 +861,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             if let Some(fields) = fields {
                 receipt["fields"] = fields;
             }
-            return Ok(receipt);
+            return finish(receipt);
         }
         let reuse_pixels = options
             .as_object()
@@ -833,11 +895,11 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         if let Some(fields) = fields {
             receipt["fields"] = fields
         }
-        return Ok(receipt);
+        return finish(receipt);
     }
     let revision = commit(&db, base, label, &source, None)?;
     if let Some((name, triangles)) = imported {
         return Ok(json!({"revision":revision,"name":name,"triangles":triangles}));
     }
-    Ok(response(json!({"revision":revision}), scene, select))
+    finish(response(json!({"revision":revision}), scene, select))
 }

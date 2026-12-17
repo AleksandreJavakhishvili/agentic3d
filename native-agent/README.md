@@ -742,6 +742,22 @@ agent=native-agent/target/release/agentic3d
 
 Native commands accepting part changes also accept this shorthand for temporary previews. Saved projects contain ordinary named materials and part references. Generated geometry and prefab descendants need an authored part before they can use this operation. Combined `find` and `select` returns the normal search result plus `fields` for the requested JSON pointers. Both read the same revision.
 
+## Change one part without changing a shared shape
+
+The Openwork pendant uses the same extrusion for twelve gold settings. Start with a fresh project, then adjust one edge while preserving both contours and the other eleven settings.
+
+```sh
+export AGENTIC3D_HOME="$(mktemp -d)"
+agent=native-agent/target/release/agentic3d
+jq '{base:1,label:"Pendant",scene:.,select:[]}' examples/openwork.json | "$agent" replace -
+"$agent" inspect '{"find":"star0Seat","select":["/shapes/soloSeat"]}'
+"$agent" edit '{"base":2,"label":"Narrow bevel","changes":{"parts":{"star0Seat":{"asset":{"copyAs":"soloSeat","bevel":0.18}}}},"select":[],"deliver":{"width":320,"height":240,"samples":4}}'
+```
+
+In Rust, `shapePartCounts` counts top-level authored parts using each matched procedural shape. Prefab descendants are excluded. Rust and the SDK both accept `asset.copyAs` on an existing procedural part. Use a fresh shape ID, then override fields of the same shape kind. The copy reads the original revision even if the patch also edits the shared shape. Numeric updates in `changes.set` run last. Saved projects contain an ordinary shape and string asset reference.
+
+For edits confined to `changes.parts` with up to 32 parts, Rust can return `verifiedCopies`. It reconstructs each copy from the saved base, applies the listed overrides and links, and checks equality with the complete normalized candidate. A large override such as a contour is marked `{"replaced":true}`. An absent receipt makes no isolation claim. Save and delivery receipts cover the authored scene. Check the exported mesh separately for tessellation or visibility issues.
+
 ## Place and export a product
 
 Run the [lamp request](../examples/grounded-delivery.json) in a fresh workspace. It adds a floor, lowers the assembly 1 mm, verifies foot contact and meters the shade. The floor remains visible in the [render](../benchmarks/exposure/grounded-lamp.png) and editable source. The GLB contains five lamp parts scaled to 90 mm high and a four-second rotation.
