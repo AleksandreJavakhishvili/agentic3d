@@ -647,7 +647,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     }
     let db = open()?;
     if name == "renders" {
-        let (id, _) = read(&db, rev)?;
+        let (id, source) = read(&db, rev)?;
         let include = args
             .get("includeScene")
             .map(|v| v.as_bool().ok_or("Expected boolean includeScene"))
@@ -674,7 +674,28 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
                     Box::<dyn std::error::Error>::from(format!("No saved still at revision {rev}"))
                 })
             };
-            return scene::render::compare((prior, delivery(prior)?), (id, delivery(id)?));
+            let samples = number(args, "detailSamples")?;
+            if samples.is_some_and(|s| s > 128) {
+                return Err("Expected 1 to 128 detail samples".into());
+            }
+            return scene::render::compare(
+                (prior, delivery(prior)?),
+                (id, delivery(id)?),
+                samples,
+                |request| {
+                    let mut scenes = [
+                        serde_json::from_str(&read(&db, Some(prior))?.1)?,
+                        serde_json::from_str(&source)?,
+                    ];
+                    for scene in &mut scenes {
+                        pose("render", scene, request)?;
+                    }
+                    Ok(scenes)
+                },
+            );
+        }
+        if args.get("detailSamples").is_some() {
+            return Err("detailSamples requires compareTo".into());
         }
         return scene::render::list(id, include, committed(id)?.as_deref());
     }

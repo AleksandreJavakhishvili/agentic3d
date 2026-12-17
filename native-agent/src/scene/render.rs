@@ -395,6 +395,18 @@ fn trace(
     Ok((images, threads))
 }
 
+fn vertex_count(frame: &super::Frame<'_>) -> Result<usize, String> {
+    let vertices: usize = frame
+        .instances
+        .iter()
+        .map(|p| frame.meshes[&p.mesh].indices.len())
+        .sum();
+    if vertices > 12_000_000 {
+        return Err("Render exceeds four million triangles".into());
+    }
+    Ok(vertices)
+}
+
 pub fn run(
     revision: i64,
     mut source: Value,
@@ -451,14 +463,7 @@ pub fn run(
     };
     let mut variants = variants::prepare(&source, args, &options)?;
     let frame = evaluate(&scene, Some(&source))?;
-    let vertices: usize = frame
-        .instances
-        .iter()
-        .map(|p| frame.meshes[&p.mesh].indices.len())
-        .sum();
-    if vertices > 12_000_000 {
-        return Err("Render exceeds four million triangles".into());
-    }
+    let vertices = vertex_count(&frame)?;
     let meters = meter::prepare(
         &scene,
         &frame,

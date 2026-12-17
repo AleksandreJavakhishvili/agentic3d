@@ -4409,6 +4409,25 @@ fn compare_deliveries_checks_pixels_and_matches_the_saved_crop() {
         let src = 4 * ((y + i / 512 / 4) * 111 + x + i % 256 / 4);
         assert_eq!(pixel, &sources[(i % 512) / 256][src..src + 4]);
     }
+    let rerender = compare(json!({"compareTo":2,"detailSamples":2,"inline":false}));
+    assert_eq!(rerender["content"].as_array().unwrap().len(), 1);
+    let detail: Value =
+        serde_json::from_str(rerender["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(detail["crop"], receipt["crop"]);
+    assert_eq!(detail["detailSamples"], 2);
+    let sharp = decode(Path::new(detail["png"].as_str().unwrap()));
+    assert_eq!(sharp.len(), crop.len());
+    assert_ne!(sharp, crop);
+    assert_eq!(compare(json!({"detailSamples":2}))["isError"], true);
+    assert_eq!(
+        compare(json!({"compareTo":2,"detailSamples":129}))["isError"],
+        true
+    );
+    assert_eq!(
+        compare(json!({"compareTo":2,"detailSamples":0}))["isError"],
+        true
+    );
+    assert_eq!(fs::read_dir(home.join("renders")).unwrap().count(), 2);
     save(3, "#ffaabb", 2);
     let same = compare(json!({"compareTo":3}));
     assert_eq!(same["content"].as_array().unwrap().len(), 1);

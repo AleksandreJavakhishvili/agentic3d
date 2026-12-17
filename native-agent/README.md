@@ -89,6 +89,21 @@ Pass an empty object for render defaults. The same render options apply for labe
 
 File generation precedes the database write lock. The new revision and gallery link commit together. A stale base, invalid render or failed write leaves history unchanged. Competing saves can spend CPU rendering before a conflict is detected. A process killed before commit can leave unlisted files in the renders directory. Scoped MCP sessions exposing these write tools also permit their delivery option.
 
+### Compare saved stills
+
+When two revisions have still bundles, use the earlier revision as `compareTo`. Omit `revision` to use the current one. The two deliveries must use the same render request apart from their labels. For example, after the [two-step pendant revision](../benchmarks/catalog/README.md#two-deliveries-with-visual-review), run
+
+```sh
+"$agent" renders '{"revision":4,"compareTo":3}'
+"$agent" renders '{"revision":4,"compareTo":3,"detailSamples":16}'
+```
+
+The first command verifies both saved PNGs against their manifests, counts changed pixels across the frame and finds the 16 × 16 tile with the greatest sum of absolute channel differences. It returns a 64 × 64 crop around that tile, clamped at the borders. Coordinates start at the upper left. The earlier revision is on the left. Identical pixels return a zero count without an image. No rays are traced by default.
+
+`detailSamples` (1–128) retraces the same region at 256 × 256 per side from the saved scenes with CPU split sampling and guided denoising. This retains the sample seed and tone mapping. The reported count always describes the original saved pixels. Both modes write a comparison PNG to exports without creating revisions or adding gallery entries. MCP includes the image unless `inline:false`. Omit `includeScene` for comparisons.
+
+Camera movement, reflections, noisy highlights and widespread edits can move the strongest tile away from the edited object. Inspect the full shots for context and check scene receipts for the exact change. See the [comparison images](../benchmarks/denoise/README.md#reviewing-local-changes).
+
 ### Check a low-sample preview
 
 For quick CPU previews, set `sampler` to `progressive` and `denoise` to `guided`. Both options work with render and deliver. Keep the same seed when comparing finishes.
