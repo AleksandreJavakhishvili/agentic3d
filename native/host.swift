@@ -157,6 +157,46 @@ func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLCo
     return (output, guides)
 }
 
+// Retain only owned Metal resources. The scene Data may point at a Rust
+// packet that is immediately overwritten for the next material variant.
+private final class TraceCache {
+    static let shared = TraceCache()
+    private let lock = NSLock()
+    private var compiled: (source: String, pipeline: MTLComputePipelineState)?
+    private var geometry: (vertices: MTLBuffer, structure: MTLAccelerationStructure)?
+
+    func pipeline(_ source: String, device: MTLDevice) throws -> MTLComputePipelineState {
+        lock.lock()
+        defer { lock.unlock() }
+        if let compiled, compiled.pipeline.device.registryID == device.registryID,
+           compiled.source.utf8.elementsEqual(source.utf8) {
+            return compiled.pipeline
+        }
+        let library = try device.makeLibrary(source: source, options: nil)
+        guard let trace = library.makeFunction(name: "trace") else { throw HostError("Missing kernel 'trace'") }
+        let pipeline = try device.makeComputePipelineState(function: trace)
+        compiled = (source, pipeline)
+        return pipeline
+    }
+
+    func structure(_ scene: Scene, queue: MTLCommandQueue) throws -> (MTLAccelerationStructure, Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        let vertices = scene.vertices
+        if let geometry, geometry.vertices.device.registryID == queue.device.registryID,
+           geometry.vertices.length == vertices.length,
+           memcmp(geometry.vertices.contents(), vertices.contents(), vertices.length) == 0 {
+            return (geometry.structure, true)
+        }
+        geometry = nil
+        let structure = try buildGeometry(scene, queue: queue)
+        if vertices.length + structure.size <= 64 * 1024 * 1024 {
+            geometry = (vertices, structure)
+        }
+        return (structure, false)
+    }
+}
+
 func traceFrame(data: Data, source: String, pixels: UInt? = nil, guidesEnabled: Bool = false)
     throws -> (image: MTLBuffer, guides: MTLBuffer, imageBytes: Int, report: [String: Any]) {
     guard let device = MTLCreateSystemDefaultDevice(), device.supportsRaytracing,
@@ -166,17 +206,16 @@ func traceFrame(data: Data, source: String, pixels: UInt? = nil, guidesEnabled: 
         throw HostError("Output pixel count does not match scene dimensions")
     }
     let compileStart = ProcessInfo.processInfo.systemUptime
-    let library = try device.makeLibrary(source: source, options: nil)
-    guard let trace = library.makeFunction(name: "trace") else { throw HostError("Missing kernel 'trace'") }
-    let pipeline = try device.makeComputePipelineState(function: trace)
+    let pipeline = try TraceCache.shared.pipeline(source, device: device)
     let buildStart = ProcessInfo.processInfo.systemUptime
-    let structure = try buildGeometry(scene, queue: queue)
+    let (structure, reused) = try TraceCache.shared.structure(scene, queue: queue)
     let renderStart = ProcessInfo.processInfo.systemUptime
     let (image, guides) = try render(scene, structure: structure, pipeline: pipeline,
                                      queue: queue, guidesEnabled: guidesEnabled)
     let renderEnd = ProcessInfo.processInfo.systemUptime
     let report: [String: Any] = [
         "device": device.name,
+        "reusedGeometry": reused,
         "compileMs": (buildStart - compileStart) * 1000,
         "buildMs": (renderStart - buildStart) * 1000,
         "renderMs": (renderEnd - renderStart) * 1000,
@@ -211,7 +250,7 @@ public func agenticTraceMetal(
                 memcpy(out, frame.image.contents(), Int(pixels) * 16)
                 if let guides { memcpy(guides, frame.guides.contents(), Int(pixels) * 24) }
             }
-            return 1
+            return frame.report["reusedGeometry"] as? Bool == true ? 2 : 1
         } catch {
             if let errorBuffer, capacity > 0 {
                 let message = String(describing: error).utf8.prefix(Int(clamping: capacity - 1))

@@ -57,7 +57,7 @@ fn detail(
     let frame = super::evaluate(&scene, Some(&source))?;
     let count = super::vertex_count(&frame)?;
     let (mut packet, shading) = super::encode(&scene, &source, frame, count, &options, &[])?;
-    let (mut images, _) = super::trace(
+    let (mut images, ..) = super::trace(
         &mut packet,
         shading,
         &options,

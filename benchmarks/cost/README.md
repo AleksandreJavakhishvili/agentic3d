@@ -430,3 +430,17 @@ node --import tsx benchmarks/cost/action-search.mjs
 [Median wall times](meters-ms.json) include local MCP calls and gallery writes at 384 × 256 with 32 progressive samples, guided denoising and filmic tone mapping on Apple M5 Max CPU. File comparison runs outside timing. [Serialized messages](meters.json) cost 52.7% fewer o200k_base tokens across the three scenes. The study skips repeated settings and returns compact reports. Paths, IDs and elapsed times are normalized. Setup, tool listings, image review and model reasoning are excluded. Adding studies costs 52 tokens per full listing.
 
 After the native release build, run `uv run --script benchmarks/cost/discovery.py meters` from the repository root. Timings in milliseconds go to stderr and message counts to stdout.
+
+## Reusing Metal geometry
+
+The [six-color ring test](metal-reuse.mjs) uses 192 × 128 Metal previews at eight samples in a persistent native MCP session. The [raw timings and PNG hashes](metal-reuse.json) cover two sessions per build in prior, current, current, prior order. Each session includes one initial batch and five repeats. Timings measure client round trips through render and file publication. Hash checks happen outside the timer.
+
+| Apple M5 Max | d7d94ca | With reuse |
+|---|---:|---:|
+| Geometry builds on first six-color request | 6 | 1 |
+| Geometry builds per repeat | 6 | 0 |
+| Median repeated batch across ten calls | 145.29 ms | 126.55 ms |
+
+All six colors produced distinct PNGs. Every hash matched the corresponding prior output. Repeated batches took 12.9% less time on this machine. These results include both pipeline and geometry reuse. A fresh CLI invocation starts a new process. Moving vertices or changing their material IDs invalidates geometry reuse.
+
+Build both native releases with `--locked --features web-export,metal`. From studio run `AGENTIC3D_BASELINE=/absolute/path/to/prior node benchmarks/cost/metal-reuse.mjs`.

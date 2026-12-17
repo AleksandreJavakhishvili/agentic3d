@@ -323,18 +323,18 @@ fn trace(
     receipt: &Value,
     meters: &[Option<crate::display::meter::Meter>],
     exposures: &[f64],
-) -> Result<(Vec<crate::display::Image>, Option<u32>), String> {
+) -> Result<(Vec<crate::display::Image>, Option<u32>, usize), String> {
     let passes = exposures.len();
     let area = (options.width * options.height) as usize;
     let mut pixels = vec![[0f32; 4]; area * passes];
     let diffuse_variance = matches!(receipt["denoise"].as_str(), Some("robust" | "diffuse"));
     let mut guides = (diffuse_variance || receipt["denoise"] == "guided")
         .then(|| vec![Guide::default(); pixels.len()]);
-    let threads = if receipt["backend"] == "metal" {
+    let (threads, builds) = if receipt["backend"] == "metal" {
         #[cfg(all(feature = "metal", target_os = "macos"))]
         {
-            metal::render(packet, shading, area, &mut pixels, guides.as_deref_mut())?;
-            None
+            let builds = metal::render(packet, shading, area, &mut pixels, guides.as_deref_mut())?;
+            (None, builds)
         }
         #[cfg(not(all(feature = "metal", target_os = "macos")))]
         {
@@ -367,7 +367,7 @@ fn trace(
                 .to_owned());
         }
 
-        Some(threads)
+        (Some(threads), 1)
     };
     let develop = |raw, guide, ev| {
         crate::display::develop(
@@ -394,7 +394,7 @@ fn trace(
         }
         images
     };
-    Ok((images, threads))
+    Ok((images, threads, builds))
 }
 
 fn vertex_count(frame: &super::Frame<'_>) -> Result<usize, String> {
@@ -550,7 +550,7 @@ pub fn run(
         verify::Verification::prepare(args, &scene, &frame, &meters, variants.len())?;
     let (mut packet, shading) = encode(&scene, &source, frame, vertices, &options, &variants)?;
     let preview_count = variants.len().max(1);
-    let (mut images, mut threads) = trace(
+    let (mut images, mut threads, mut builds) = trace(
         &mut packet,
         shading,
         &options,
@@ -591,7 +591,8 @@ pub fn run(
                 .collect();
             drop(images);
             verify::repack(&mut packet, shading, preview_count, &indices, &options);
-            (images, threads) = trace(
+            let additional;
+            (images, threads, additional) = trace(
                 &mut packet,
                 shading,
                 &options,
@@ -599,6 +600,7 @@ pub fn run(
                 &[Some(plan.meter)],
                 &exposures,
             )?;
+            builds += additional;
             traces += indices.len();
         }
     }
@@ -697,7 +699,7 @@ pub fn run(
         "changes":{"exposure":source["exposure"]},"metering":shot["metering"]}));
     }
     if passes > 1 {
-        let mut result = json!({"revision":revision,"nativeTraces":traces,"bvhBuilds":if threads.is_none(){traces}else if traces>preview_count{2}else{1},"elapsedMs":start.elapsed().as_secs_f64()*1000.});
+        let mut result = json!({"revision":revision,"nativeTraces":traces,"bvhBuilds":builds,"elapsedMs":start.elapsed().as_secs_f64()*1000.});
         if !labels.is_empty() {
             if let Some(best) = preview_winner {
                 result["previewWinner"] = json!(best);

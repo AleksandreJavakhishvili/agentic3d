@@ -4054,7 +4054,7 @@ fn metal_guides_variants_verification_and_delivery_without_node() {
     let mut study = options.clone();
     study["variants"] = variants.clone();
     let result = call("render", study);
-    assert_eq!(result["bvhBuilds"], 2);
+    assert_eq!(result["bvhBuilds"], 1);
     assert_ne!(pixels(&result["shots"][0]), pixels(&result["shots"][1]));
     for i in 0..2 {
         let mut single = options.clone();
@@ -4068,7 +4068,7 @@ fn metal_guides_variants_verification_and_delivery_without_node() {
     options["verify"] = json!({"width":112,"height":96,"samples":9});
     let verified = call("render", options);
     assert_eq!(verified["nativeTraces"], 9);
-    assert_eq!(verified["bvhBuilds"], 9);
+    assert_eq!(verified["bvhBuilds"], 1);
     assert_eq!(verified["shots"].as_array().unwrap().len(), 2);
     fs::remove_dir_all(home).unwrap();
 }
@@ -4647,5 +4647,42 @@ fn restored_deleted_component_reappears_in_saved_diff() {
         call("inspect", json!({"compareTo":2}))["sceneDiff"]["added"],
         json!(["/parts/stem"])
     );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[cfg(all(feature = "metal", target_os = "macos"))]
+#[test]
+fn metal_reuses_matching_geometry_and_rebuilds_on_same_size_edits() {
+    let home = workspace();
+    let request = |changes: Value| {
+        mcp_call(
+            "render",
+            json!({
+                "backend":"metal","width":80,"height":64,"samples":4,"sampler":"split",
+                "inline":false,"changes":changes,
+                "variants":[{},{"materials":{"opal":{"color":"#22aaff"}}}]
+            }),
+        )
+    };
+    let moved = json!({"parts":{"stem":{"position":[4,0,-2.6]}}});
+    let requests = vec![
+        request(json!({})),
+        request(json!({"camera":{"span":26}})),
+        request(moved.clone()),
+        request(moved),
+        request(json!({})),
+    ];
+    let replies = mcp_results(&home, &[], requests);
+    assert_eq!(replies.len(), 5);
+    let mut frames = Vec::new();
+    for (reply, builds) in replies.iter().zip([1, 0, 1, 0, 1]) {
+        let result = mcp_payload(reply);
+        assert_eq!(result["bvhBuilds"], builds);
+        frames.push(fs::read(result["shots"][0]["png"].as_str().unwrap()).unwrap());
+    }
+    assert_ne!(frames[0], frames[1]);
+    assert_ne!(frames[0], frames[2]);
+    assert_eq!(frames[2], frames[3]);
+    assert_eq!(frames[0], frames[4]);
     fs::remove_dir_all(home).unwrap();
 }

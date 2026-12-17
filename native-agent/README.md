@@ -22,7 +22,7 @@ jq -c '{base:1,label:"Band",scene:.,select:[]}' examples/allegra.json | "$agent"
 "$agent" render '{"backend":"metal","sampler":"split","denoise":"guided","samples":12,"width":320,"height":240}'
 ```
 
-Metal currently rebuilds acceleration data for each variant. Compare [images, timings and reference differences](../benchmarks/denoise/README.md#metal-glass-comparison) before selecting a backend.
+The Metal host keeps one compiled pipeline and one geometry entry per process. A matching device and byte-identical vertex buffer allow [geometry reuse](../benchmarks/cost/README.md#reusing-metal-geometry) across variants and persistent MCP calls. Camera, lighting and shading buffers are refreshed. The host skips retention when the vertex buffer and acceleration structure together exceed 64 MiB. The batch receipt's `bvhBuilds` counts fresh builds, including verification passes. Compare [images, timings and reference differences](../benchmarks/denoise/README.md#metal-glass-comparison) before selecting a backend.
 
 ### Pipe a large request
 

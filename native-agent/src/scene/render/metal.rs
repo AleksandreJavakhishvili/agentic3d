@@ -34,11 +34,12 @@ pub(super) fn render(
     area: usize,
     pixels: &mut [[f32; 4]],
     mut guides: Option<&mut [Guide]>,
-) -> Result<(), String> {
+) -> Result<usize, String> {
     const _: () = assert!(std::mem::size_of::<Guide>() == 24);
     if guides.as_ref().is_some_and(|g| g.len() != pixels.len()) {
         return Err("Incomplete Metal guides".into());
     }
+    let mut builds = 0;
     let passes = pixels.len() / area;
     let stride = (packet.len() - shading) / passes;
     let (first, rest) = packet.split_at_mut(shading + stride);
@@ -71,11 +72,14 @@ pub(super) fn render(
             )
         };
         swap(first, rest);
-        if ok != 1 {
+        // Swift returns 1 for a fresh acceleration structure and 2 for reuse.
+        if ok == 1 {
+            builds += 1;
+        } else if ok != 2 {
             return Err(String::from_utf8_lossy(&error)
                 .trim_end_matches('\0')
                 .to_string());
         }
     }
-    Ok(())
+    Ok(builds)
 }
