@@ -143,6 +143,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
     "sampler":{"enum":["random","progressive"],"default":"random"},
     "adaptive":{"type":"boolean","default":false},
+    "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
     "bundle":{"type":"boolean"},"inline":{"type":"boolean"},
     "denoise":{"enum":[false,true,"guided"],"default":false}
@@ -229,7 +230,7 @@ pub fn run(
     if vertices > 12_000_000 {
         return Err("Render exceeds four million triangles".into());
     }
-    let meter = meter::prepare(
+    let meters = meter::prepare(
         &scene,
         &frame,
         options.width as usize,
@@ -280,7 +281,7 @@ pub fn run(
             .to_owned());
     }
     drop(packet);
-    let (bytes, report) = crate::display::develop(
+    let images = crate::display::develop(
         pixels,
         options.width,
         options.height,
@@ -288,28 +289,71 @@ pub fn run(
         scene.exposure,
         &receipt,
         guides.as_deref(),
-        meter.as_ref(),
+        &meters,
     )?;
-    receipt
-        .as_object_mut()
-        .unwrap()
-        .extend(report.as_object().unwrap().clone());
-    if let Some(info) = report.get("metering") {
-        source["exposure"] = info["exposure"].clone();
-    }
-    if let Some((_, _, manifest)) = &mut delivery {
-        if meter.is_some() || args.get("exposure").is_some() {
-            // Pin the final EV after replay/animation while preserving the editable tracks.
-            manifest["request"]["exposure"] = source["exposure"].clone();
-        }
-        if let Some(info) = report.get("metering") {
-            manifest["metering"] = info.clone();
-        }
-    }
-    receipt["threads"] = json!(threads);
-    receipt["elapsedMs"] = json!(start.elapsed().as_secs_f64() * 1000.);
-    receipt["revision"] = json!(revision);
     drop(guides);
+    drop(meters);
+    let study = args.get("meters").is_some();
+    let mut shots = Vec::new();
+    let mut published = Vec::new();
+    for (index, (bytes, report)) in images.into_iter().enumerate() {
+        let mut receipt = receipt.clone();
+        if study {
+            receipt["label"] = json!(format!("Exposure {}", index + 1));
+        }
+        receipt
+            .as_object_mut()
+            .unwrap()
+            .extend(report.as_object().unwrap().clone());
+        if let Some(info) = report.get("metering") {
+            source["exposure"] = info["exposure"].clone();
+        }
+        if let Some((_, _, manifest)) = &mut delivery {
+            if report.get("metering").is_some() || args.get("exposure").is_some() {
+                // Pin the final EV after replay/animation while preserving the editable tracks.
+                manifest["request"]["exposure"] = source["exposure"].clone();
+            }
+            if let Some(info) = report.get("metering") {
+                manifest["metering"] = info.clone();
+            }
+        }
+        receipt["threads"] = json!(threads);
+        receipt["elapsedMs"] = json!(start.elapsed().as_secs_f64() * 1000.);
+        receipt["revision"] = json!(revision);
+
+        let snapshot = if study { source.clone() } else { source.take() };
+        let result = publish(revision, snapshot, receipt, bytes, delivery.take(), args);
+        let (shot, dir) = match result {
+            Ok(pair) => pair,
+            Err(e) => {
+                for path in published {
+                    let _ = fs::remove_dir_all(path);
+                }
+                return Err(e);
+            }
+        };
+        if !study {
+            return Ok(shot);
+        }
+        published.push(dir);
+        shots.push(json!({"renderId":shot["renderId"],"png":shot["png"],
+        "changes":{"exposure":source["exposure"]},"metering":shot["metering"]}));
+    }
+    Ok(
+        json!({"revision":revision,"nativeTraces":1,"shots":shots,"elapsedMs":start.elapsed().as_secs_f64()*1000.}),
+    )
+}
+
+type Delivery = (Vec<u8>, Vec<u8>, Value);
+
+fn publish(
+    revision: i64,
+    source: Value,
+    mut receipt: Value,
+    bytes: Vec<u8>,
+    delivery: Option<Delivery>,
+    args: &Value,
+) -> Result<(Value, std::path::PathBuf), String> {
     let dir = crate::output_dir("renders", &format!("r{revision}")).map_err(|e| e.to_string())?;
     let png = dir.join("render.png");
     let mut shot = receipt.clone();
@@ -345,7 +389,7 @@ pub fn run(
     if args["bundle"] != true || args["inline"] == true {
         receipt["png"] = json!(png);
     }
-    Ok(receipt)
+    Ok((receipt, dir))
 }
 
 pub fn list(revision: i64, include_scene: bool) -> Result<Value, Box<dyn std::error::Error>> {

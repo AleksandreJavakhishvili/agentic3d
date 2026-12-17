@@ -4,6 +4,8 @@ pub mod meter;
 // Shared with the CPU bridge. Negative material IDs denote glass and metal.
 pub type Guide = [f32; 6];
 
+pub type Image = (Vec<u8>, Value);
+
 pub fn develop(
     mut pixels: Vec<[f32; 4]>,
     width: u32,
@@ -12,8 +14,8 @@ pub fn develop(
     exposure: f64,
     options: &Value,
     guides: Option<&[Guide]>,
-    meter: Option<&meter::Meter>,
-) -> Result<(Vec<u8>, Value), String> {
+    meters: &[Option<meter::Meter>],
+) -> Result<Vec<Image>, String> {
     if pixels.is_empty() || pixels.len() as u64 != u64::from(width) * u64::from(height) {
         return Err("Incomplete render".into());
     }
@@ -67,51 +69,57 @@ pub fn develop(
         };
         Ok([srgb(r)?, srgb(g)?, srgb(b)?])
     };
-    let (exposure, metering) = if let Some(meter) = meter {
-        if meter.mask.len() != pixels.len() {
-            return Err("Invalid exposure mask".into());
-        }
-        let (ev, report) = meter.choose(exposure, |ev, i| encode(pixels[i], factor(ev)))?;
-        (ev, Some(report))
-    } else {
-        (exposure, None)
-    };
-    let factor = factor(exposure);
-    let size = pixels.len() as f64;
-    let mut rgba = Vec::with_capacity(pixels.len() * 4);
-    let mut highlights = 0usize;
-    let mut shadows = 0usize;
-    let mut sum = 0.0;
-    for pixel in pixels {
-        let [r, g, b] = encode(pixel, factor)?;
-        rgba.extend_from_slice(&[r, g, b, 255]);
-        let peak = r.max(g).max(b);
-        highlights += usize::from(peak >= 254);
-        shadows += usize::from(peak <= 2);
-        sum += luma(r.into(), g.into(), b.into());
-    }
-    let mut info = json!({
-        "metrics": {
-            "width": width, "height": height, "meanLuma": sum / size,
-            "highlightFraction": highlights as f64 / size,
-            "shadowFraction": shadows as f64 / size,
-        },
-        "sampling": {
-            "minimum": minimum, "maximum": maximum,
-            "mean": total as f64 / size, "total": total,
-        },
-    });
-    if let Some(report) = metering {
-        info["metering"] = report;
-    }
-    let mut bytes = Vec::new();
-    let mut encoder = png::Encoder::new(&mut bytes, width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-    writer.write_image_data(&rgba).map_err(|e| e.to_string())?;
-    writer.finish().map_err(|e| e.to_string())?;
-    Ok((bytes, info))
+    // Each meter sees the same normalized, filtered radiance.
+    meters
+        .iter()
+        .map(|meter| {
+            let (exposure, metering) = if let Some(meter) = meter {
+                if meter.mask.len() != pixels.len() {
+                    return Err("Invalid exposure mask".into());
+                }
+                let (ev, report) = meter.choose(exposure, |ev, i| encode(pixels[i], factor(ev)))?;
+                (ev, Some(report))
+            } else {
+                (exposure, None)
+            };
+            let factor = factor(exposure);
+            let size = pixels.len() as f64;
+            let mut rgba = Vec::with_capacity(pixels.len() * 4);
+            let mut highlights = 0usize;
+            let mut shadows = 0usize;
+            let mut sum = 0.0;
+            for &pixel in &pixels {
+                let [r, g, b] = encode(pixel, factor)?;
+                rgba.extend_from_slice(&[r, g, b, 255]);
+                let peak = r.max(g).max(b);
+                highlights += usize::from(peak >= 254);
+                shadows += usize::from(peak <= 2);
+                sum += luma(r.into(), g.into(), b.into());
+            }
+            let mut info = json!({
+                "metrics": {
+                    "width": width, "height": height, "meanLuma": sum / size,
+                    "highlightFraction": highlights as f64 / size,
+                    "shadowFraction": shadows as f64 / size,
+                },
+                "sampling": {
+                    "minimum": minimum, "maximum": maximum,
+                    "mean": total as f64 / size, "total": total,
+                },
+            });
+            if let Some(report) = metering {
+                info["metering"] = report;
+            }
+            let mut bytes = Vec::new();
+            let mut encoder = png::Encoder::new(&mut bytes, width, height);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+            writer.write_image_data(&rgba).map_err(|e| e.to_string())?;
+            writer.finish().map_err(|e| e.to_string())?;
+            Ok((bytes, info))
+        })
+        .collect()
 }
 
 fn luma(r: f64, g: f64, b: f64) -> f64 {
@@ -281,7 +289,7 @@ mod tests {
             0.,
             &json!({}),
             Some(&[surface]),
-            None
+            &[None]
         )
         .is_err());
     }
@@ -330,7 +338,10 @@ mod tests {
             [1.0, 0.5, 0.1, 0.0],
             [10.0, 0.0, 0.0, 1.0],
         ];
-        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({}), None, None).unwrap();
+        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({}), None, &[None])
+            .unwrap()
+            .pop()
+            .unwrap();
         assert_eq!(
             decode(&png, 3, 1),
             [0, 0, 1, 255, 222, 189, 80, 255, 255, 0, 0, 255]
@@ -352,7 +363,10 @@ mod tests {
     fn filmic_uses_full_sample_sum_for_stopped_pixels() {
         let pixels = vec![[4.0, 2.0, 0.0, 1.0], [4.0, 2.0, 0.0, 4.0]];
         let options = json!({"toneMapping":"filmic","adaptive":true});
-        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options, None, None).unwrap();
+        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options, None, &[None])
+            .unwrap()
+            .pop()
+            .unwrap();
         assert_eq!(decode(&png, 1, 2), [215, 160, 39, 255, 215, 160, 39, 255]);
         assert_eq!(
             info["sampling"],
@@ -371,7 +385,10 @@ mod tests {
             [0.12, 0.0, 0.0, 4.0],
         ];
         let options = json!({"adaptive":true,"denoise":true});
-        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options, None, None).unwrap();
+        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options, None, &[None])
+            .unwrap()
+            .pop()
+            .unwrap();
         let rgba = decode(&png, 3, 2);
         assert_eq!(
             rgba.iter().step_by(4).copied().collect::<Vec<_>>(),
@@ -382,7 +399,7 @@ mod tests {
     #[test]
     fn rejects_incomplete_frames_invalid_counts_and_nonfinite_radiance() {
         let options = json!({"adaptive":true});
-        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options, None, None).unwrap_err();
+        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options, None, &[None]).unwrap_err();
         assert_eq!(render(vec![]), "Incomplete render");
         for count in [0.0, 1.5, 5.0, f32::NAN] {
             assert_eq!(

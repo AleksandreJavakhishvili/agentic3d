@@ -1,0 +1,75 @@
+{
+  "encoding": "o200k_base",
+  "allegraseparate": {
+    "total": 1170,
+    "requests": [
+      50,
+      52,
+      54,
+      54
+    ],
+    "responses": [
+      240,
+      240,
+      239,
+      241
+    ]
+  },
+  "allegrastudy": {
+    "total": 593,
+    "requests": [
+      65
+    ],
+    "responses": [
+      528
+    ]
+  },
+  "animationseparate": {
+    "total": 1158,
+    "requests": [
+      56,
+      58,
+      60,
+      60
+    ],
+    "responses": [
+      231,
+      231,
+      231,
+      231
+    ]
+  },
+  "animationstudy": {
+    "total": 559,
+    "requests": [
+      71
+    ],
+    "responses": [
+      488
+    ]
+  },
+  "porterseparate": {
+    "total": 1341,
+    "requests": [
+      82,
+      84,
+      86,
+      86
+    ],
+    "responses": [
+      251,
+      251,
+      250,
+      251
+    ]
+  },
+  "porterstudy": {
+    "total": 583,
+    "requests": [
+      97
+    ],
+    "responses": [
+      486
+    ]
+  }
+}

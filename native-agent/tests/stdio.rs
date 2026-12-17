@@ -1751,6 +1751,14 @@ fn metered_bundle_replays_with_fixed_exposure_without_changing_source() {
 fn invalid_meter_requests_leave_no_artifacts() {
     let home = workspace();
     for mut args in [
+        json!({"meters":[]}),
+        json!({"meters":[{},{},{},{},{},{},{},{},{}]}),
+        json!({"meters":[{},false]}),
+        json!({"meters":[{},{"objects":["missing"]}]}),
+        json!({"meters":[{}],"bundle":true}),
+        json!({"meters":[{}],"inline":true}),
+        json!({"meters":[{}],"autoExposure":true}),
+        json!({"meters":[{}],"exposure":1}),
         json!({"autoExposure":true,"exposure":1}),
         json!({"autoExposure":null}),
         json!({"exposure":9}),
@@ -1767,5 +1775,51 @@ fn invalid_meter_requests_leave_no_artifacts() {
         assert_eq!(reply["result"]["isError"], true, "{args}");
     }
     assert!(!home.join("renders").exists());
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn study_shares_radiance_and_matches_independent_gallery_shots() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}));
+    let meters = json!([{},{"objects":"auto"},{"objects":["shade"],"targetLuma":175},
+        {"region":{"x":0.25,"y":0.25,"width":0.5,"height":0.5},"targetLuma":100}]);
+    let base = json!({"width":96,"height":80,"samples":16,"sampler":"progressive","adaptive":true,
+        "denoise":"guided","toneMapping":"filmic","changes":{"exposure":-3.}});
+    let mut study = base.clone();
+    study["meters"] = meters.clone();
+    let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"render","arguments":study}});
+    let reply: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+    let content = reply["result"]["content"].as_array().unwrap();
+    assert_eq!(content.len(), 1);
+    let result: Value = serde_json::from_str(content[0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(result["nativeTraces"], 1);
+    assert_eq!(result["shots"].as_array().unwrap().len(), 4);
+    let gallery = call("renders", json!({"includeScene":true}));
+    assert_eq!(gallery.as_array().unwrap().len(), 4);
+    for (i, input) in meters.as_array().unwrap().iter().enumerate() {
+        let shot = &result["shots"][i];
+        let saved = gallery
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|v| v["id"] == shot["renderId"])
+            .unwrap();
+        assert_eq!(saved["scene"]["exposure"], shot["changes"]["exposure"]);
+        assert_eq!(shot["metering"]["initial"], -3.);
+        let mut args = base.clone();
+        args["autoExposure"] = input.clone();
+        let single = call("render", args);
+        assert_eq!(single["metering"], shot["metering"]);
+        assert_eq!(single["metrics"], saved["metrics"]);
+        assert_eq!(
+            fs::read(shot["png"].as_str().unwrap()).unwrap(),
+            fs::read(single["png"].as_str().unwrap()).unwrap()
+        );
+    }
+    assert_eq!(original, call("inspect", json!({})));
     fs::remove_dir_all(home).unwrap();
 }

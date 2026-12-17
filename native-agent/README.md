@@ -539,6 +539,18 @@ The renderer traces once, searches exposure on up to 8,192 selected pixels down 
 
 With `bundle:true`, the manifest records the metering report and pins `request.exposure` after animation or replay sampling. Reopening preserves the editable exposure tracks in `scene.json` and reproduces the chosen still without another search.
 
+## Compare exposures
+
+Use `render.meters` in the Rust CLI or MCP for the full host's `exposure_study` workflow. Try four looks in a single request.
+
+```sh
+"$agent" render '{"meters":[{},{"objects":"auto"},{"targetLuma":185},{"targetLuma":110}],"width":384,"height":256,"samples":32,"sampler":"progressive","toneMapping":"filmic","denoise":"guided"}'
+```
+
+Provide one to eight objects with the same fields as `autoExposure`. Each starts from the sampled frame's original exposure. The renderer validates all masks before tracing, filters once and writes a gallery entry per result. The combined output limit is 16,777,216 pixels. Omit `exposure`, `autoExposure`, `inline` and `bundle` for a study.
+
+The ordered `shots` array includes PNG paths, render IDs, metering reports and `changes.exposure` for edits. For a final delivery, replace `meters` with the chosen top-level `exposure` and set `bundle:true` on the same request. The explicit override applies after any animated exposure track. The study itself leaves the revision unchanged.
+
 ## Render a saved revision
 
 ![Copper and opal lamp rendered by the native CPU backend](lamp.png)

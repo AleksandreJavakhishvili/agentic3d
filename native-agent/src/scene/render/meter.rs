@@ -46,6 +46,46 @@ pub(super) fn prepare(
     width: usize,
     height: usize,
     args: &Value,
+) -> Result<Vec<Option<Meter>>, String> {
+    let Some(inputs) = args.get("meters") else {
+        return Ok(vec![single(scene, frame, width, height, args)?]);
+    };
+    if args.get("autoExposure").is_some()
+        || args.get("exposure").is_some()
+        || args["bundle"] == true
+        || args["inline"] == true
+    {
+        return Err("Use meters without autoExposure, exposure, bundle or inline images".into());
+    }
+    let inputs = inputs
+        .as_array()
+        .filter(|v| (1..=8).contains(&v.len()))
+        .ok_or("Expected 1–8 exposure meters")?;
+    // Bound retained masks and encoded PNGs together to one maximum-size frame.
+    if inputs.len() * width * height > 4096 * 4096 {
+        return Err(
+            "Reduce study dimensions or meter count to at most 16777216 total pixels".into(),
+        );
+    }
+    inputs
+        .iter()
+        .enumerate()
+        .map(|(index, input)| {
+            if !input.is_object() {
+                return Err(format!("Expected meters[{index}] object"));
+            }
+            single(scene, frame, width, height, &json!({"autoExposure":input}))
+                .map_err(|error| format!("meters[{index}] {error}"))
+        })
+        .collect()
+}
+
+fn single(
+    scene: &Scene,
+    frame: &Frame<'_>,
+    width: usize,
+    height: usize,
+    args: &Value,
 ) -> Result<Option<Meter>, String> {
     let Some(input) = args.get("autoExposure") else {
         return Ok(None);

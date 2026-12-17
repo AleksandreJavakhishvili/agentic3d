@@ -61,7 +61,7 @@
     ]
   },
   "allegraFindWithListing": {
-    "total": 5727,
+    "total": 5779,
     "requests": [
       6,
       11,
@@ -70,7 +70,7 @@
       28
     ],
     "responses": [
-      5465,
+      5517,
       57,
       36,
       38,
@@ -165,7 +165,7 @@
     ]
   },
   "beacon-stepsFindWithListing": {
-    "total": 6134,
+    "total": 6186,
     "requests": [
       6,
       11,
@@ -175,7 +175,7 @@
       28
     ],
     "responses": [
-      5465,
+      5517,
       70,
       35,
       37,
@@ -273,7 +273,7 @@
     ]
   },
   "porterFindWithListing": {
-    "total": 6055,
+    "total": 6107,
     "requests": [
       6,
       11,
@@ -283,7 +283,7 @@
       28
     ],
     "responses": [
-      5465,
+      5517,
       64,
       34,
       37,

@@ -5,27 +5,12 @@ import { readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { binary } from '../native-cli.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
-import { cwd, recordCalls, withMcp } from './client.mjs'
+import { cwd, normalize, recordCalls, withMcp } from './client.mjs'
 
 const readJson = (path) => JSON.parse(readFileSync(path))
 const example = (name) => readJson(join(cwd, 'examples', name + '.json'))
 const settings = { width: 128, height: 96, samples: 4, denoise: 'guided', sampler: 'progressive' }
 const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
-
-function normalize(messages) {
-  return messages.map((message, i) => {
-    if (i % 2 === 0) return message
-    const reply = JSON.parse(message)
-    const receipt = JSON.parse(reply.content[0].text)
-    for (const key of ['png', 'manifest', 'asset']) {
-      if (receipt[key]) receipt[key] = basename(receipt[key])
-    }
-    if (receipt.renderId) receipt.renderId = 'render-id'
-    if ('elapsedMs' in receipt) receipt.elapsedMs = 0
-    reply.content[0].text = JSON.stringify(receipt)
-    return JSON.stringify(reply)
-  })
-}
 
 function checkRender(messages, shot, inline) {
   const { content } = JSON.parse(messages[1])

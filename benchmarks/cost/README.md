@@ -39,12 +39,12 @@ The [native server](../../native-agent/README.md#limit-the-tools-for-a-session) 
 
 | Fresh MCP session | Full catalog | Scoped catalog |
 |---|---:|---:|
-| Allegra | 5,727 | 1,666 |
-| Beacon Steps | 6,134 | 3,091 |
-| Harbor Porter | 6,055 | 3,012 |
-| Total | 17,916 | 7,769 |
+| Allegra | 5,779 | 1,666 |
+| Beacon Steps | 6,186 | 3,091 |
+| Harbor Porter | 6,107 | 3,012 |
+| Total | 18,072 | 7,769 |
 
-The optional exposure controls add 225 tokens per full listing and leave these scoped lists unchanged. This 56.6% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
+The optional exposure controls add 277 tokens per full listing (225 for single shots and 52 for studies) and leave these scoped lists unchanged. This 57.0% reduction comes entirely from the listing. The benchmark knows the required tool set upfront. It excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tool descriptions may see very different savings. Tasks that need extra tools may require a restart.
 
 ## Native delivery in one call
 
@@ -235,3 +235,18 @@ npm run rigid:build
 cargo build --locked --release --manifest-path native-agent/Cargo.toml
 node --import tsx benchmarks/cost/action-search.mjs
 ```
+
+## Compare four exposures
+
+[Four metering options](meters.mjs) cover visible geometry, automatic backdrop exclusion and luma targets of 185 and 110. One persistent native MCP session per scene runs both workflows four times, alternating order. All PNG bytes and metering reports must match. Each workflow writes four gallery entries. Both omit inline images.
+
+| Scene | Separate calls, ms | One study, ms | Separate tokens | Study tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Allegra | 2,343.4 | 626.5 | 1,170 | 593 |
+| Animation at 1.25 s | 313.3 | 109.7 | 1,158 | 559 |
+| Porter replay | 413.7 | 136.2 | 1,341 | 583 |
+| Total tokens | | | 3,669 | 1,735 |
+
+[Median wall times](meters-ms.json) include local MCP calls and gallery writes at 384 × 256 with 32 progressive samples, guided denoising and filmic tone mapping on Apple M5 Max CPU. File comparison runs outside timing. [Serialized messages](meters.json) cost 52.7% fewer o200k_base tokens across the three scenes. The study skips repeated settings and returns compact reports. Paths, IDs and elapsed times are normalized. Setup, tool listings, image review and model reasoning are excluded. Adding studies costs 52 tokens per full listing.
+
+After the native release build, run `uv run --script benchmarks/cost/discovery.py meters` from the repository root. Timings in milliseconds go to stderr and message counts to stdout.

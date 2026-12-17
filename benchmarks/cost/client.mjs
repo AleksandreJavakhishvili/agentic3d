@@ -2,7 +2,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 export const cwd = fileURLToPath(new URL('../../', import.meta.url))
@@ -36,4 +36,21 @@ export function recordCalls(client, { includeSetup = false } = {}) {
     return JSON.parse(reply.content[0].text)
   }
   return { messages, call }
+}
+
+export function normalize(messages) {
+  return messages.map((message, i) => {
+    if (i % 2 === 0) return message
+    const reply = JSON.parse(message)
+    const result = JSON.parse(reply.content[0].text)
+    for (const receipt of [result, ...(result.shots ?? [])]) {
+      for (const key of ['png', 'manifest', 'asset']) {
+        if (receipt[key]) receipt[key] = basename(receipt[key])
+      }
+      if (receipt.renderId) receipt.renderId = 'render-id'
+      if ('elapsedMs' in receipt) receipt.elapsedMs = 0
+    }
+    reply.content[0].text = JSON.stringify(result)
+    return JSON.stringify(reply)
+  })
 }
