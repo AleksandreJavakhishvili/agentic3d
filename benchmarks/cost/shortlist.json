@@ -1,0 +1,75 @@
+{
+  "encoding": "o200k_base",
+  "assemblyshort": {
+    "total": 257,
+    "requests": [
+      75
+    ],
+    "responses": [
+      182
+    ]
+  },
+  "assemblyall": {
+    "total": 416,
+    "requests": [
+      75
+    ],
+    "responses": [
+      341
+    ]
+  },
+  "animationshort": {
+    "total": 264,
+    "requests": [
+      85
+    ],
+    "responses": [
+      179
+    ]
+  },
+  "animationall": {
+    "total": 422,
+    "requests": [
+      85
+    ],
+    "responses": [
+      337
+    ]
+  },
+  "openworkshort": {
+    "total": 257,
+    "requests": [
+      75
+    ],
+    "responses": [
+      182
+    ]
+  },
+  "openworkall": {
+    "total": 414,
+    "requests": [
+      75
+    ],
+    "responses": [
+      339
+    ]
+  },
+  "allegrashort": {
+    "total": 260,
+    "requests": [
+      75
+    ],
+    "responses": [
+      185
+    ]
+  },
+  "allegraall": {
+    "total": 420,
+    "requests": [
+      75
+    ],
+    "responses": [
+      345
+    ]
+  }
+}

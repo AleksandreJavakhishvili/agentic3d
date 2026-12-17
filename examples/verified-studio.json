@@ -1,0 +1,11 @@
+{
+  "lighting": "studio",
+  "width": 96,
+  "height": 64,
+  "samples": 4,
+  "sampler": "progressive",
+  "denoise": "guided",
+  "toneMapping": "filmic",
+  "autoExposure": { "objects": "auto" },
+  "verify": { "width": 240, "height": 160, "samples": 24, "alternatives": 2 }
+}

@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 
 pub struct Meter {
     pub ranked: bool,
+    pub fixed: bool,
     pub mask: Vec<u8>,
     pub excluded: Option<String>,
     pub target: f64,
@@ -76,6 +77,13 @@ impl Meter {
         initial: f64,
         pixel: impl Fn(f64, usize) -> Result<[u8; 3], String>,
     ) -> Result<(f64, Value), String> {
+        if self.fixed {
+            let selected = self.score(self.foreground(), |i| pixel(initial, i))?;
+            return Ok((
+                initial,
+                json!({"exposure":initial,"score":selected.value,"metrics":selected.metrics(),"excludedBackdrop":self.excluded,"fixed":true}),
+            ));
+        }
         let count = self.foreground().count();
         if count == 0 {
             return Err("No foreground pixels".into());
@@ -142,6 +150,7 @@ mod tests {
     fn meter(count: usize) -> Meter {
         Meter {
             ranked: false,
+            fixed: false,
             mask: vec![1; count],
             excluded: None,
             target: 145.,

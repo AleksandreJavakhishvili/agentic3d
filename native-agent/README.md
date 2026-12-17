@@ -692,6 +692,24 @@ Each candidate gets independent exposure optimization over the same visible fore
 
 Set `autoExposure` to an object to select a subject or region. Omit manual exposure, bundle, product, variants and meters. The combined limit is 4,194,304 pixels. Use `winnerOnly:true` to return just the selected shot and skip sheet composition. All candidates remain in the gallery. With a full response, `png` is the sheet, `winner` is a zero-based index, and `renderId` selects the winning frame. A chosen setup can also be [saved at higher resolution](#save-a-reviewed-preview).
 
+### Check the lighting at delivery quality
+
+Use [verified-studio.json](../examples/verified-studio.json) in place of studio-search.json above. It renders seven 96 × 64 previews at four samples, then compares the original lights and two highest-scoring additional setups at 240 × 160 and 24 samples. The selected PNG can be committed with `deliver:{}`.
+
+```json
+{
+  "lighting": "studio",
+  "width": 96, "height": 64, "samples": 4,
+  "verify": {"width": 240, "height": 160, "samples": 24, "alternatives": 2}
+}
+```
+
+Each finalist keeps its preview exposure. Both stages use the same subject selection, including the identity of any automatically excluded backdrop. The host recomputes visible pixels and scores at the requested dimensions. Matching width, height and sample count reuse the preview images. Otherwise the second batch reuses packed geometry and builds one more acceleration structure.
+
+Only finalists enter the gallery. They appear in preview order. `previewWinner` indexes the original preview list. Compare it with `shots[winner].previewIndex` to see whether the recommendation changed. With `winnerOnly:true`, use the top-level `previewIndex` instead. Indices start at zero.
+
+The option `alternatives` defaults to one. Pick up to six to check all the added studio setups. The original lights are always included. Each stage has its own combined limit of 4,194,304 pixels. A small shortlist can miss a setup that would score better at delivery quality.
+
 ## Compare exposures
 
 Use `render.meters` in the Rust CLI or MCP for the full host's `exposure_study` workflow. Try four looks in a single request.

@@ -5,6 +5,7 @@ mod preview;
 pub(crate) use preview::Preview;
 mod sheet;
 mod variants;
+mod verify;
 use super::{
     color, evaluate, parse,
     projection::{basis, fill_normals},
@@ -47,7 +48,7 @@ fn encode(
     vertices: usize,
     options: &Settings,
     variants: &[Value],
-) -> Result<Vec<u32>, String> {
+) -> Result<(Vec<u32>, usize), String> {
     let camera = &scene.camera.0;
     let lens = camera.aperture > 0.;
     let textured = !variants.is_empty() || scene.materials.values().any(|m| m.grain.is_some());
@@ -110,6 +111,7 @@ fn encode(
         }
     }
     data[9] = word(bottom);
+    let shading = data.len();
     if variants.is_empty() {
         encode_surfaces(&mut data, &scene.materials, &scene.lights, source, textured)?;
     } else {
@@ -125,7 +127,7 @@ fn encode(
             data.resize(data.len() + (panels - lights.len()) * 16, 0);
         }
     }
-    Ok(data)
+    Ok((data, shading))
 }
 
 fn encode_surfaces(
@@ -177,6 +179,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     json!({
     "revision":revision,"changes":changes,"time":{"type":"number","minimum":0},"freeze":{"type":"boolean"},
     "label":{"type":"string","minLength":1,"maxLength":64,"default":"Studio render"},
+    "verify":{"type":"object","required":["width","height","samples"],"description":"Lighting only. Recheck original and 1–6 alternatives at fixed preview exposures. alternatives defaults to 1."},
     "winnerOnly":{"type":"boolean","description":"Lighting search returns just the selected shot."},
     "lighting":{"enum":["studio","camera-fill"],"description":"Rank added panels with autoExposure. Returns winning renderId and ordered comparison."},
     "variants":{"type":"array","minItems":2,"maxItems":8,"items":{"type":"object","properties":{"materials":{"type":"object"},"lights":{"type":"object"}},"additionalProperties":false},"description":"Compare existing finishes or lights at fixed exposure. {} is control. Max 4194304 total pixels."},
@@ -280,6 +283,69 @@ pub fn delivery_options(value: &Value) -> Result<Value, String> {
     Ok(args)
 }
 
+fn trace(
+    packet: &[u32],
+    options: &Settings,
+    receipt: &Value,
+    meters: &[Option<crate::display::meter::Meter>],
+    exposures: &[f64],
+) -> Result<(Vec<crate::display::Image>, u32), String> {
+    let passes = exposures.len();
+    let area = (options.width * options.height) as usize;
+    let mut pixels = vec![[0f32; 4]; area * passes];
+    let mut guides = (receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
+    let mut error = [0u8; 256];
+    // SAFETY: the bridge checks the frame word count and output pixel count,
+    // writes four floats per pixel plus the checked optional guide stride, and joins every worker before returning.
+    let threads = unsafe {
+        trace_cpu(
+            packet.as_ptr(),
+            packet.len(),
+            pixels.as_mut_ptr().cast(),
+            pixels.len(),
+            passes,
+            guides
+                .as_mut()
+                .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
+            std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
+            error.as_mut_ptr(),
+            error.len(),
+        )
+    };
+    if threads == 0 {
+        return Err(String::from_utf8_lossy(&error)
+            .trim_end_matches('\0')
+            .to_owned());
+    }
+
+    let develop = |raw, guide, ev| {
+        crate::display::develop(
+            raw,
+            options.width,
+            options.height,
+            options.samples,
+            ev,
+            receipt,
+            guide,
+            meters,
+        )
+    };
+    let images = if passes == 1 {
+        develop(pixels, guides.as_deref(), exposures[0])?
+    } else {
+        let mut images = Vec::with_capacity(passes);
+        for (i, chunk) in pixels.chunks_exact(area).enumerate() {
+            images.extend(develop(
+                chunk.to_vec(),
+                guides.as_ref().map(|g| &g[i * area..(i + 1) * area]),
+                exposures[i],
+            )?);
+        }
+        images
+    };
+    Ok((images, threads))
+}
+
 pub fn run(
     revision: i64,
     mut source: Value,
@@ -293,7 +359,7 @@ pub fn run(
     if args.get("product").is_some() && project.is_none() {
         return Err("Product requires bundle:true".into());
     }
-    let (options, mut receipt) = settings(args)?;
+    let (mut options, mut receipt) = settings(args)?;
     if let Some(ev) = args.get("exposure") {
         source["exposure"] = ev.clone();
     }
@@ -409,68 +475,69 @@ pub fn run(
     if let Some(info) = replay {
         receipt["replay"] = info;
     }
-    let packet = encode(&scene, &source, frame, vertices, &options, &variants)?;
-    let passes = variants.len().max(1);
-    let area = (options.width * options.height) as usize;
-    let mut pixels = vec![[0f32; 4]; area * passes];
-    let mut guides = (receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
-    let mut error = [0u8; 256];
-    // SAFETY: the bridge checks the frame word count and output pixel count,
-    // writes four floats per pixel plus the checked optional guide stride, and joins every worker before returning.
-    let threads = unsafe {
-        trace_cpu(
-            packet.as_ptr(),
-            packet.len(),
-            pixels.as_mut_ptr().cast(),
-            pixels.len(),
-            passes,
-            guides
-                .as_mut()
-                .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
-            std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
-            error.as_mut_ptr(),
-            error.len(),
-        )
-    };
-    if threads == 0 {
-        return Err(String::from_utf8_lossy(&error)
-            .trim_end_matches('\0')
-            .to_owned());
+    let verification =
+        verify::Verification::prepare(args, &scene, &frame, &meters, variants.len())?;
+    let (mut packet, shading) = encode(&scene, &source, frame, vertices, &options, &variants)?;
+    let preview_count = variants.len().max(1);
+    let (mut images, mut threads) = trace(
+        &packet,
+        &options,
+        &receipt,
+        &meters,
+        &vec![scene.exposure; preview_count],
+    )?;
+    drop(meters);
+    let mut indices: Vec<_> = (0..images.len()).collect();
+    let mut preview_winner = None;
+    let mut traces = preview_count;
+    if let Some(plan) = verification {
+        let (best, selected) = plan.shortlist(&images);
+        preview_winner = Some(best);
+        indices = selected;
+        let final_quality = plan.settings;
+        if (options.width, options.height, options.samples)
+            == (
+                final_quality.width,
+                final_quality.height,
+                final_quality.samples,
+            )
+        {
+            let mut i = 0;
+            images.retain(|_| {
+                let keep = indices.contains(&i);
+                i += 1;
+                keep
+            });
+        } else {
+            options = final_quality;
+            receipt["width"] = json!(options.width);
+            receipt["height"] = json!(options.height);
+            receipt["samples"] = json!(options.samples);
+            let exposures: Vec<_> = indices
+                .iter()
+                .map(|&i| images[i].1["metering"]["exposure"].as_f64().unwrap())
+                .collect();
+            drop(images);
+            verify::repack(&mut packet, shading, preview_count, &indices, &options);
+            (images, threads) =
+                trace(&packet, &options, &receipt, &[Some(plan.meter)], &exposures)?;
+            traces += indices.len();
+        }
     }
     drop(packet);
-    let develop = |raw, guide| {
-        crate::display::develop(
-            raw,
-            options.width,
-            options.height,
-            options.samples,
-            scene.exposure,
-            &receipt,
-            guide,
-            &meters,
-        )
-    };
-    let images = if passes == 1 {
-        develop(pixels, guides.as_deref())?
+    let passes = if variants.is_empty() {
+        1
     } else {
-        let mut images = Vec::with_capacity(passes);
-        for (i, chunk) in pixels.chunks_exact(area).enumerate() {
-            images.extend(develop(
-                chunk.to_vec(),
-                guides.as_ref().map(|g| &g[i * area..(i + 1) * area]),
-            )?);
-        }
-        images
+        indices.len()
     };
     let comparison = (!variants.is_empty() && !winner_only)
         .then(|| sheet::sheet(&images, options.width, options.height))
         .transpose()?;
-    drop(guides);
-    drop(meters);
+
     let study = args.get("meters").is_some();
     let mut shots = Vec::new();
     let mut published = Vec::new();
-    for (index, (bytes, report)) in images.into_iter().enumerate() {
+    for (index, (bytes, report)) in indices.into_iter().zip(images) {
         let mut receipt = receipt.clone();
         if let Some(pass) = variants.get_mut(index) {
             source["materials"] = pass["materials"].take();
@@ -533,7 +600,11 @@ pub fn run(
         }
         published.push(dir);
         if !labels.is_empty() {
-            shots.push(json!({"renderId":shot["renderId"],"png":shot["png"],"label":shot["label"],"score":shot["metering"]["score"],"exposure":shot["metering"]["exposure"]}));
+            let mut entry = json!({"renderId":shot["renderId"],"png":shot["png"],"label":shot["label"],"score":shot["metering"]["score"],"exposure":shot["metering"]["exposure"]});
+            if preview_winner.is_some() {
+                entry["previewIndex"] = json!(index)
+            }
+            shots.push(entry);
             continue;
         }
         if comparison.is_some() {
@@ -546,8 +617,12 @@ pub fn run(
         "changes":{"exposure":source["exposure"]},"metering":shot["metering"]}));
     }
     if passes > 1 {
-        let mut result = json!({"revision":revision,"nativeTraces":passes,"bvhBuilds":1,"elapsedMs":start.elapsed().as_secs_f64()*1000.});
+        let mut result = json!({"revision":revision,"nativeTraces":traces,"bvhBuilds":if traces>preview_count{2}else{1},"elapsedMs":start.elapsed().as_secs_f64()*1000.});
         if !labels.is_empty() {
+            if let Some(best) = preview_winner {
+                result["previewWinner"] = json!(best);
+                result["previewCount"] = json!(preview_count);
+            }
             let mut winner = 0;
             for i in 1..shots.len() {
                 if shots[i]["score"].as_f64() > shots[winner]["score"].as_f64() {

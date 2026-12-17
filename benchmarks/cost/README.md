@@ -15,7 +15,24 @@ The [matched preview comparison](rigs.mjs) uses smaller 128 × 96 images with ei
 
 Timing covers the winner-only request through receipt of the path. [Counts](rigs.json) use serialized o200k_base messages with normalized paths and IDs. The original host sends an edit patch. The native host sends a render ID for saving. Neither includes inline images, discovery, scene setup, delivery or model reasoning. Full discovery grew by 46 tokens. The sheet column measures a separate native request including all shot references.
 
-The first ring pair matched in every RGB channel. The lamp winners scored 99.987 and 99.978 with mean absolute channel difference 0.011 and peak 30 on a 0–255 scale. These preview results do not establish a visual preference. The native search currently omits the full host's higher-resolution reranking and extra camera-fill refinement.
+The first ring pair matched in every RGB channel. The lamp winners scored 99.987 and 99.978 with mean absolute channel difference 0.011 and peak 30 on a 0–255 scale. These preview results do not establish a visual preference. The native search supports final-quality checks below. Extra camera-fill refinement remains available in the full host.
+
+## Recheck lighting at delivery resolution
+
+[The native verification request](../../examples/verified-studio.json) tests all seven setups at 96 × 64 and four samples. It then rechecks the original panels and two leading alternatives at 240 × 160 and 24 samples. The reference rechecks all seven with the same exposures and subject. Both use progressive sampling, guided denoising and filmic tone mapping.
+
+| Project | Preview leader | Three finalists | All seven | Median ms for three / seven | [Tool tokens](shortlist.json) for three / seven |
+|---|---|---|---|---:|---:|
+| Lamp | Soft left | Original | Original | 287 / 693 | 257 / 416 |
+| Vane at 1.25 s | Side left | Side left | Side left | 191 / 458 | 264 / 422 |
+| Openwork | Side right | Side right | Side left | 744 / 1,642 | 257 / 414 |
+| Ring | Side right | Side right | Side right | 1,401 / 3,092 | 260 / 420 |
+
+![Final lamp candidates with original panels, soft left and side left](lamp-verified.png)
+
+The original lamp lights scored 99.80 at delivery resolution. Soft left dropped behind at 98.81. On the openwork model the full search found a 95.59 setup versus the shortlist's 95.40. Its winning setup ranked fourth among the preview alternatives. Use `alternatives:6` when every studio setup needs review. The score measures brightness, clipping, contrast and shadow detail. It cannot determine which look a viewer prefers.
+
+Run `uv run --script benchmarks/cost/discovery.py shortlist` with the native release build and project dependencies. The [script](shortlist.mjs) times three alternating pairs per fixture on one warm MCP server, including both passes and sheet creation. These Apple Silicon results exclude import, listing, inline images, model inference and verification of saved files. Counts use serialized o200k_base tool messages with normalized paths and IDs. All shared finalist PNGs, scores and exposures matched. Each selected frame was saved by ID and replayed from its manifest against the saved revision. This comparison holds the preview exposure fixed. A new automatic exposure search at delivery resolution can produce different images.
 
 ## Six finishes in one render request
 
@@ -85,14 +102,14 @@ The [native server](../../native-agent/README.md#load-argument-details-on-demand
 
 | Session | All tools | All compact | All indexed | Scoped | Scoped compact | Scoped indexed |
 |---|---:|---:|---:|---:|---:|---:|
-| Allegra | 6,954 | 2,535 | 992 | 2,035 | 1,185 | 755 |
-| Beacon Steps | 7,361 | 3,076 | 1,540 | 3,460 | 1,861 | 1,323 |
-| Harbor Porter | 7,282 | 2,997 | 1,461 | 3,381 | 1,782 | 1,244 |
-| Total | 21,597 | 8,608 | 3,993 | 8,876 | 4,828 | 3,322 |
+| Allegra | 6,995 | 2,542 | 994 | 2,035 | 1,185 | 755 |
+| Beacon Steps | 7,402 | 3,083 | 1,542 | 3,460 | 1,861 | 1,323 |
+| Harbor Porter | 7,323 | 3,004 | 1,463 | 3,381 | 1,782 | 1,244 |
+| Total | 21,720 | 8,629 | 3,999 | 8,876 | 4,828 | 3,322 |
 
-[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.6%. Listing responses fell from 2,078 to 507 tokens. Each wrapped operation added seven tokens in this sample, so around 224 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
+[Indexed MCP](../../native-agent/README.md#index-all-commands) exposes invoke and describe. Both light listings use the same schema lookups. The benchmark counts each invoke envelope before removing it for parity checks. Compared with all compact sessions, indexed sessions reduced total traffic by 53.7%. Listing responses fell from 2,085 to 509 tokens. Each wrapped operation added seven tokens in this sample, so around 225 calls without a new listing would exhaust that saving. Extra schema lookups shorten that interval. The client sees one permission boundary for all operations in invoke.
 
-[Serialized o200k_base counts](revision.json) fell 60.1% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,692 to 2,078 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
+[Serialized o200k_base counts](revision.json) fell 60.3% with all tools available and 45.6% within the scoped set. The all-tool listing response alone fell from 6,733 to 2,085 tokens. More schema lookups can erase savings. Scoping requires knowing the tool set upfront. The study excludes configuration, connection setup, JSON-RPC framing, fixture import and model work. Clients that cache or defer tools may see different results.
 
 ## Native delivery in one call
 

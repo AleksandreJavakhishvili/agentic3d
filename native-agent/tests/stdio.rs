@@ -2998,3 +2998,226 @@ fn native_lighting_compact_winner_matches_sheet_and_reopens_at_pose() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+fn verified_lighting_request() -> Value {
+    json!({"lighting":"studio","width":80,"height":64,"samples":2,"inline":false,
+        "verify":{"width":128,"height":96,"samples":8,"alternatives":2}})
+}
+
+#[test]
+fn verified_lighting_ranks_previews_and_publishes_only_finalists() {
+    let args = verified_lighting_request();
+    let preview_home = workspace();
+    let mut preview_args = args.clone();
+    preview_args.as_object_mut().unwrap().remove("verify");
+    let preview = preview_call(&preview_home, "render", preview_args);
+    let candidates = preview["shots"].as_array().unwrap();
+    assert_eq!(candidates.len(), 7);
+    assert_eq!(candidates[0]["label"], "original");
+    let previews = preview_call(&preview_home, "renders", json!({"includeScene":true}));
+
+    // Rank only added rigs, preserving preview order on ties.
+    let mut added: Vec<_> = (1..candidates.len()).collect();
+    added.sort_by(|&a, &b| {
+        let score = |i: usize| candidates[i]["score"].as_f64().unwrap();
+        score(b).partial_cmp(&score(a)).unwrap()
+    });
+    let mut finalists = [0, added[0], added[1]];
+    finalists.sort_unstable();
+
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    let original = call("inspect", json!({}));
+    let result = call("render", args);
+    assert_eq!(result["nativeTraces"], 10);
+    assert_eq!(result["bvhBuilds"], 2);
+    assert_eq!(result["previewCount"], 7);
+    assert_eq!(result["previewWinner"], preview["winner"]);
+    let shots = result["shots"].as_array().unwrap();
+    assert_eq!(shots.len(), finalists.len());
+    let gallery = call("renders", json!({"includeScene":true}));
+    let entries = gallery.as_array().unwrap();
+    assert_eq!(entries.len(), shots.len());
+
+    let mut winner = 0;
+    let mut best_score = f64::NEG_INFINITY;
+    for (i, &index) in finalists.iter().enumerate() {
+        let candidate = &candidates[index];
+        let shot = &shots[i];
+        assert_eq!(shot["previewIndex"], index);
+        assert_eq!(shot["label"], candidate["label"]);
+        assert_eq!(shot["exposure"], candidate["exposure"]);
+        let score = shot["score"].as_f64().unwrap();
+        if score > best_score {
+            winner = i;
+            best_score = score;
+        }
+        let saved = entries
+            .iter()
+            .find(|e| e["id"] == shot["renderId"])
+            .unwrap();
+        assert_eq!(saved["width"], 128);
+        assert_eq!(saved["height"], 96);
+        assert_eq!(saved["samples"], 8);
+        assert_eq!(saved["png"], shot["png"]);
+        assert_eq!(saved["label"], shot["label"]);
+        assert_eq!(saved["metering"]["score"], shot["score"]);
+        let source = previews
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["id"] == candidate["renderId"])
+            .unwrap();
+        assert_eq!(saved["scene"], source["scene"]);
+        assert_eq!(saved["scene"]["exposure"], shot["exposure"]);
+
+        let replay = workspace();
+        preview_call(
+            &replay,
+            "replace",
+            json!({"base":1,"label":"Pinned preview","scene":source["scene"]}),
+        );
+        let single = preview_call(
+            &replay,
+            "render",
+            json!({"width":128,"height":96,"samples":8,"inline":false}),
+        );
+        assert_eq!(
+            fs::read(shot["png"].as_str().unwrap()).unwrap(),
+            fs::read(single["png"].as_str().unwrap()).unwrap(),
+            "preview {index}"
+        );
+        fs::remove_dir_all(replay).unwrap();
+    }
+    assert_eq!(result["winner"], winner);
+    assert_eq!(result["renderId"], shots[winner]["renderId"]);
+    assert_eq!(call("inspect", json!({})), original);
+    call(
+        "replace",
+        json!({"base":1,"label":"Verified winner","scene":{"renderId":result["renderId"]}}),
+    );
+    let picked = entries
+        .iter()
+        .find(|e| e["id"] == result["renderId"])
+        .unwrap();
+    assert_eq!(call("inspect", json!({}))["scene"], picked["scene"]);
+    fs::remove_dir_all(home).unwrap();
+    fs::remove_dir_all(preview_home).unwrap();
+}
+
+#[test]
+fn verified_lighting_winner_only_defaults_to_one_alternative() {
+    let home = workspace();
+    let mut args = verified_lighting_request();
+    args["autoExposure"] = json!({"objects":"auto"});
+    args["verify"]["alternatives"] = json!(1);
+    let full = preview_call(&home, "render", args.clone());
+    assert_eq!(full["shots"].as_array().unwrap().len(), 2);
+    let best = &full["shots"][full["winner"].as_u64().unwrap() as usize];
+    args["verify"]
+        .as_object_mut()
+        .unwrap()
+        .remove("alternatives");
+    args["winnerOnly"] = json!(true);
+    let compact = preview_call(&home, "render", args);
+    assert!(compact.get("shots").is_none());
+    assert_eq!(compact["nativeTraces"], 9);
+    assert_eq!(compact["bvhBuilds"], 2);
+    assert_eq!(compact["previewCount"], 7);
+    assert_eq!(compact["previewWinner"], full["previewWinner"]);
+    assert_eq!(compact["winner"], full["winner"]);
+    for key in ["previewIndex", "label", "score", "exposure"] {
+        assert_eq!(compact[key], best[key]);
+    }
+    assert_eq!(
+        fs::read(compact["png"].as_str().unwrap()).unwrap(),
+        fs::read(best["png"].as_str().unwrap()).unwrap()
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn verified_lighting_accepts_all_six_alternatives() {
+    let home = workspace();
+    let mut args = verified_lighting_request();
+    args["verify"]["alternatives"] = json!(6);
+    let result = preview_call(&home, "render", args);
+    let shots = result["shots"].as_array().unwrap();
+    assert_eq!(shots.len(), 7);
+    for (index, shot) in shots.iter().enumerate() {
+        assert_eq!(shot["previewIndex"], index);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn verified_lighting_invalid_requests_publish_nothing() {
+    let home = workspace();
+    let original = preview_call(&home, "inspect", json!({}));
+    let reject = |args: Value| {
+        let replies = mcp_results(&home, &[], vec![mcp_call("render", args.clone())]);
+        assert_eq!(replies[0]["isError"], true, "{args}");
+        assert!(!home.join("renders").exists(), "{args}");
+    };
+    let mut plain = verified_lighting_request();
+    plain.as_object_mut().unwrap().remove("lighting");
+    reject(plain);
+    for key in ["width", "height", "samples"] {
+        let mut args = verified_lighting_request();
+        args["verify"].as_object_mut().unwrap().remove(key);
+        reject(args);
+    }
+    for (key, value) in [
+        ("unknown", json!(true)),
+        ("width", json!(63)),
+        ("width", json!(4097)),
+        ("height", json!(63)),
+        ("height", json!(4097)),
+        ("samples", json!(0)),
+        ("samples", json!(513)),
+        ("alternatives", json!(0)),
+        ("alternatives", json!(7)),
+        ("alternatives", json!(1.5)),
+    ] {
+        let mut args = verified_lighting_request();
+        args["verify"][key] = value;
+        reject(args);
+    }
+    for verify in [
+        json!(true),
+        // Two added rigs fit the budget. Including the original exceeds it.
+        json!({"width":2048,"height":1024,"samples":1,"alternatives":2}),
+    ] {
+        let mut args = verified_lighting_request();
+        args["verify"] = verify;
+        reject(args);
+    }
+    assert_eq!(preview_call(&home, "inspect", json!({})), original);
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn verified_lighting_reuses_identical_quality_and_pins_subject() {
+    let home = workspace();
+    let call = |name, args| preview_call(&home, name, args);
+    let mut args = json!({"lighting":"camera-fill","width":64,"height":64,"samples":2,
+        "autoExposure":{"objects":"auto"},
+        "changes":{"camera":{"eye":[0,-30,0]},"parts":{"backdrop":{"shape":"box","material":"base","position":[0,10,0],"dimensions":[25,1,25]}}},
+        "verify":{"width":64,"height":64,"samples":2}});
+    let first = call("render", args.clone());
+    assert_eq!(first["nativeTraces"], 2);
+    assert_eq!(first["bvhBuilds"], 1);
+    assert_eq!(first["winner"], first["previewWinner"]);
+    args["verify"]["width"] = json!(192);
+    let second = call("render", args);
+    assert_eq!(second["nativeTraces"], 4);
+    assert_eq!(second["bvhBuilds"], 2);
+    let gallery = call("renders", json!({}));
+    for entry in gallery.as_array().unwrap() {
+        assert_eq!(entry["metering"]["excludedBackdrop"], "backdrop");
+        if entry["width"] == 192 {
+            assert_eq!(entry["metering"]["fixed"], true);
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}

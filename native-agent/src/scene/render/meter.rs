@@ -48,7 +48,7 @@ pub(super) fn prepare(
     args: &Value,
 ) -> Result<Vec<Option<Meter>>, String> {
     let Some(inputs) = args.get("meters") else {
-        return Ok(vec![single(scene, frame, width, height, args)?]);
+        return Ok(vec![single(scene, frame, width, height, args, None)?]);
     };
     if args.get("autoExposure").is_some()
         || args.get("exposure").is_some()
@@ -74,18 +74,26 @@ pub(super) fn prepare(
             if !input.is_object() {
                 return Err(format!("Expected meters[{index}] object"));
             }
-            single(scene, frame, width, height, &json!({"autoExposure":input}))
-                .map_err(|error| format!("meters[{index}] {error}"))
+            single(
+                scene,
+                frame,
+                width,
+                height,
+                &json!({"autoExposure":input}),
+                None,
+            )
+            .map_err(|error| format!("meters[{index}] {error}"))
         })
         .collect()
 }
 
-fn single(
+pub(super) fn single(
     scene: &Scene,
     frame: &Frame<'_>,
     width: usize,
     height: usize,
     args: &Value,
+    pinned: Option<&Meter>,
 ) -> Result<Option<Meter>, String> {
     let Some(input) = args.get("autoExposure") else {
         return Ok(None);
@@ -132,13 +140,33 @@ fn single(
                 .ok_or("Expected meter objects to be auto or 1–4096 object names")?,
         ),
     };
+    // A backdrop picked at preview size must stay excluded at verification size.
+    let names = match pinned {
+        Some(previous) if auto => previous.excluded.as_ref().map(|id| {
+            frame
+                .instances
+                .iter()
+                .filter(|part| part.name.as_ref() != id.as_str())
+                .map(|part| part.name.to_string())
+                .collect()
+        }),
+        _ => names,
+    };
     let crop = crop(input.get("region"), width, height)?;
-    let (mask, excluded) =
-        meter_mask::mask(scene, frame, width, height, crop, names.as_deref(), auto)?;
+    let (mask, excluded) = meter_mask::mask(
+        scene,
+        frame,
+        width,
+        height,
+        crop,
+        names.as_deref(),
+        auto && pinned.is_none(),
+    )?;
     Ok(Some(Meter {
+        fixed: pinned.is_some(),
         ranked: args.get("lighting").is_some(),
         mask,
-        excluded,
+        excluded: pinned.and_then(|m| m.excluded.clone()).or(excluded),
         target,
         contrast,
         clipping,
