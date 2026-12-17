@@ -1,4 +1,5 @@
 //! Pack evaluated world-space triangles for the shared CPU ray tracer.
+mod meter;
 use super::{
     color, evaluate, parse,
     projection::{basis, fill_normals},
@@ -36,16 +37,9 @@ fn encode(
     scene: &Scene,
     source: &Value,
     mut frame: super::Frame<'_>,
+    vertices: usize,
     options: &Settings,
 ) -> Result<Vec<u32>, String> {
-    let vertices: usize = frame
-        .instances
-        .iter()
-        .map(|p| frame.meshes[&p.mesh].indices.len())
-        .sum();
-    if vertices > 12_000_000 {
-        return Err("Render exceeds four million triangles".into());
-    }
     let camera = &scene.camera.0;
     let lens = camera.aperture > 0.;
     let textured = scene.materials.values().any(|m| m.grain.is_some());
@@ -149,6 +143,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
     "sampler":{"enum":["random","progressive"],"default":"random"},
     "adaptive":{"type":"boolean","default":false},
+    "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
     "bundle":{"type":"boolean"},"inline":{"type":"boolean"},
     "denoise":{"enum":[false,true,"guided"],"default":false}
     })
@@ -209,13 +204,16 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
 
 pub fn run(
     revision: i64,
-    source: Value,
+    mut source: Value,
     args: &Value,
     replay: Option<Value>,
     project: Option<Vec<u8>>,
 ) -> Result<Value, String> {
     let start = Instant::now();
     let (options, mut receipt) = settings(args)?;
+    if let Some(ev) = args.get("exposure") {
+        source["exposure"] = ev.clone();
+    }
     let frame_json = source.to_string();
     if project.is_some() && frame_json.len() > crate::MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
@@ -223,8 +221,23 @@ pub fn run(
     let scene = parse(&frame_json)?;
     drop(frame_json);
     let frame = evaluate(&scene, Some(&source))?;
+    let vertices: usize = frame
+        .instances
+        .iter()
+        .map(|p| frame.meshes[&p.mesh].indices.len())
+        .sum();
+    if vertices > 12_000_000 {
+        return Err("Render exceeds four million triangles".into());
+    }
+    let meter = meter::prepare(
+        &scene,
+        &frame,
+        options.width as usize,
+        options.height as usize,
+        args,
+    )?;
     // Encode the GLB before tracing fills missing normals in the shared meshes.
-    let delivery = if let Some(editable) = project {
+    let mut delivery = if let Some(editable) = project {
         let mut request = receipt.clone();
         for key in ["replay", "time", "freeze"] {
             if let Some(v) = args.get(key) {
@@ -241,7 +254,7 @@ pub fn run(
     if let Some(info) = replay {
         receipt["replay"] = info;
     }
-    let packet = encode(&scene, &source, frame, &options)?;
+    let packet = encode(&scene, &source, frame, vertices, &options)?;
     let mut pixels = vec![[0f32; 4]; (options.width * options.height) as usize];
     let mut guides = (receipt["denoise"] == "guided").then(|| vec![Guide::default(); pixels.len()]);
     let mut error = [0u8; 256];
@@ -275,11 +288,24 @@ pub fn run(
         scene.exposure,
         &receipt,
         guides.as_deref(),
+        meter.as_ref(),
     )?;
     receipt
         .as_object_mut()
         .unwrap()
         .extend(report.as_object().unwrap().clone());
+    if let Some(info) = report.get("metering") {
+        source["exposure"] = info["exposure"].clone();
+    }
+    if let Some((_, _, manifest)) = &mut delivery {
+        if meter.is_some() || args.get("exposure").is_some() {
+            // Pin the final EV after replay/animation while preserving the editable tracks.
+            manifest["request"]["exposure"] = source["exposure"].clone();
+        }
+        if let Some(info) = report.get("metering") {
+            manifest["metering"] = info.clone();
+        }
+    }
     receipt["threads"] = json!(threads);
     receipt["elapsedMs"] = json!(start.elapsed().as_secs_f64() * 1000.);
     receipt["revision"] = json!(revision);

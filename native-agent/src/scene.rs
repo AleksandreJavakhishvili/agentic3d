@@ -10,6 +10,8 @@ mod rounded_box;
 pub(crate) use generators::{describe_generators, normalize};
 #[cfg(not(target_arch = "wasm32"))]
 pub mod glb;
+#[cfg(not(target_arch = "wasm32"))]
+mod meter_mask;
 mod projection;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod render;

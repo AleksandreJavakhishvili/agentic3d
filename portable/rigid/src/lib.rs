@@ -651,7 +651,7 @@ mod skin;
 mod support;
 mod surface_gap;
 mod triangle_tree;
-mod visibility;
+pub mod visibility;
 #[cfg(all(feature = "node", not(target_arch = "wasm32"), not(test)))]
 #[napi_derive::napi(js_name = "relax_v2")]
 pub fn relax_v2(packet: Packet<'_>) -> i32 {

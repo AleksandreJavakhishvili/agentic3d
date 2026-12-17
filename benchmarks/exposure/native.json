@@ -1,0 +1,118 @@
+{
+  "settings": {
+    "width": 384,
+    "height": 256,
+    "sampler": "progressive",
+    "samples": 32,
+    "denoise": "guided",
+    "toneMapping": "filmic"
+  },
+  "study": {
+    "allegra": {
+      "pose": {},
+      "exposure": -0.375,
+      "initial": 1.2,
+      "metrics": {
+        "pixels": 25724,
+        "meanLuma": 144.17202147411237,
+        "contrast": 32.519190084321174,
+        "clipping": 0
+      },
+      "baseline": {
+        "pixels": 25724,
+        "meanLuma": 203.8989347613106,
+        "contrast": 23.18253450520116,
+        "clipping": 0.00003887420307883688
+      },
+      "excludedBackdrop": null,
+      "sha256": {
+        "scene.json": "52ab94b94fb349c7b0d4eb9731415794b815f7b7ad78ecab684118cd132a08a2",
+        "render.png": "1c12d56fdf141ee1e8b55d79f6548e5348315d1ea19bb6b467725aba963a7c6a",
+        "model.glb": "7de3b722c62c33e2cd31ecf1c67fd0cfb75f51d4eee9bc793b37f6a9184a0785"
+      },
+      "bright": {
+        "autoExposure": {
+          "targetLuma": 185
+        },
+        "exposure": 0.625,
+        "initial": 1.2,
+        "metrics": {
+          "pixels": 25724,
+          "meanLuma": 184.45167149743094,
+          "contrast": 27.90205903722076,
+          "clipping": 0
+        },
+        "baseline": {
+          "pixels": 25724,
+          "meanLuma": 203.8989347613106,
+          "contrast": 23.18253450520116,
+          "clipping": 0.00003887420307883688
+        },
+        "excludedBackdrop": null
+      }
+    },
+    "animation": {
+      "pose": {
+        "time": 1.25
+      },
+      "exposure": 2.5,
+      "initial": -3.375,
+      "metrics": {
+        "pixels": 17116,
+        "meanLuma": 144.81917841784693,
+        "contrast": 22.046951589520727,
+        "clipping": 0
+      },
+      "baseline": {
+        "pixels": 17116,
+        "meanLuma": 11.647497733115385,
+        "contrast": 6.831579174963773,
+        "clipping": 0
+      },
+      "excludedBackdrop": null,
+      "sha256": {
+        "scene.json": "d1fbada59f8581fb6b0610ef8e50d942a478cd84d9aa1551f58872d1561e1b5f",
+        "render.png": "a2e47ea8f67b040d6ec15ad3a02598234e90d60a4df8702543ddc95aa8841582",
+        "model.glb": "71afa03c221c4b2210a532c3708a1eb5b41b8829bf9cd6dff9397ee5ded2ab4e"
+      }
+    },
+    "porter": {
+      "pose": {
+        "replay": {
+          "inputs": [
+            {
+              "ticks": 50,
+              "x": 0,
+              "y": 0
+            },
+            {
+              "ticks": 300,
+              "x": 1,
+              "y": 0
+            }
+          ]
+        }
+      },
+      "exposure": 2.9375,
+      "initial": 0,
+      "metrics": {
+        "pixels": 27579,
+        "meanLuma": 144.63098775155524,
+        "contrast": 36.92667303579536,
+        "clipping": 0
+      },
+      "baseline": {
+        "pixels": 27579,
+        "meanLuma": 54.317956546642776,
+        "contrast": 27.772459418796657,
+        "clipping": 0
+      },
+      "excludedBackdrop": null,
+      "sha256": {
+        "scene.json": "3b643763e1ef9059abd1326c1d8f4551f5e7782209015b2c141a472dcd05f7e3",
+        "render.png": "15af6982bc49066063f2b441632c6bdcbfddd912a3bbc461aa7c2e5de22f28c3",
+        "model.glb": "abaabfcb1f48d7d2d99f0ba1a2aef0b9b0fe1185cf72c9deb8af86b4a22e220e"
+      }
+    }
+  }
+}

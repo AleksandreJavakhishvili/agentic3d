@@ -525,6 +525,20 @@ jq -es '.[0].sha256 == .[1].sha256' "$manifest" "$copy"
 
 The compact reply identifies the manifest, revision and render ID. Use `inline:true` to also get the PNG path and an MCP image below the usual size limit. For regular renders, `inline:false` suppresses only the MCP image. Agents need access to the host filesystem to read the saved files.
 
+## Meter a render
+
+Use the default lamp in a fresh workspace to expose for the shade.
+
+```sh
+AGENTIC3D_HOME="$(mktemp -d)" "$agent" render '{"autoExposure":{"objects":["shade"],"targetLuma":165},"sampler":"progressive","denoise":"guided","width":384,"height":256,"samples":32}'
+```
+
+CLI and MCP accept `autoExposure:true` for all visible geometry in the frame. Set `objects:"auto"` inside the options object to exclude a dominant backdrop, or supply visible part IDs. An optional `region` with normalized `x,y,width,height` intersects the mask using pixel centers from the top left. The right and bottom edges are exclusive. Defaults are `targetLuma:145` (0–255), `minContrast:45` (0–127.5) and `maxClipping:0.02` (0–1). These are scoring preferences. Use `exposure` from −8 to +8 EV with auto exposure omitted or disabled to set a fixed value.
+
+The renderer traces once, searches exposure on up to 8,192 selected pixels down to 1/16 EV and checks the result on the full mask. Compare `metering.baseline` with `metering.metrics` for those pixels. Top-level metrics cover the whole frame. The report includes initial and chosen EV and any excluded backdrop.
+
+With `bundle:true`, the manifest records the metering report and pins `request.exposure` after animation or replay sampling. Reopening preserves the editable exposure tracks in `scene.json` and reproduces the chosen still without another search.
+
 ## Render a saved revision
 
 ![Copper and opal lamp rendered by the native CPU backend](lamp.png)

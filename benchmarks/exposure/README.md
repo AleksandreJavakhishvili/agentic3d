@@ -49,3 +49,28 @@ The current script calls `optimize_lighting` with `verify.alternatives` set to s
 | Carriage | Original lights with metered exposure | Left strip | 95.89 → 97.05 |
 
 The HTML pairs show the preview pick and verified pick at final quality. Where they agree, the left image uses the original lights with metered exposure. The default verification budget checks only one changed rig, so it can miss a lower-ranked preview that wins at final quality.
+
+## Native delivery
+
+The [Rust results](native.json) use one trace per request at 384 × 256, 32 progressive samples, guided denoising and filmic tone mapping. Each row reports mean luma over the selected pixels on a 0–255 scale.
+
+| Subject | Target | Initial EV | Selected EV | Initial mean | Final mean |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Allegra | 145 | 1.2 | −0.375 | 203.90 | 144.17 |
+| Allegra, brighter | 185 | 1.2 | 0.625 | 203.90 | 184.45 |
+| Animation at 1.25 s | 145 | −3.375 | 2.5 | 11.65 | 144.82 |
+| Porter winning replay | 145 | 0 | 2.9375 | 54.32 | 144.63 |
+
+| Authored | Default target | Brighter target |
+| --- | --- | --- |
+| ![Authored silver ring](allegra-before.png) | ![Ring at target 145](allegra-metered.png) | ![Ring at target 185](allegra-bright.png) |
+
+The default darkens the silver. Try 185 for a lighter catalog look. These measurements test exposure control and reproducibility. They do not measure aesthetic preference or optimize light placement.
+
+Run from the repository root. The study checks the default bundles against their reopened file hashes and checks the brighter target within three luma units. The separate parity script compares five masks and exposure choices with the TypeScript implementation.
+
+```sh
+cargo build --locked --release --features gpu --manifest-path native-agent/Cargo.toml
+node benchmarks/exposure/native.mjs /tmp/agentic3d-exposure
+node --import tsx tools/native-meter-parity.mjs
+```

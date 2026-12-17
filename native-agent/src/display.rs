@@ -1,4 +1,5 @@
 use serde_json::{json, Value};
+pub mod meter;
 
 // Shared with the CPU bridge. Negative material IDs denote glass and metal.
 pub type Guide = [f32; 6];
@@ -11,6 +12,7 @@ pub fn develop(
     exposure: f64,
     options: &Value,
     guides: Option<&[Guide]>,
+    meter: Option<&meter::Meter>,
 ) -> Result<(Vec<u8>, Value), String> {
     if pixels.is_empty() || pixels.len() as u64 != u64::from(width) * u64::from(height) {
         return Err("Incomplete render".into());
@@ -55,27 +57,40 @@ pub fn develop(
         filter(&fine, &mut pixels, width as usize, 2, 0.018, 0.012, guides);
     }
 
-    let factor = 0.73 * exposure.exp2() / if denoise { 1.0 } else { f64::from(samples) };
-    let size = pixels.len() as f64;
-    let mut rgba = Vec::with_capacity(pixels.len() * 4);
-    let mut highlights = 0usize;
-    let mut shadows = 0usize;
-    let mut sum = 0.0;
-    for [r, g, b, _] in pixels {
-        let rgb = [r, g, b].map(|v| f64::from(v) * factor);
+    let factor = |ev: f64| 0.73 * ev.exp2() / if denoise { 1. } else { f64::from(samples) };
+    let encode = |[r, g, b, _]: [f32; 4], scale: f64| -> Result<[u8; 3], String> {
+        let rgb = [r, g, b].map(|v| f64::from(v) * scale);
         let [r, g, b] = if use_filmic {
             filmic(rgb)
         } else {
             rgb.map(standard)
         };
-        let (r, g, b) = (srgb(r)?, srgb(g)?, srgb(b)?);
+        Ok([srgb(r)?, srgb(g)?, srgb(b)?])
+    };
+    let (exposure, metering) = if let Some(meter) = meter {
+        if meter.mask.len() != pixels.len() {
+            return Err("Invalid exposure mask".into());
+        }
+        let (ev, report) = meter.choose(exposure, |ev, i| encode(pixels[i], factor(ev)))?;
+        (ev, Some(report))
+    } else {
+        (exposure, None)
+    };
+    let factor = factor(exposure);
+    let size = pixels.len() as f64;
+    let mut rgba = Vec::with_capacity(pixels.len() * 4);
+    let mut highlights = 0usize;
+    let mut shadows = 0usize;
+    let mut sum = 0.0;
+    for pixel in pixels {
+        let [r, g, b] = encode(pixel, factor)?;
         rgba.extend_from_slice(&[r, g, b, 255]);
         let peak = r.max(g).max(b);
         highlights += usize::from(peak >= 254);
         shadows += usize::from(peak <= 2);
         sum += luma(r.into(), g.into(), b.into());
     }
-    let info = json!({
+    let mut info = json!({
         "metrics": {
             "width": width, "height": height, "meanLuma": sum / size,
             "highlightFraction": highlights as f64 / size,
@@ -86,6 +101,9 @@ pub fn develop(
             "mean": total as f64 / size, "total": total,
         },
     });
+    if let Some(report) = metering {
+        info["metering"] = report;
+    }
     let mut bytes = Vec::new();
     let mut encoder = png::Encoder::new(&mut bytes, width, height);
     encoder.set_color(png::ColorType::Rgba);
@@ -255,7 +273,17 @@ mod tests {
             assert_eq!(pass(Some(&[surface, other])), src);
         }
         assert_eq!(pass(Some(&[Guide::default(); 2])), pass(None));
-        assert!(develop(src.to_vec(), 2, 1, 4, 0., &json!({}), Some(&[surface])).is_err());
+        assert!(develop(
+            src.to_vec(),
+            2,
+            1,
+            4,
+            0.,
+            &json!({}),
+            Some(&[surface]),
+            None
+        )
+        .is_err());
     }
 
     #[test]
@@ -302,7 +330,7 @@ mod tests {
             [1.0, 0.5, 0.1, 0.0],
             [10.0, 0.0, 0.0, 1.0],
         ];
-        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({}), None).unwrap();
+        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({}), None, None).unwrap();
         assert_eq!(
             decode(&png, 3, 1),
             [0, 0, 1, 255, 222, 189, 80, 255, 255, 0, 0, 255]
@@ -324,7 +352,7 @@ mod tests {
     fn filmic_uses_full_sample_sum_for_stopped_pixels() {
         let pixels = vec![[4.0, 2.0, 0.0, 1.0], [4.0, 2.0, 0.0, 4.0]];
         let options = json!({"toneMapping":"filmic","adaptive":true});
-        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options, None).unwrap();
+        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options, None, None).unwrap();
         assert_eq!(decode(&png, 1, 2), [215, 160, 39, 255, 215, 160, 39, 255]);
         assert_eq!(
             info["sampling"],
@@ -343,7 +371,7 @@ mod tests {
             [0.12, 0.0, 0.0, 4.0],
         ];
         let options = json!({"adaptive":true,"denoise":true});
-        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options, None).unwrap();
+        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options, None, None).unwrap();
         let rgba = decode(&png, 3, 2);
         assert_eq!(
             rgba.iter().step_by(4).copied().collect::<Vec<_>>(),
@@ -354,7 +382,7 @@ mod tests {
     #[test]
     fn rejects_incomplete_frames_invalid_counts_and_nonfinite_radiance() {
         let options = json!({"adaptive":true});
-        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options, None).unwrap_err();
+        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options, None, None).unwrap_err();
         assert_eq!(render(vec![]), "Incomplete render");
         for count in [0.0, 1.5, 5.0, f32::NAN] {
             assert_eq!(

@@ -1703,3 +1703,69 @@ fn bundle_mcp_images_are_opt_in_and_bad_options_publish_nothing() {
     }
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn metered_bundle_replays_with_fixed_exposure_without_changing_source() {
+    let home = workspace();
+    let call = |name: &str, args: Value| {
+        serde_json::from_str::<Value>(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let original = call("inspect", json!({}));
+    let shot = call(
+        "render",
+        json!({"revision":1,"bundle":true,"changes":{"exposure":-7.},
+        "width":96,"height":80,"sampler":"progressive","denoise":"guided","toneMapping":"filmic","samples":4,
+        "autoExposure":{"objects":["shade"],"targetLuma":165}}),
+    );
+    let file = Path::new(shot["manifest"].as_str().unwrap());
+    let dir = file.parent().unwrap();
+    let manifest: Value = serde_json::from_slice(&fs::read(file).unwrap()).unwrap();
+    let selected = &manifest["metering"];
+    assert_eq!(selected["initial"], -7.);
+    assert!(
+        selected["metrics"]["meanLuma"].as_f64().unwrap()
+            > selected["baseline"]["meanLuma"].as_f64().unwrap()
+    );
+    assert_eq!(manifest["request"]["exposure"], selected["exposure"]);
+    assert!(manifest["request"].get("autoExposure").is_none());
+    let gallery = call("renders", json!({"includeScene":true}));
+    assert_eq!(gallery[0]["scene"]["exposure"], selected["exposure"]);
+    assert_eq!(gallery[0]["metering"], *selected);
+    assert_eq!(call("inspect", json!({})), original);
+    let editable: Value =
+        serde_json::from_slice(&fs::read(dir.join("scene.json")).unwrap()).unwrap();
+    assert_eq!(editable["exposure"], -7.);
+    call(
+        "replace",
+        json!({"base":1,"label":"Reopen","scene":editable}),
+    );
+    let replay = call("render", manifest["request"].clone());
+    assert_eq!(
+        fs::read(dir.join("render.png")).unwrap(),
+        fs::read(replay["png"].as_str().unwrap()).unwrap()
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn invalid_meter_requests_leave_no_artifacts() {
+    let home = workspace();
+    for mut args in [
+        json!({"autoExposure":true,"exposure":1}),
+        json!({"autoExposure":null}),
+        json!({"exposure":9}),
+        json!({"autoExposure":{"targetLuma":256}}),
+        json!({"autoExposure":{"objects":["missing"]}}),
+        json!({"autoExposure":{"objects":[]}}),
+        json!({"autoExposure":{"object":"shade"}}),
+        json!({"autoExposure":{"region":{"x":0,"y":0,"width":0.001,"height":0.001}}}),
+    ] {
+        args["width"] = json!(64);
+        args["height"] = json!(64);
+        let request = json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"render","arguments":args}});
+        let reply: Value = serde_json::from_str(&run(&home, &[], &request.to_string())).unwrap();
+        assert_eq!(reply["result"]["isError"], true, "{args}");
+    }
+    assert!(!home.join("renders").exists());
+    fs::remove_dir_all(home).unwrap();
+}
