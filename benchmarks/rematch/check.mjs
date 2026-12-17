@@ -7,12 +7,12 @@ import { usage } from '../../tools/agent-cost.mjs'
 import { run } from '../native-cli.mjs'
 import { inputs, player, scene, turn, revised } from '../recovery/setup.mjs'
 
-const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
-const read = (path) => JSON.parse(readFileSync(path))
-process.env.AGENTIC3D_WEB_PLAYER = player
 import { chromium } from 'playwright-core'
 import { pathToFileURL } from 'node:url'
 
+const digest = (path) => createHash('sha256').update(readFileSync(path)).digest('hex')
+const read = (path) => JSON.parse(readFileSync(path))
+process.env.AGENTIC3D_WEB_PLAYER = player
 function nearest(home, revision, previous) {
   for (let distance = 1; distance <= 16; distance++) {
     for (let i = 1; i < previous.length; i++) {
@@ -83,7 +83,7 @@ const browser = await chromium.launch({ channel: 'chrome' })
 try {
   while (args.length) {
     const [home, log] = args.splice(0, 2)
-    const data = await usage(log, { timing: true, reasoning: true, expectedTurns: 2 })
+    const data = await usage(log, { timing: true, perTurn: true, reasoning: true, expectedTurns: 2 })
     const calls = readFileSync(join(home, 'calls'), 'utf8').trim().split('\n')
     const split = Number(readFileSync(join(home, 'first-count'), 'utf8'))
     const invocations = [split, calls.length - split]

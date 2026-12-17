@@ -99,7 +99,7 @@ impl Catalog {
     fn index(&self, cli: bool) -> Value {
         let (describe, operations) = self.available.split_last().unwrap();
         let mut description = String::from(
-            "Call one operation. ! required, | choose one. Use describe for types and limits.\n",
+            "Call one operation. ! required, | choose one. describe gives field details.\n",
         );
         let mut names = Vec::new();
         for op in operations {
@@ -141,6 +141,9 @@ impl Catalog {
             }
             description.push_str(&format!("{name}({})\n", fields.join(",")));
         }
+        if names.contains(&"edit") {
+            description.push_str(r#"edit merges named fields, e.g. {"base":2,"label":"Move","changes":{"parts":{"arm":{"position":[1,2,3]}}}}. Add deliver at top level to save and export together. "#);
+        }
         if operations
             .iter()
             .any(|op| op["inputSchema"]["properties"].get("select").is_some())
@@ -156,7 +159,7 @@ impl Catalog {
             description.push(' ');
         }
         if names.contains(&"inspect") {
-            description.push_str("inspect compareTo:earlierRevision returns sceneDiff. inspect find searches names, materials, assets and shape kinds. controls gives editable numeric pointers. ");
+            description.push_str("inspect compareTo:revision gives sceneDiff, find searches names/materials/assets/kinds. controls lists numeric pointers. ");
         }
         if names.contains(&"restore") {
             description.push_str("restore only:[pointers] copies those fields from revision into base. keep:[pointers] preserves those base fields instead. ");
@@ -164,7 +167,7 @@ impl Catalog {
         if names.contains(&"edit") {
             description.push_str(crate::ANIMATION_HINT);
             description.push(' ');
-            description.push_str("edit merges changes. Shared finish: changes.materials.ID={color:hex}. On delivery verifiedChanges lists ALL saved scene differences as pointer:[old,new] when small. changes.set:{\"/camera/eye/2\":12} replaces existing numbers. Local finish: changes.parts.ID.material={copyAs:newName,color:hex}. Local procedural shape: changes.parts.ID.asset={copyAs:newName,...overrides}. verifiedCopies confirms the entire scene matches the base except listed links and copies.");
+            description.push_str("Shared finish: changes.materials.ID={color:hex}. Small deliveries list all changes in verifiedChanges as pointer:[old,new]. changes.set:{\"/camera/eye/2\":12} replaces existing numbers. Local finish: changes.parts.ID.material={copyAs:newName,color:hex}. Local procedural shape: changes.parts.ID.asset={copyAs:newName,...overrides}. verifiedCopies confirms the entire scene matches the base except listed links and copies.");
         }
         if cli {
             return json!({"usage":"TOOL 'JSON' or pipe JSON to TOOL -. Run commands directly, e.g. describe '{\"tool\":\"TOOL\",\"argument\":\"FIELD\"}' (argument optional).","commands":description});

@@ -288,7 +288,10 @@ const DELIVERY_KEYS: &[&str] = &[
 pub fn delivery_hint() -> String {
     let mut hint = DELIVERY_HINT.to_owned();
     if crate::web_player_enabled() {
-        hint.push_str(" For games, save and solve in one call with deliver:{winningInputs:[{ticks,x,y,action?}],retime:{press,hold,from,through}}. Uses original inputs, replaces one-based press, returns timing.selected (widest winning interval midpoint rounded down), timing.shared and HTML, PNG, scene and replay paths. Use retime:\"nearest\" with original inputs to automatically find the smallest winning shift of any single press, preserving holds and directions. Use retime:\"turn\" to find the smallest winning shift of a direction change, preserving buttons and direction order. Omit retime to verify unchanged controls. On later edits use winningInputs:\"base\" to reuse the verified winning controls saved with the base revision.");
+        hint.push_str(concat!(
+            r#" Game delivery in the same save: deliver:{winningInputs:[{x,y,ticks,action?}]} verifies a win and returns HTML, PNG, scene and replay. Use winningInputs:"base" for the base revision's verified run. "#,
+            r#"Optional deliver.retime finds the smallest winning shift of one direction change ("turn") or button press ("nearest"), or searches {press,hold,from,through} for a one-based press. See timing.selected and timing.shift."#
+        ));
     }
     hint
 }

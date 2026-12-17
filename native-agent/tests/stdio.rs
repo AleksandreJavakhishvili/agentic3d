@@ -4736,3 +4736,34 @@ fn game_edits_reuse_only_the_verified_base_controls() {
     assert_eq!(fs::read_dir(home.join("exports")).unwrap().count(), 2);
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn indexed_edit_example_runs_as_printed_and_respects_scope() {
+    let home = workspace();
+    let index = |tool: &str| -> String {
+        let help: Value =
+            serde_json::from_str(&run(&home, &["help", "--index", tool], "")).unwrap();
+        help["commands"].as_str().unwrap().to_owned()
+    };
+    assert!(!index("inspect").contains("edit merges"));
+    let hint = index("edit");
+    let example = hint
+        .split_once("e.g. ")
+        .unwrap()
+        .1
+        .split_once(". Add deliver")
+        .unwrap()
+        .0;
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["parts"]["arm"] = scene["parts"]["stem"].clone();
+    run(
+        &home,
+        &["replace", "-"],
+        &json!({"base":1,"label":"Fixture","scene":scene}).to_string(),
+    );
+    run(&home, &["edit", "-"], example);
+    let saved: Value = serde_json::from_str(&run(&home, &["inspect", "{}"], "")).unwrap();
+    scene["parts"]["arm"]["position"] = json!([1, 2, 3]);
+    assert_eq!(saved["scene"], scene);
+    fs::remove_dir_all(home).unwrap();
+}

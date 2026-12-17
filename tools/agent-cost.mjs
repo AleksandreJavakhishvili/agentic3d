@@ -3,9 +3,14 @@ import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
 // A complete, isolated task per file. Never print instructions or tool payloads.
-export async function usage(file, { timing = false, reasoning = false, expectedTurns = 1 } = {}) {
+export async function usage(
+  file,
+  { timing = false, reasoning = false, perTurn = false, expectedTurns = 1 } = {},
+) {
   let start, initialRecords
-  const stages = []
+  const stages = [],
+    turnTokens = []
+  let previous = 0
   if (!Number.isSafeInteger(expectedTurns) || expectedTurns < 1) throw Error('Invalid turn count')
   const models = new Set()
   let total,
@@ -29,6 +34,13 @@ export async function usage(file, { timing = false, reasoning = false, expectedT
     if (p.type === 'task_complete') {
       if (turns !== completed + 1) throw Error('Unexpected task completion')
       if (expectedTurns > 1 && records === initialRecords) throw Error('Missing usage for a turn')
+      if (perTurn) {
+        const cumulative = total?.total_tokens
+        if (!Number.isSafeInteger(cumulative) || cumulative < previous)
+          throw Error('Invalid cumulative turn counters')
+        turnTokens.push(cumulative - previous)
+        previous = cumulative
+      }
       completed++
       const elapsedMs = Date.parse(timestamp) - start
       if (timing && !(elapsedMs >= 0)) throw Error('Missing or out-of-order task timestamps')
@@ -53,9 +65,11 @@ export async function usage(file, { timing = false, reasoning = false, expectedT
     input + output !== tokens
   )
     throw Error('Inconsistent token counters')
+  if (perTurn && previous !== tokens) throw Error('Usage changed after final turn')
   if (total.cache_write_input_tokens) throw Error('Cache write pricing requires a separate rate')
 
   return {
+    ...(perTurn ? { turnTokens } : {}),
     ...(timing ? { elapsedMs: stages.reduce((a, b) => a + b, 0) } : {}),
     ...(timing && expectedTurns > 1 ? { turnMs: stages } : {}),
     ...(reasoning ? { reasoning: total.reasoning_output_tokens ?? null } : {}),

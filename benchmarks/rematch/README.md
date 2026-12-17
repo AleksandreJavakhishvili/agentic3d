@@ -30,3 +30,7 @@ node benchmarks/rematch/check.mjs --turn "$h1" "$log1" "$h2" "$log2" "$h3" "$log
 ```
 
 The checker compares saved and exported scenes, searches candidate turn changes in tie order using native replay, checks all 415 controls and regenerates HTML and PNG bytes. It checks the obsolete route loses and the corrected route wins in offline Chrome with CPU rendering, then restores the previous scene on a database copy. Turn one moved 16 ticks earlier then another three ticks earlier. Wins occurred at ticks 410 and 413.
+
+## First edit guidance
+
+[Four new trials](guide.json) compared af188cc against a shorter catalog with a valid named part edit. The scoped help response shrank from 2,414 to 2,211 bytes. Both revised agents requested the full deliver schema before the first edit. Across two projects per version, mean tokens increased from 80,096 to 87,029. Both groups passed all checks. This sample gives no evidence that a part edit example alone reduces discovery calls. The checker now records turn token deltas from cumulative session counts.
