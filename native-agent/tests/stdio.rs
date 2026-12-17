@@ -1985,7 +1985,7 @@ fn edit_restore_and_replace_deliver_the_saved_revision() {
         assert_eq!(shot["revision"], revision);
         let dir = Path::new(shot["png"].as_str().unwrap()).parent().unwrap();
         let mut expected = json!({
-            "revision":revision, "manifest":dir.join("delivery.json"), "renderId":shot["id"],"besideManifest":["model.glb","render.png","scene.json"]
+            "revision":revision, "manifest":dir.join("delivery.json"),"verifiedSha256":true, "renderId":shot["id"],"besideManifest":["model.glb","render.png","scene.json"]
         });
         if let Some(fields) = fields {
             expected["fields"] = fields;
@@ -2096,6 +2096,7 @@ fn product_only_delivery_reuses_pixels_and_keeps_the_editable_source() {
     let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(manifest["request"]["product"], product);
     assert_eq!(manifest["product"]["heightMm"], 100);
+    assert_eq!(receipt["verifiedSha256"], true);
     assert_eq!(receipt["besideManifest"][3], "review.html");
     check_product_review(&receipt, &path.with_file_name("model.glb"));
     assert_eq!(

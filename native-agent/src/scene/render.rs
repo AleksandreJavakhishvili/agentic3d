@@ -264,7 +264,7 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
 }
 
 const DELIVERY_HINT: &str =
-    "deliver:{width,height,samples} also renders and exports. Find model.glb, render.png and scene.json beside the returned manifest.";
+    "deliver:{width,height,samples} also renders and exports. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
 const DELIVERY_KEYS: &[&str] = &[
     "width",
     "height",
@@ -713,6 +713,20 @@ pub fn run(
 
 type Delivery = (Vec<u8>, Vec<u8>, Value);
 
+// Only accept filenames from the publisher, never paths from a disk manifest.
+fn check_file(path: &std::path::Path, expected: &str) -> std::io::Result<()> {
+    let mut file = fs::File::open(path)?;
+    let mut hash = Sha256::new();
+    std::io::copy(&mut file, &mut hash)?;
+    if format!("{:x}", hash.finalize()) != expected {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("Checksum mismatch for {}", path.display()),
+        ));
+    }
+    Ok(())
+}
+
 fn publish(
     revision: i64,
     source: Value,
@@ -751,6 +765,7 @@ fn publish(
         .filter(|(_, _, meta)| meta["product"]["review"] == true)
         .map(|_| dir.join(review::FILE));
     // The gallery reads shot.json only after every requested file is complete.
+    let bundled = delivery.is_some();
     let publish = || -> std::io::Result<()> {
         fs::write(&png, &bytes)?;
         if let Some((editable, glb, mut metadata)) = delivery {
@@ -762,7 +777,21 @@ fn publish(
                 metadata["sha256"][review::FILE] = json!(review::write(path, &glb)?);
             }
             fs::write(dir.join("model.glb"), glb)?;
-            fs::write(&manifest, metadata.to_string())?;
+            let serialized = metadata.to_string();
+            fs::write(&manifest, &serialized)?;
+            check_file(&manifest, &hash(serialized.as_bytes()))?;
+            for file in ["scene.json", "model.glb", "render.png"]
+                .into_iter()
+                .chain(review_path.as_ref().map(|_| review::FILE))
+            {
+                let expected = metadata["sha256"][file].as_str().ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "Missing delivery checksum",
+                    )
+                })?;
+                check_file(&dir.join(file), expected)?;
+            }
         }
         fs::write(&pending, shot.to_string())?;
         fs::rename(&pending, dir.join("shot.json"))
@@ -783,6 +812,9 @@ fn publish(
             receipt["besideManifest"] =
                 json!(["model.glb", "render.png", "scene.json", review::FILE]);
         }
+    }
+    if bundled {
+        receipt["verifiedSha256"] = json!(true);
     }
     receipt["renderId"] = shot["id"].take();
     if args["bundle"] != true || args["inline"] == true {
@@ -834,4 +866,19 @@ pub fn list(
     }
     shots.sort_by_key(|shot| shot["time"].as_u64());
     Ok(Value::Array(shots))
+}
+
+#[cfg(test)]
+mod checksum_tests {
+    use super::*;
+    #[test]
+    fn read_back_detects_wrong_expected_content() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml");
+        let digest = format!("{:x}", Sha256::digest(include_bytes!("../../Cargo.toml")));
+        check_file(&path, &digest).unwrap();
+        assert_eq!(
+            check_file(&path, &"0".repeat(64)).unwrap_err().kind(),
+            std::io::ErrorKind::InvalidData
+        );
+    }
 }
