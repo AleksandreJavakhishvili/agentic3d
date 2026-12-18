@@ -17,6 +17,7 @@ pub fn develop(
     options: &Value,
     guides: Option<&[Guide]>,
     meters: &[Option<meter::Meter>],
+    rough_metals: &[bool],
 ) -> Result<Vec<Image>, String> {
     if pixels.is_empty() || pixels.len() as u64 != u64::from(width) * u64::from(height) {
         return Err("Incomplete render".into());
@@ -90,7 +91,7 @@ pub fn develop(
             let g = guides.ok_or("Missing guides")?;
             retain_detail(&fine, &mut pixels, width as usize, g);
             smooth_matte(&pixels, &mut fine, width as usize, g, true);
-            planar::smooth(&mut fine, &mut pixels, width as usize, g);
+            planar::smooth(&mut fine, &mut pixels, width as usize, g, None);
             pixels = fine;
         } else if guides.is_some() && (2..=16).contains(&samples) {
             // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
@@ -104,13 +105,17 @@ pub fn develop(
                 studio,
             );
             if studio || options["denoise"] == "smooth" {
-                smooth_matte(
-                    &fine,
-                    &mut pixels,
-                    width as usize,
-                    guides.ok_or("Missing guides")?,
-                    false,
-                );
+                let g = guides.ok_or("Missing guides")?;
+                smooth_matte(&fine, &mut pixels, width as usize, g, false);
+                if studio && samples >= 8 {
+                    planar::smooth(
+                        &mut pixels,
+                        &mut fine,
+                        width as usize,
+                        g,
+                        Some(rough_metals),
+                    );
+                }
             } else {
                 pixels = fine;
             }
@@ -628,7 +633,8 @@ mod tests {
             0.,
             &json!({}),
             Some(&[surface]),
-            &[None]
+            &[None],
+            &[]
         )
         .is_err());
     }
@@ -760,7 +766,7 @@ mod tests {
             [1.0, 0.5, 0.1, 0.0],
             [10.0, 0.0, 0.0, 1.0],
         ];
-        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({}), None, &[None])
+        let (png, info) = develop(pixels, 3, 1, 2, 1.0, &json!({}), None, &[None], &[])
             .unwrap()
             .pop()
             .unwrap();
@@ -785,7 +791,7 @@ mod tests {
     fn filmic_uses_full_sample_sum_for_stopped_pixels() {
         let pixels = vec![[4.0, 2.0, 0.0, 1.0], [4.0, 2.0, 0.0, 4.0]];
         let options = json!({"toneMapping":"filmic","adaptive":true});
-        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options, None, &[None])
+        let (png, info) = develop(pixels, 1, 2, 4, 0.0, &options, None, &[None], &[])
             .unwrap()
             .pop()
             .unwrap();
@@ -807,7 +813,7 @@ mod tests {
             [0.12, 0.0, 0.0, 4.0],
         ];
         let options = json!({"adaptive":true,"denoise":true});
-        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options, None, &[None])
+        let (png, _) = develop(pixels, 3, 2, 4, 0.0, &options, None, &[None], &[])
             .unwrap()
             .pop()
             .unwrap();
@@ -821,7 +827,8 @@ mod tests {
     #[test]
     fn rejects_incomplete_frames_invalid_counts_and_nonfinite_radiance() {
         let options = json!({"adaptive":true});
-        let render = |pixels| develop(pixels, 1, 1, 4, 0.0, &options, None, &[None]).unwrap_err();
+        let render =
+            |pixels| develop(pixels, 1, 1, 4, 0.0, &options, None, &[None], &[]).unwrap_err();
         assert_eq!(render(vec![]), "Incomplete render");
         for count in [0.0, 1.5, 5.0, f32::NAN] {
             assert_eq!(

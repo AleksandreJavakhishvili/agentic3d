@@ -1,17 +1,33 @@
-//! Additional reconstruction for planar matte regions in studio renders.
+//! Additional reconstruction for continuous surfaces in studio renders.
 use super::Guide;
 
-pub(super) fn smooth(src: &mut [[f32; 4]], tmp: &mut [[f32; 4]], width: usize, guides: &[Guide]) {
-    pass(src, tmp, width, 1, guides);
-    pass(tmp, src, width, width, guides);
+pub(super) fn smooth(
+    src: &mut [[f32; 4]],
+    tmp: &mut [[f32; 4]],
+    width: usize,
+    guides: &[Guide],
+    preview: Option<&[bool]>,
+) {
+    pass(src, tmp, width, 1, guides, preview);
+    pass(tmp, src, width, width, guides, preview);
 }
 
-fn pass(src: &[[f32; 4]], out: &mut [[f32; 4]], width: usize, stride: usize, guides: &[Guide]) {
-    const RADIUS: usize = 10;
+fn pass(
+    src: &[[f32; 4]],
+    out: &mut [[f32; 4]],
+    width: usize,
+    stride: usize,
+    guides: &[Guide],
+    preview: Option<&[bool]>,
+) {
+    let min_samples = if preview.is_some() { 8. } else { 17. };
     super::for_pixels(out, |i, pixel| {
         *pixel = src[i];
         let [a, b, c, z, id, noise] = guides[i];
-        if id <= 0. || noise <= 0. || pixel[3] <= 16. || width == 1 {
+        // Negative IDs start at -2. Never smooth polished metals or glass.
+        let reflective =
+            id <= -2. && preview.is_some_and(|mask| mask.get((-id) as usize - 2) == Some(&true));
+        if (id <= 0. && !reflective) || noise <= 0. || pixel[3] < min_samples || width == 1 {
             return;
         }
         let (x, extent) = if stride == 1 {
@@ -21,20 +37,25 @@ fn pass(src: &[[f32; 4]], out: &mut [[f32; 4]], width: usize, stride: usize, gui
         };
         let [r, g, blue, _] = *pixel;
         let energy = r * r + g * g + blue * blue;
-        let limit = (noise * 0.35).min((energy + 0.001) * 0.025);
+        let (radius, alignment, cap) = if reflective {
+            (4, 0.99, 0.10)
+        } else {
+            (10, 0.99999, 0.025)
+        };
+        let limit = (noise * 0.35).min((energy + 0.001) * cap);
         let mut delta = [0.; 3];
         let mut total = 1.;
         // A symmetric pair preserves linear gradients. Stop at the first
         // incompatible pair so a wide kernel cannot jump across a thin part.
-        for step in 1..=x.min(extent - 1 - x).min(RADIUS) {
+        for step in 1..=x.min(extent - 1 - x).min(radius) {
             let l = i - step * stride;
             let h = i + step * stride;
             let matches = |j: usize| {
                 let [u, v, w, d, other, _] = guides[j];
                 id == other
-                    && a * u + b * v + c * w > 0.99999
+                    && a * u + b * v + c * w > alignment
                     && (d - z).abs() < 10. * (step + 1) as f32
-                    && src[j][3] > 16.
+                    && src[j][3] >= min_samples
             };
             if !matches(l) || !matches(h) {
                 break;
@@ -50,7 +71,7 @@ fn pass(src: &[[f32; 4]], out: &mut [[f32; 4]], width: usize, stride: usize, gui
             if error > 4. * limit {
                 break;
             }
-            let weight = (1. - step as f32 / (RADIUS + 1) as f32) * limit / (limit + error + 1e-12);
+            let weight = (1. - step as f32 / (radius + 1) as f32) * limit / (limit + error + 1e-12);
             total += 2. * weight;
             for k in 0..3 {
                 delta[k] += weight * diff[k];
@@ -69,6 +90,30 @@ mod tests {
     const PLANE: Guide = [0., 0., 1., 10., 2., 0.05];
 
     #[test]
+    fn preview_respects_finish_and_adaptive_sample_count() {
+        let mut pixels = [[0.5, 0.5, 0.5, 16.]; 5];
+        pixels[2][0] += 0.03;
+        let mut out = pixels;
+        let finishes = [false, true];
+        for (id, count, blend) in [
+            (-2., 16., false),
+            (-3., 16., true),
+            (-4., 16., false),
+            (0., 16., false),
+            (2., 8., true),
+            (2., 7., false),
+            (-3., 7., false),
+        ] {
+            let mut guide = PLANE;
+            guide[4] = id;
+            pixels[2][3] = count;
+            pass(&pixels, &mut out, 5, 1, &[guide; 5], Some(&finishes));
+            assert_eq!(out[2][0] < pixels[2][0], blend);
+            assert_eq!(out[2][3], count);
+        }
+    }
+
+    #[test]
     fn preserves_linear_ramps_and_sample_counts() {
         let mut pixels: [[f32; 4]; 81] = std::array::from_fn(|i| {
             let x = (i % 9) as f32;
@@ -76,10 +121,10 @@ mod tests {
             [0.5 + x / 512., 0.5 + y / 512., 0.25, 32. + x]
         });
         let original = pixels;
-        smooth(&mut pixels, &mut [[0.; 4]; 81], 9, &[PLANE; 81]);
+        smooth(&mut pixels, &mut [[0.; 4]; 81], 9, &[PLANE; 81], None);
         assert_eq!(pixels, original);
         pixels[40][0] += 0.01;
-        smooth(&mut pixels, &mut [[0.; 4]; 81], 9, &[PLANE; 81]);
+        smooth(&mut pixels, &mut [[0.; 4]; 81], 9, &[PLANE; 81], None);
         assert!((pixels[40][0] - original[40][0]).abs() < 0.002);
         assert_eq!(pixels[40][3], original[40][3]);
     }
@@ -92,17 +137,17 @@ mod tests {
             src[i + axis * 2][0] += 0.04;
             let mut out = src.clone();
             let mut guides = vec![PLANE; side];
-            pass(&src, &mut out, 9, axis, &guides);
+            pass(&src, &mut out, 9, axis, &guides, None);
             assert!(out[i][0] > src[i][0]);
             for (field, value) in [(4, 3.), (4, 0.), (4, -2.), (2, 0.9), (3, 50.)] {
                 guides[i + axis] = PLANE;
                 guides[i + axis][field] = value;
-                pass(&src, &mut out, 9, axis, &guides);
+                pass(&src, &mut out, 9, axis, &guides, None);
                 assert_eq!(out[i], src[i]);
             }
             guides[i + axis] = PLANE;
             src[i + axis][0] = 0.;
-            pass(&src, &mut out, 9, axis, &guides);
+            pass(&src, &mut out, 9, axis, &guides, None);
             assert_eq!(out[i], src[i]);
         }
     }
@@ -115,12 +160,12 @@ mod tests {
             let mut guide = PLANE;
             guide[field] = value;
             let mut out = [[0.; 4]; 5];
-            pass(&src, &mut out, 5, 1, &[guide; 5]);
+            pass(&src, &mut out, 5, 1, &[guide; 5], None);
             assert_eq!(out, src);
         }
         src[2][3] = 16.;
         let mut out = [[0.; 4]; 5];
-        pass(&src, &mut out, 5, 1, &[PLANE; 5]);
+        pass(&src, &mut out, 5, 1, &[PLANE; 5], None);
         assert_eq!(out, src);
     }
 }

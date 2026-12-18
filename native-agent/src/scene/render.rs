@@ -389,7 +389,22 @@ fn trace(
 
         (Some(threads), 1)
     };
-    let develop = |raw, guide, ev| {
+    let develop = |raw, guide, ev, pass: usize| {
+        // Read the actual pass after any lighting shortlist has repacked the
+        // shading records. IDs in the guide follow encode_surfaces order.
+        let rough_metals = if receipt["denoise"] == "studio" && (8..=16).contains(&options.samples)
+        {
+            let stride = (packet.len() - shading) / passes;
+            let start = shading + pass * stride;
+            let words = if packet[5] & (1 << 29) != 0 { 12 } else { 8 };
+            packet[start..start + stride]
+                .chunks_exact(words)
+                .take(packet[1] as usize)
+                .map(|m| f32::from_bits(m[3]) == 1. && f32::from_bits(m[4]) >= 0.25)
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
         crate::display::develop(
             raw,
             options.width,
@@ -399,10 +414,11 @@ fn trace(
             receipt,
             guide,
             meters,
+            &rough_metals,
         )
     };
     let images = if passes == 1 {
-        develop(pixels, guides.as_deref(), exposures[0])?
+        develop(pixels, guides.as_deref(), exposures[0], 0)?
     } else {
         let mut images = Vec::with_capacity(passes);
         for (i, chunk) in pixels.chunks_exact(area).enumerate() {
@@ -410,6 +426,7 @@ fn trace(
                 chunk.to_vec(),
                 guides.as_ref().map(|g| &g[i * area..(i + 1) * area]),
                 exposures[i],
+                i,
             )?);
         }
         images

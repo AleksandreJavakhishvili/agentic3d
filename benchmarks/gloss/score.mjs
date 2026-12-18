@@ -32,6 +32,13 @@ function score(reference, frame, other, name) {
       g = ref[p + 1],
       b = ref[p + 2]
     add('all', error)
+    if (name.startsWith('clock')) {
+      const y = Math.floor(i / width)
+      if (r - g > 25 && r - b > 15 && b >= g) add('housing', error)
+      if (y >= 290 && y < 365 && x >= 45 && x < 340) add('contact', error)
+      if (edge && y >= 100 && y < 270 && x >= 85 && x < 285) add('dialEdge', error)
+      if (y < 35) add('backdrop', error)
+    }
     if (name.startsWith('rover')) {
       const y = Math.floor(i / width)
       if (y < 200 && (x < 90 || x >= 422)) add('backdrop', error)
@@ -67,9 +74,11 @@ for (const name of Object.keys(cases)) {
         name,
         backend,
         seed,
-        ...(backdrop
-          ? ['all', 'edge', 'backdrop', 'contact']
-          : ['all', 'edge', 'bright', 'teal', 'gold']
+        ...(name.startsWith('clock')
+          ? ['all', 'edge', 'housing', 'contact', 'dialEdge', 'backdrop']
+          : backdrop
+            ? ['all', 'edge', 'backdrop', 'contact']
+            : ['all', 'edge', 'bright', 'teal', 'gold']
         ).map((k) => (prior[k] ? ((1 - studio[k].rmse / prior[k].rmse) * 100).toFixed(2) : '-')),
       )
     }

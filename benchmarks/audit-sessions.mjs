@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path'
 import { createHash } from 'node:crypto'
 import { usage } from '../tools/agent-cost.mjs'
 import { loadGlb } from '../tools/load-verified-glb.mjs'
-import { run } from './native-cli.mjs'
+import { replayRun as run } from './native-cli.mjs'
 
 const sha = (b) => createHash('sha256').update(b).digest('hex')
 const read = (p) => readFileSync(p, 'utf8')

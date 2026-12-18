@@ -1,4 +1,4 @@
-import { run } from '../native-cli.mjs'
+import { replayRun as run } from '../native-cli.mjs'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -38,7 +38,13 @@ for (const [i, row] of results.entries()) {
         base: stage + 1,
         label: name,
         scene,
-        deliver: { width: 384, height: 384, samples: 16, sampler: 'paired', denoise: 'studio' },
+        deliver: {
+          width: 384,
+          height: 384,
+          samples: 16,
+          sampler: 'paired',
+          denoise: process.env.AGENTIC3D_REPLAY ? 'studio' : 'smooth',
+        },
       })
       assert.deepEqual(run(home, 'inspect', {}).scene, JSON.parse(raw))
       for (const file of ['render.png', 'model.glb'])

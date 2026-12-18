@@ -2,7 +2,7 @@ import { readFileSync, copyFileSync, mkdtempSync, rmSync, mkdirSync, existsSync 
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { run, binary } from '../native-cli.mjs'
-import { cases, dir } from './scenes.mjs'
+import { cases, dir, dial } from './scenes.mjs'
 mkdirSync(dir, { recursive: true })
 const ref = process.argv[2] === 'reference'
 const exe = process.env.AGENTIC3D_CANDIDATE || binary
@@ -15,11 +15,11 @@ for (const [name, path] of Object.entries(cases)) {
     for (const seed of ref ? [7431] : [0, 89]) {
       const modes = ref ? ['reference'] : process.argv.slice(2)
       for (const mode of seed === 89 ? modes.reverse() : modes) {
-        const samples = ref ? 512 : 32
+        const samples = ref ? 512 : dial ? 16 : 32
         const backend = process.env.BACKEND || 'cpu'
         const dest = join(dir, [name, backend, mode, seed].join('-') + '.png')
         if (ref && existsSync(dest)) continue
-        const size = /^(bird|rover)/.test(name) ? 512 : 320
+        const size = name.startsWith('clock') ? 384 : /^(bird|rover)/.test(name) ? 512 : 320
         const start = performance.now()
         const receipt = run(
           home,

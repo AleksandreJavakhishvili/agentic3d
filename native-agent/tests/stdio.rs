@@ -4067,6 +4067,31 @@ fn split_sampler_keeps_primary_counts_and_reproduces_saved_glass() {
 }
 
 #[test]
+fn studio_preview_uses_each_variants_own_surface_finish() {
+    let home = workspace();
+    let render = |args: Value| -> Value {
+        serde_json::from_str(&run(&home, &["render", "-"], &args.to_string())).unwrap()
+    };
+    let pixels = |v: &Value| fs::read(v["png"].as_str().unwrap()).unwrap();
+    for backend in [
+        "cpu",
+        #[cfg(all(feature = "metal", target_os = "macos"))]
+        "metal",
+    ] {
+        let variants = json!([{},{"materials":{"shell":{"roughness":0.45}}}]);
+        let mut options = json!({"backend":backend,"width":112,"height":96,"samples":8,
+            "sampler":"paired","denoise":"studio","variants":variants});
+        let batch = render(options.clone());
+        options.as_object_mut().unwrap().remove("variants");
+        for i in 0..2 {
+            options["changes"] = variants[i].clone();
+            assert_eq!(pixels(&batch["shots"][i]), pixels(&render(options.clone())));
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn metal_discovery_matches_host_build() {
     let home = workspace();
     let catalog: Value = serde_json::from_str(&run(&home, &["help", "render"], "")).unwrap();

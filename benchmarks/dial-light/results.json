@@ -1,0 +1,4538 @@
+[
+  {
+    "name": "clock1",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.4304228111372845
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.4484943229238603
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.76920738786556
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.820804005549917
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.353112809527123
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.826649396980766
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.658439447216436
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.905346296161594
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.072523969151237
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2251772267565992
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.323719008756698
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.801340101831205
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.2371100247188975
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.71083886915431
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.642157528745926
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.488753781970552
+      }
+    }
+  },
+  {
+    "name": "clock1",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.409065407258133
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.5324916169482306
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.7301000874589443
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.910385276622597
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.3522836436604715
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.702787625500205
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.617999475398422
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.828027611297104
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.03339321347739
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2834213139115165
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.2600294949309165
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.883464429787828
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.2246720365327475
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.597457898870676
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.604685001597671
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.361673291953006
+      }
+    }
+  },
+  {
+    "name": "clock1",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.905757432074026
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 4.112055808982956
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 4.121137416467851
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 13.452250748147295
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 3.7663588188509114
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 11.719142156059174
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 14.813809440222782
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.9243270492334315
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.188898750201377
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.6820421733761235
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.19926136336221
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 13.398301054097598
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 3.448045451047577
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 11.525636763016802
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 14.770106185989551
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.078220822048333
+      }
+    }
+  },
+  {
+    "name": "clock1",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.424934885137017
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.4484835348999696
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.7744079595955182
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.736149995925155
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.364086083884257
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.740946308126977
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.524956713794053
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.8844120424003075
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.065906524489393
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.22543356753062
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.3290012746653197
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.715216479799977
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.245739275833904
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.646484300400328
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.511003031347794
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.457099248079499
+      }
+    }
+  },
+  {
+    "name": "clock1",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.3778050386856995
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.5313189170125647
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.7188848905196488
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.719575874581166
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.349779285264967
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.610732059141368
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.505473867087963
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.754415319435147
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 3.9994449936863927
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2809326535084873
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.2478164662058164
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 11.690328829441542
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 4.221655187169565
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 9.510241220442294
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 12.489066084121074
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.279025761857039
+      }
+    }
+  },
+  {
+    "name": "clock1",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.908148389065437
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 4.110997156292816
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 4.116831763053845
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 13.501556931208007
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 3.8133921379471856
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 11.73085893797232
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 14.866395369627744
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.867233809061981
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.190820561470425
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.679164451138796
+      },
+      "flat": {
+        "pixels": 141087,
+        "rmse": 3.1930812854997126
+      },
+      "edge": {
+        "pixels": 6369,
+        "rmse": 13.444792415046303
+      },
+      "housing": {
+        "pixels": 33711,
+        "rmse": 3.4986956044126827
+      },
+      "gold": {
+        "pixels": 6385,
+        "rmse": 11.554535156976833
+      },
+      "dialEdge": {
+        "pixels": 2540,
+        "rmse": 14.828021107813182
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.996984804215885
+      }
+    }
+  },
+  {
+    "name": "clock2",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.6684569300555365
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.3275097939106697
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.759821808426028
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.72797664629701
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.181340029344876
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 8.365750107420153
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.421123992404373
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.023183083991125
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.253484888728305
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2142945148314617
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.206209056439261
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.71529037531625
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.099437908986541
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 7.987187969438541
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.42632168874466
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.382408396866512
+      }
+    }
+  },
+  {
+    "name": "clock2",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.6872986550121745
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.4188291646619104
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.797103408781819
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.650590951421924
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.192851674452077
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 8.286861256491427
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.318880768953548
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.0208488993601685
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.259686238238088
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.280774983160225
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.23273217222771
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.623298711329824
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.114007860527029
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 7.8395420032649055
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.315989339776102
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.3391324404412845
+      }
+    }
+  },
+  {
+    "name": "clock2",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.260396039563519
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.8603923334622308
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 4.05567652321823
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 16.48995908555272
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 3.5492972506406995
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 10.749866797532114
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 18.06194372792102
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 7.1938224178307575
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.469556267915215
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.5568190376125979
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 2.911073789496973
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 16.440888656041373
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 3.3581267447297147
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 10.052121043048338
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 18.04442612602139
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.047419645527742
+      }
+    }
+  },
+  {
+    "name": "clock2",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.670587497170036
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.328228978739389
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.769448786485125
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.686957980911085
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.201186312732234
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 8.367838561983945
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.413433764350913
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.926558691891688
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.255692801878248
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.214580113557665
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.21712545625727
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.675191306174526
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.120621282298354
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 7.997849697334384
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.41762743602809
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.2795594177877225
+      }
+    }
+  },
+  {
+    "name": "clock2",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.71596009167029
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.41760657803414
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.831050716836344
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.668864674137374
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.22086098340848
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 8.496726702442407
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.52401299245556
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.113033219379962
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.287218473760519
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2804378582624927
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 3.2660695777559017
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 13.64682090823767
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 4.146041697922111
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 8.034049921755564
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 14.52895596831621
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.421587595228052
+      }
+    }
+  },
+  {
+    "name": "clock2",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.285024564395832
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.860328086640815
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 4.09419768232516
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 16.462029184078926
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 3.6206881814521115
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 10.756519337027461
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 18.134190497345788
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 7.1152566776929325
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.488728035876496
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.556492419125018
+      },
+      "flat": {
+        "pixels": 140978,
+        "rmse": 2.9474933812437967
+      },
+      "edge": {
+        "pixels": 6478,
+        "rmse": 16.418550391365017
+      },
+      "housing": {
+        "pixels": 32275,
+        "rmse": 3.431876212094591
+      },
+      "gold": {
+        "pixels": 4874,
+        "rmse": 10.063863913007108
+      },
+      "dialEdge": {
+        "pixels": 2790,
+        "rmse": 18.118806773649204
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.911241803632884
+      }
+    }
+  },
+  {
+    "name": "clock3",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.022107340381146
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.5241478481408177
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 4.085032239367233
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.65694331703593
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.840491527819808
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.674325107432436
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.782000154126436
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.747891628594947
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.467507941381624
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.256983210900275
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 3.357230506313483
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.570236808380963
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.4376842629441398
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.455196747478055
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.76206231881119
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.863594470373472
+      }
+    }
+  },
+  {
+    "name": "clock3",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.00908214678794
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.531378614738856
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 4.050567514790372
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.755411154610707
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.8184686686623732
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.797882822599357
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.55743361010329
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.6775391567707905
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.4539566820013725
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2915422044123854
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 3.3151730288229935
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.676593610089048
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.4398380790411602
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.603578514029241
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.552430542121868
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.787656193871207
+      }
+    }
+  },
+  {
+    "name": "clock3",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 6.011363442123957
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 4.194422435031081
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 4.690715401850107
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 17.41428465201831
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 4.6033704600070635
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 13.118907615286627
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 18.419138625491918
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 8.173928513550432
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.024756285333303
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.7570718788090565
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 3.2883042429692364
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 17.26465163654784
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.746390433292523
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 12.750063635010509
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 18.376962388412558
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.647233824240297
+      }
+    }
+  },
+  {
+    "name": "clock3",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.037589954954003
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.5246298916362653
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 4.088346792446634
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.751343941191125
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.7919672522259584
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.765927879139237
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.919083411665635
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.745766894736043
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.488140286342445
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2567579288010378
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 3.3636685016303036
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.675179205984449
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.378018156976243
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.556237488624813
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.907677115091033
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.881276108371396
+      }
+    }
+  },
+  {
+    "name": "clock3",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.015021696654052
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.531438311455978
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 4.090770288561213
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.572406250403828
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.8422799512501293
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.865671358473518
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.312453095235734
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.749582675248806
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.455722063927062
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.2915367928566788
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 3.358106322526869
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 13.488786766090293
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.4639889911850252
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 10.657494158668047
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 14.300717255392877
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.861362522611012
+      }
+    }
+  },
+  {
+    "name": "clock3",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 6.066947526217746
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 4.194706249056424
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 4.732426482024922
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 17.583761371436186
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 4.557445373029924
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 13.602538421468903
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 18.772262657313895
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 8.190728302893874
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 5.094363282496737
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.756846019578249
+      },
+      "flat": {
+        "pixels": 140046,
+        "rmse": 3.3517613230646157
+      },
+      "edge": {
+        "pixels": 7410,
+        "rmse": 17.43907072020598
+      },
+      "housing": {
+        "pixels": 27341,
+        "rmse": 3.691826039805604
+      },
+      "gold": {
+        "pixels": 6368,
+        "rmse": 13.27474696689831
+      },
+      "dialEdge": {
+        "pixels": 2568,
+        "rmse": 18.729738100258036
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.696076373125305
+      }
+    }
+  },
+  {
+    "name": "clock4",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.48138369712486
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.1163809711174366
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 3.378148144545093
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 14.104670251033456
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.071762410846516
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.464676701525276
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.354509112658386
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.435727523522603
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.165041458217311
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.0520991962161848
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 2.925754313274512
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 14.09297723801856
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.069133881523176
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.284970589346221
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.348840093209477
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 4.905676023798434
+      }
+    }
+  },
+  {
+    "name": "clock4",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.436520018045117
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.192345756426053
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 3.3616973704377093
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 13.877171094245313
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.09931580490817
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.38789719597022
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.168863112473558
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.336597870943453
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.12221404763434
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.071675717330726
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 2.9152389613569656
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 13.863725844786586
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.09623060797543
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.222928769669497
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.169596135605662
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 4.84182655297718
+      }
+    }
+  },
+  {
+    "name": "clock4",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.923079796325627
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.667731852854628
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 3.6036976964194576
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 16.00928491472938
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 3.6649532018748
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 11.994660189388302
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 17.107134901379542
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.266275982532651
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.314570046320546
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.4704344865940404
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 2.672066329804186
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 15.978969507143383
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 3.6598866513961235
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 11.678258723182111
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 17.095259228924863
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.306207855701622
+      }
+    }
+  },
+  {
+    "name": "clock4",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.457728644983791
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.1162576125757813
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 3.3649826895222685
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 14.007130913819674
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.08629770761501
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.278058615514272
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.064705950322907
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.420279976924493
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.140847740340202
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.0520871102213247
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 2.9128383406752656
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 13.993623616015887
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.08384007890764
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.121250906702524
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.065710234603234
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 4.8923815635603445
+      }
+    }
+  },
+  {
+    "name": "clock4",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.466890831125525
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.1925244402490174
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 3.3520907884837476
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 14.133450554002472
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.094479149515533
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.368219315088238
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.663213577970588
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.306463386504837
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.151740572262339
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 2.071699660695774
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 2.8996016482885802
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 14.119565491076234
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 4.090497505838145
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 10.21986817788944
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 14.664842643183805
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 4.790176702762764
+      }
+    }
+  },
+  {
+    "name": "clock4",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.96265531464666
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 3.668249117399415
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 3.5984045873503367
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 16.295549395065652
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 3.6210306240594865
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 12.05963544889318
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 17.494522061897378
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 6.29814667983791
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 147456,
+        "rmse": 4.3596500830008695
+      },
+      "backdrop": {
+        "pixels": 13440,
+        "rmse": 1.4707886476417154
+      },
+      "flat": {
+        "pixels": 140638,
+        "rmse": 2.6661118454191675
+      },
+      "edge": {
+        "pixels": 6818,
+        "rmse": 16.26161761001705
+      },
+      "housing": {
+        "pixels": 27790,
+        "rmse": 3.6141721893304672
+      },
+      "gold": {
+        "pixels": 5903,
+        "rmse": 11.802853800697779
+      },
+      "dialEdge": {
+        "pixels": 2407,
+        "rmse": 17.487796207719885
+      },
+      "contact": {
+        "pixels": 22125,
+        "rmse": 5.335772041311
+      }
+    }
+  },
+  {
+    "name": "rover1",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.932607204417322
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 2.752154038539967
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.384261412349409
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.26016170975008
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.228165521093822
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.6598401065029
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.303273113961473
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 5.088995067892441
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.6591482820326293
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.9536006643005512
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.053470718787239
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.233873431327343
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.2259415004914924
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.576724943904774
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.30264233148655
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 4.67274355167728
+      }
+    }
+  },
+  {
+    "name": "rover1",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.950544598213924
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 2.704098398384968
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.4141927956794165
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.189727480891188
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.3619979629723606
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.682202625862959
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.281540432015513
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 5.092691221345448
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.6778304914197086
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.9441674405865965
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.0861722853556115
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.161064495625526
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.362590897486587
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.617948501649756
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.281819657417633
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 4.690432286981626
+      }
+    }
+  },
+  {
+    "name": "rover1",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.8045815538594314
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 2.885034822307337
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.2870059319348326
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 10.785100039573953
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 2.2767110220996254
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 8.27607929523212
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 2.860631144821635
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 5.629383046868644
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.1972727836663903
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.134537758704366
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 2.53988634120165
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 10.717800978435676
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 2.2719775477921105
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 8.077001959509527
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 2.8595352711884385
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 4.794941348160553
+      }
+    }
+  },
+  {
+    "name": "rover1",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.924062901295074
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 2.751788980389411
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.389188325180602
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.132631436089834
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.2808467417577907
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.514080253126758
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.295502034431071
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 5.091289617980911
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.6496959751267117
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.9536385806242933
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.058353317391125
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.107920488394246
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.2818188445174217
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.44160977945805
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.295291403492929
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 4.664762623748106
+      }
+    }
+  },
+  {
+    "name": "rover1",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.95028081611984
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 2.703149740306393
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.4183686958918367
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.151610160971975
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.5269525003030506
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.687726325043509
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.380675660806843
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 5.078680167923751
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.675063719597112
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.944138864877179
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.0882525731345423
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 11.118819139204238
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 3.5285348536915584
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.601180436538581
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 4.380771548950551
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 4.671022330539975
+      }
+    }
+  },
+  {
+    "name": "rover1",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.8171391845676754
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 2.884481145974347
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 3.294274604038782
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 10.850918971187744
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 2.7993790607913054
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 8.155363103739626
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 2.966041485521539
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 5.664978316654476
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.2122133911367983
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.135802049785215
+      },
+      "flat": {
+        "pixels": 253025,
+        "rmse": 2.5489496956459736
+      },
+      "edge": {
+        "pixels": 9119,
+        "rmse": 10.786304861048118
+      },
+      "bright": {
+        "pixels": 418,
+        "rmse": 2.7990941802063523
+      },
+      "gold": {
+        "pixels": 6015,
+        "rmse": 7.960685470582329
+      },
+      "teal": {
+        "pixels": 5158,
+        "rmse": 2.9651807290363466
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 4.834580432535623
+      }
+    }
+  },
+  {
+    "name": "rover2",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.241538506890654
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.9851369017069123
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.6052853399463753
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.44407244195705
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.931426362144034
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 5.1351585716241654
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.851362106224837
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.702021755204555
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.0964911604291245
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.6103341038200507
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.4293550016454737
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.426525151877417
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.917817069847585
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 5.135027656218089
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.851362106224837
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.352014879017194
+      }
+    }
+  },
+  {
+    "name": "rover2",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.211769790826027
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.9756785051104735
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.5782721173952092
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.37030556857091
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.581001203444753
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 5.020673854978566
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.591010885674413
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.617635197503346
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.063969429511886
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.620799414098099
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.398508016587759
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.355225637323368
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.58363929635722
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 5.020811370903669
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.591010885674413
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.24924594934465
+      }
+    }
+  },
+  {
+    "name": "rover2",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.170894512346452
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.8576967021117943
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.373696386994358
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 13.500980151918768
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 9.595526607713909
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 2.7211448929980318
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 5.575776691572728
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 7.232168305420776
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.8325397388698104
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 0.8970114991624297
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 2.934411314387359
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 13.46466097478268
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 9.571421485907004
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 2.7201899049397285
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 5.575776691572728
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.463145369092011
+      }
+    }
+  },
+  {
+    "name": "rover2",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.21804268641402
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.9852022007286254
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.589514376399745
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.341714059159598
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.733872495973797
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 5.154328190479396
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.906870790267556
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.61800222789114
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.072516041960792
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.6100034506519267
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.413303635770092
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.323335002808472
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.730748614531468
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 5.154296464931264
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.906870790267556
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.273221048678374
+      }
+    }
+  },
+  {
+    "name": "rover2",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.188540201377407
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.9756386684179241
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.5687039918010717
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.221071051380614
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.527421356239742
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 4.976612331749344
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.620734841579906
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.593231201347227
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.041672277282806
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.6205651734754396
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.390579645715792
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 12.206224106155492
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 8.522936523073286
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 4.9767620176415015
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 4.620734841579906
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.228841809216038
+      }
+    }
+  },
+  {
+    "name": "rover2",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.109263139369878
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 1.8577091627413946
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 3.344577702319583
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 13.158242760884727
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 9.431778352270424
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 2.6583640144376433
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 5.618845839799182
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 7.1338578377045625
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.76609265390098
+      },
+      "backdrop": {
+        "pixels": 36000,
+        "rmse": 0.8979967417246836
+      },
+      "flat": {
+        "pixels": 252918,
+        "rmse": 2.901668513087083
+      },
+      "edge": {
+        "pixels": 9226,
+        "rmse": 13.122092822319729
+      },
+      "gold": {
+        "pixels": 4564,
+        "rmse": 9.400287009000957
+      },
+      "teal": {
+        "pixels": 9173,
+        "rmse": 2.6572702287306287
+      },
+      "bright": {
+        "pixels": 56,
+        "rmse": 5.618845839799182
+      },
+      "contact": {
+        "pixels": 32250,
+        "rmse": 6.353549131257859
+      }
+    }
+  },
+  {
+    "name": "bird1",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.372382116457167
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.3248394107706933
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.6938189266672
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.494122448308653
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.456909438677375
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 4.953029084690953
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.289705637070928
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.2121107924934886
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.683490358369808
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.494122448308653
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.457027104240089
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 4.952923039882681
+      }
+    }
+  },
+  {
+    "name": "bird1",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.373607159470068
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.330990531765687
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.671140940605895
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 7.006956250572419
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.253831668341089
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 5.102102688046465
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.293528230243716
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.2214063234488184
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.664075627903605
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 7.006956250572419
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.254059538162434
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 5.101741857172154
+      }
+    }
+  },
+  {
+    "name": "bird1",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.155450194230677
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 2.9026397622028166
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 14.210782739839578
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.978459794173862
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 11.959332240600387
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 3.4912245175271357
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.976321869510146
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 2.631049127903748
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 14.193520722511444
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.978459794173862
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 11.959102567842953
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 3.490948939011287
+      }
+    }
+  },
+  {
+    "name": "bird1",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.360010390196386
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.3195028721260074
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.63439909378604
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.467897620842466
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.439499360855125
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 4.965375658782205
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.277487184857231
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.206797736318401
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.625683990413142
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.467897620842466
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.439224344830425
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 4.965396605271071
+      }
+    }
+  },
+  {
+    "name": "bird1",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.380960382529271
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.347634206604011
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.637719514451474
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 7.034608324968369
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.348223617644026
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 5.108687955523907
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.299564587926544
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 3.2366513550945974
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 13.63033165009695
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 7.034608324968369
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 10.348588724584818
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 5.108488434142787
+      }
+    }
+  },
+  {
+    "name": "bird1",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.1362908477933535
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 2.9042716752182325
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 14.080895179677192
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.970424175530008
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 11.9395142696126
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 3.577992775942972
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.954338118785784
+      },
+      "flat": {
+        "pixels": 250166,
+        "rmse": 2.629443753780575
+      },
+      "edge": {
+        "pixels": 11978,
+        "rmse": 14.064735162774161
+      },
+      "bright": {
+        "pixels": 910,
+        "rmse": 6.970424175530008
+      },
+      "gold": {
+        "pixels": 13410,
+        "rmse": 11.940046187431252
+      },
+      "teal": {
+        "pixels": 32049,
+        "rmse": 3.57728924554365
+      }
+    }
+  },
+  {
+    "name": "bird2",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.457935969152299
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.4933716514451247
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 13.886239897513674
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.162773354563967
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.219002886154213
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.851035714335581
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.25598665338589
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.2207103828915664
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 13.880444033223814
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.162773354563967
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.21933383292652
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.851038736583432
+      }
+    }
+  },
+  {
+    "name": "bird2",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.460854551275654
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.482669094732348
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 13.968692400593033
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.186881138866962
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.143822711180794
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.920818211710641
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.250675970436677
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.1978238332094553
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 13.961212745468412
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.186881138866962
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.144560945873115
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.920824170487137
+      }
+    }
+  },
+  {
+    "name": "bird2",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.421219452520651
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.233169582379565
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 14.98731433353659
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.567622318999886
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 13.360998060810974
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 3.454997309949764
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.9868044957179456
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 2.5800229560783947
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 14.974010965740616
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.567622318999886
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 13.358660544704827
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 3.4549930665178548
+      }
+    }
+  },
+  {
+    "name": "bird2",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.441576307760146
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.469336095134494
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 13.89866039437768
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.345371453692256
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.091690830182785
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.838005418208688
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.238923842415298
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.195280138312713
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 13.89001442848516
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.345371453692256
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.092607536039674
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.83800339794915
+      }
+    }
+  },
+  {
+    "name": "bird2",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.465708161939597
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.4810615312117603
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 14.014177787137617
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.120707955864859
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.149134422594514
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.901213504326991
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.2561665097794394
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.196137402269593
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 14.009233279356689
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.120707955864859
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 11.149992517865485
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 4.901201539082293
+      }
+    }
+  },
+  {
+    "name": "bird2",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 4.427228331341776
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 3.233695887155264
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 15.026477195926985
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.392412265535619
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 13.165470176919447
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 3.5071514686252
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 262144,
+        "rmse": 3.992664127053713
+      },
+      "flat": {
+        "pixels": 251013,
+        "rmse": 2.5802365500941065
+      },
+      "edge": {
+        "pixels": 11131,
+        "rmse": 15.009906989019084
+      },
+      "bright": {
+        "pixels": 476,
+        "rmse": 7.392412265535619
+      },
+      "gold": {
+        "pixels": 10818,
+        "rmse": 13.163893803890755
+      },
+      "teal": {
+        "pixels": 34104,
+        "rmse": 3.507187697930959
+      }
+    }
+  },
+  {
+    "name": "speaker",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.628873659343779
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.698861578321324
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 13.158958452175543
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 4.186558728181277
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.22719255487376
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.568140093461946
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.362482091653787
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.3457519938908082
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 13.136636476284467
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 3.584400030894461
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.22719255487376
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.568140093461946
+      }
+    }
+  },
+  {
+    "name": "speaker",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.604464898900667
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.699677781227166
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 12.97687001704851
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 4.082780514344025
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.173128968271339
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.333246163862255
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.336446948299572
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.346284214714562
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 12.955230288285431
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 3.499514518475801
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.173128968271339
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.333246163862255
+      }
+    }
+  },
+  {
+    "name": "speaker",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.300506375672202
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 4.12880409335837
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 15.637954245256669
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 5.230885975543892
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 12.28803461250674
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 6.326098782184213
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.757559773665487
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.374800153100588
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 15.586509297118889
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 4.045000592453707
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 12.28803461250674
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 6.326098782184213
+      }
+    }
+  },
+  {
+    "name": "speaker",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.628909524436254
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.6940217026736137
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 13.18582609418836
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 4.203310888774568
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.272389718947382
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.611926928370717
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.366126044976828
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.3448647709962445
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 13.165957968405467
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 3.610096391212925
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.272389718947382
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.611926928370717
+      }
+    }
+  },
+  {
+    "name": "speaker",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.612513408968766
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.7181387576691614
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 12.932279386249084
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 4.1163882091866455
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.24288299575446
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.3210720283962285
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.3441490374266625
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.3654933286312976
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 12.910803737192
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 3.5341408199937465
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 10.24288299575446
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 5.3210720283962285
+      }
+    }
+  },
+  {
+    "name": "speaker",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.264219953492635
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 4.141389209879748
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 15.31707464417422
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 5.283160681522642
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 12.19030706090382
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 6.3428321925739155
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.715613609992872
+      },
+      "flat": {
+        "pixels": 97427,
+        "rmse": 3.3870650956736528
+      },
+      "edge": {
+        "pixels": 4973,
+        "rmse": 15.268671012838373
+      },
+      "teal": {
+        "pixels": 33744,
+        "rmse": 4.103719636739604
+      },
+      "gold": {
+        "pixels": 5707,
+        "rmse": 12.19030706090382
+      },
+      "bright": {
+        "pixels": 239,
+        "rmse": 6.3428321925739155
+      }
+    }
+  },
+  {
+    "name": "pendant",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.9741575618791884
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.1707660078118316
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.782295717401997
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.237069689572694
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.255375783045259
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.970210050441766
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.973937017642307
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.170202341071322
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.782293669470764
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.237069689572694
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.255375783045259
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.970210050441766
+      }
+    }
+  },
+  {
+    "name": "pendant",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.895386204663111
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.188501443638568
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.53101195191449
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.125826177589955
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.288387409209208
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.898400721374188
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.894833370977262
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.187107669825978
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.53101195191449
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.125826177589955
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.288387409209208
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.898400721374188
+      }
+    }
+  },
+  {
+    "name": "pendant",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 8.07139387519539
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.2433273649138985
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 19.875477305262308
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 14.793135070801721
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.042799278317898
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 11.666546961518378
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 8.06437155280352
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.22290269670191
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 19.875476728857098
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 14.793135070801721
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.042799278317898
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 11.666546961518378
+      }
+    }
+  },
+  {
+    "name": "pendant",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.970612372593841
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.1586376188313823
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.78573930158129
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.31052280856743
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.390855066165728
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.58782019131856
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.970086054660659
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.157283538892088
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.78573930158129
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.31052280856743
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.390855066165728
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.58782019131856
+      }
+    }
+  },
+  {
+    "name": "pendant",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.851705089261237
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.100104548460554
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.50468323791148
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.06134920054679
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.319921712239477
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.844173813543499
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.851107394140137
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.0985638703852083
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 16.504683932037388
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 12.06134920054679
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.319921712239477
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 13.844173813543499
+      }
+    }
+  },
+  {
+    "name": "pendant",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 8.111926982844459
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.204489823262754
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 20.02907793616936
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 15.055606501523373
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.087406676679118
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 11.813741146190774
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 8.104856841862373
+      },
+      "flat": {
+        "pixels": 87852,
+        "rmse": 3.183571105366712
+      },
+      "edge": {
+        "pixels": 14548,
+        "rmse": 20.02907622021484
+      },
+      "gold": {
+        "pixels": 19695,
+        "rmse": 15.055606501523373
+      },
+      "bright": {
+        "pixels": 3914,
+        "rmse": 5.087406676679118
+      },
+      "teal": {
+        "pixels": 1631,
+        "rmse": 11.813741146190774
+      }
+    }
+  },
+  {
+    "name": "hop",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.306805570112261
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 4.207816821576039
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.652361262013308
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.68206189748857
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 5.770444866636529
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 3.5878706436002306
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 3.4597673937141677
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.555390229951815
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.360741124067251
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 5.263223272252808
+      }
+    }
+  },
+  {
+    "name": "hop",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.326682596593685
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 4.218133718044423
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.982912402544516
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.607286301314379
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 4.942339555915763
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 3.618028947305655
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 3.4786816119653117
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.897391536789891
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.251048362516949
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 4.498038496142431
+      }
+    }
+  },
+  {
+    "name": "hop",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.54004821124365
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 4.4381302406575776
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 9.041564556243795
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.522705224234831
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 5.300698859618179
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 3.0185354047258306
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 2.8422907971535865
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.838944030105006
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 3.8386080956013147
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 4.1082318895440055
+      }
+    }
+  },
+  {
+    "name": "hop",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.307350866179235
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 4.20786785850346
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.669094582654074
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.673408320510042
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 5.7141859751285375
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 3.591326628576827
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 3.462856255033373
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.570213831720466
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.369178889991541
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 5.258849301753405
+      }
+    }
+  },
+  {
+    "name": "hop",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.325462478283873
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 4.218070272874456
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.944975281209945
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.618285426726185
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 4.8416387302524555
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 3.617437333884767
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 3.4795505379781746
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.85829078735222
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.263957085726083
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 4.45145596769757
+      }
+    }
+  },
+  {
+    "name": "hop",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 4.539339044214844
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 4.437426687666897
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 9.04049022875192
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 4.510170759206805
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 5.13808433508979
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 3.0161657546253986
+      },
+      "flat": {
+        "pixels": 100890,
+        "rmse": 2.83988124688608
+      },
+      "edge": {
+        "pixels": 1510,
+        "rmse": 8.835834124739536
+      },
+      "teal": {
+        "pixels": 7263,
+        "rmse": 3.853083530928788
+      },
+      "gold": {
+        "pixels": 746,
+        "rmse": 4.05105928401566
+      }
+    }
+  },
+  {
+    "name": "lamp",
+    "backend": "cpu",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.45237369466272
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.495108166917897
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.786333132248595
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 15.904558617290382
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.199107245079037
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.175771064380942
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.752884129079916
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 15.873437922611968
+      }
+    }
+  },
+  {
+    "name": "lamp",
+    "backend": "cpu",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.418701340611974
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.529152496626842
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.27494481992013
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 15.888862495302877
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.168724808483552
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.2170681529784275
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.250876819921563
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 15.874438278741142
+      }
+    }
+  },
+  {
+    "name": "lamp",
+    "backend": "cpu",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.157975117851917
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.954067172316627
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 18.608205301017506
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 19.983347112877453
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.695846096974239
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.346905412697449
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 18.565752801285505
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 19.939919423947696
+      }
+    }
+  },
+  {
+    "name": "lamp",
+    "backend": "metal",
+    "seed": 0,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.4562204681331385
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.509274608883203
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.72505517519841
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 16.074821601911424
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.203237611393987
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.190819321544585
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.693461025547816
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 16.04677641821507
+      }
+    }
+  },
+  {
+    "name": "lamp",
+    "backend": "metal",
+    "seed": 89,
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.403491287950628
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.5110567326210145
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.26878846041839
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 15.59977375401549
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.152028574988691
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.196911889667323
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 15.243167547500253
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 15.583097223694852
+      }
+    }
+  },
+  {
+    "name": "lamp",
+    "backend": "metal",
+    "seed": "betweenSeeds",
+    "previous": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 6.19415361954319
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.9558774742257246
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 18.88382361774697
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 20.232349595980814
+      }
+    },
+    "studio": {
+      "all": {
+        "pixels": 102400,
+        "rmse": 5.732102751445145
+      },
+      "flat": {
+        "pixels": 98142,
+        "rmse": 4.344864056411631
+      },
+      "edge": {
+        "pixels": 4258,
+        "rmse": 18.84304947568558
+      },
+      "gold": {
+        "pixels": 1207,
+        "rmse": 20.16486864931922
+      }
+    }
+  }
+]

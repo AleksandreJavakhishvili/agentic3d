@@ -5,7 +5,13 @@ import { tmpdir } from 'node:os'
 import { binary, run } from '../native-cli.mjs'
 const previous = process.env.AGENTIC3D_BASELINE
 if (!previous) throw Error('Set AGENTIC3D_BASELINE')
-const scene = JSON.parse(readFileSync(new URL('../rover/agentic3d-2/revised.json', import.meta.url)))
+const dial = process.env.COMPARE_DIAL
+const scene = JSON.parse(
+  readFileSync(
+    new URL(dial ? '../dial/run-3/revised.json' : '../rover/agentic3d-2/revised.json', import.meta.url),
+  ),
+)
+const size = dial ? 384 : 512
 const home = mkdtempSync(join(tmpdir(), 'studio-time-'))
 const median = (values) => {
   const sorted = values.toSorted((a, b) => a - b)
@@ -23,9 +29,9 @@ try {
         home,
         'render',
         {
-          width: 512,
-          height: 512,
-          samples: 32,
+          width: size,
+          height: size,
+          samples: dial ? 16 : 32,
           sampler: 'paired',
           sampleSeed: Math.max(0, i),
           backend,
