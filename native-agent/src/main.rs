@@ -382,6 +382,10 @@ fn main() -> Result<(), String> {
             println!("{}", compile(&source, None, None)?);
             Ok(())
         }
+        [cmd, language] if cmd == "init" && language == "python" => {
+            print!("{}", include_str!("author.py"));
+            Ok(())
+        }
         [cmd, names @ ..] if cmd == "help" => {
             println!("{}", Catalog::new(names)?.cli_help());
             Ok(())

@@ -88,9 +88,13 @@ impl Catalog {
         if self.mode != Mode::Index {
             help["usage"] = json!("TOOL 'JSON' or pipe JSON to TOOL -");
         }
-        if std::env::var_os("AGENTIC3D_LIBRARY").is_some()
-            && self.available.iter().any(|op| op["name"] == "replace")
-        {
+        let can_replace = self.available.iter().any(|op| op["name"] == "replace");
+        if can_replace {
+            help["python"] = json!(
+                "init python prints a standalone client with assembly, finish, part, save and call"
+            );
+        }
+        if can_replace && std::env::var_os("AGENTIC3D_LIBRARY").is_some() {
             help["library"]=json!("Import ID.json directly with replace {base,label,scene:{library:ID,changes:{materials:{NAME:{color:HEX}}}},select:[],deliver:{width,height,samples}}. Changes optional.");
         }
         help

@@ -2,6 +2,8 @@
 
 [Retro cameras](../benchmarks/camera/README.md) ran on matching 32-sample CPU budgets. Both reviewers preferred Blender on both pairs and both stages. Agentic3D consumed more tokens and lost one geometry-preservation check. Both native scenes restored and replayed exactly.
 
+The [Python client](../native-agent/README.md#submit-generated-scenes) ships in the Rust binary and reproduced all four hashes on the second camera. Fresh-agent savings remain unmeasured.
+
 Rust now generates [heightfield terrain](../examples/terrain.json) with native GLB indices, normals and positions matching SDK exports on rising and falling test grids. Native outline errors now identify the malformed shape and coordinates.
 
 [Studio filtering above 16 samples](../benchmarks/transition/README.md) reduced edge error in 39 of 48 matched renders at 17 samples. Both reviewers preferred the updated character and clock. The birds lost up to 1.05% in whole-frame accuracy at 17 samples.

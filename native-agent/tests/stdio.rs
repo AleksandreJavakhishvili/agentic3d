@@ -4009,6 +4009,7 @@ fn cli_pipe_and_library_hints_respect_tool_scope() {
         let args = ["help", flag, "replace"];
         let plain: Value = serde_json::from_str(&run(&home, &args, "")).unwrap();
         assert!(plain["usage"].as_str().unwrap().contains("TOOL -"));
+        assert!(plain["python"].as_str().unwrap().contains("init python"));
         assert!(plain.get("library").is_none());
         let enabled: Value =
             serde_json::from_str(&run_with_library(&home, &args, "", Some(&library))).unwrap();
@@ -4020,6 +4021,7 @@ fn cli_pipe_and_library_hints_respect_tool_scope() {
             Some(&library),
         ))
         .unwrap();
+        assert!(scoped.get("python").is_none());
         assert!(scoped.get("library").is_none());
     }
     fs::remove_dir_all(home).unwrap();

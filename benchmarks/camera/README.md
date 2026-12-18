@@ -41,3 +41,9 @@ node benchmarks/rover/audit.mjs benchmarks/camera/results.json
 The last command intentionally exits nonzero on the two strict failures. For fresh trials, set BLENDER to the absolute executable and run `sh benchmarks/songbird/setup.sh`. Use the printed order, substitute each directory for HOME and append the tool instructions. Follow up with the revision only after completion. Supply four engine, directory and private session-log triples to `node benchmarks/songbird/check.mjs`. Run `node benchmarks/camera/finish.mjs DIRECTORY` on each workspace with both GLBs.
 
 For Blender reconstruction copy each pair's Python files to its own empty Blender workspace, then run `./studio make.py` and `./studio revised.py` there. Run `python3 benchmarks/camera/reopen.py DIR1 DIR2` from studio with BLENDER set.
+
+## Follow-up on native authoring
+
+The native CLI now emits a Python client via `init python`. The [client check](client.py) rebuilt the 261-part and 263-part scenes from pair 2 with the helper, including implicit rounded dimensions. The PNG and GLB hashes matched both archived deliveries. The same malformed profile returned a 99-byte diagnostic without advancing the revision. Run `python3 benchmarks/camera/client.py native-agent/target/release/agentic3d` with the updated binary. None of the timed artists had this client.
+
+The second native camera has overlapping rounded shells. The upper deck extends just 0.1 mm beyond the chassis on either side. Its lower bevel intersects the chassis above the intended trim line. Changing the deck finish made this boundary conspicuous. A surface distance of zero alone cannot distinguish this intersection from a flush fit.

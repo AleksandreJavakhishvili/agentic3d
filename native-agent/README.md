@@ -12,19 +12,21 @@ Use the absolute executable path with no arguments for an MCP server. On Windows
 
 ## Submit generated scenes
 
-Pass large requests through stdin. With Python, this keeps the entire scene out of an exception when a command fails.
+With Python 3 and the CLI on PATH, run `agentic3d init python > author.py` in a new directory. The command prints the [client source](src/author.py) and the shell redirect writes it. Set AGENTIC3D_BIN to an absolute executable path if needed. The client uses standard input so a Python command failure cannot echo a large scene argument. All geometry, validation, rendering and revision storage run in the native executable.
 
 ```python
-import json, subprocess
+from author import assembly, finish, part, save, call
 
-def replace(agent, scene, base):
-    request = {"base": base, "label": "Design", "scene": scene, "deliver": {"preview": True}}
-    result = subprocess.run([agent, "replace", "-"], input=json.dumps(request),
-                            text=True, capture_output=True)
-    if result.returncode:
-        raise ValueError(result.stderr.strip())
-    return json.loads(result.stdout)
+scene = assembly("Tile", camera=dict(eye=[12,-24,14], target=[0,0,0], span=24),
+                 lights={"key": dict(position=[-9,-14,20], size=12, power=1600, color="#fff6ed")})
+brass = finish(scene, "brass", "#cda658", 0.28)
+part(scene, "tile", dict(kind="roundedBox", size=[14,10,3], radius=1), brass, [0,0,0])
+receipt = save(scene, base=1)
+print(receipt["manifest"])
+print(call("inspect", select=["/parts/tile/dimensions"]))
 ```
+
+Use a primitive name and explicit dimensions for a box, cylinder, sphere or cone. A shape dictionary registers a procedural definition under the part name. For shared definitions pass `"procedural"` and `asset="tile"`. The save helper defaults to a preview and accepts delivery overrides such as `width=512, height=512, samples=32, denoise="studio"`. For later saves pass the previous receipt's revision as base. Keep initial and revised parts separate when you need to change finishes independently. See the [camera replay](../benchmarks/camera/client.py).
 
 For a procedural `roundedBox` with an explicit `size`, native project authoring fills omitted part `dimensions` from that size before saving. Explicit dimensions override it. Later size edits leave saved dimensions intact. This also works inside prefab definitions.
 
