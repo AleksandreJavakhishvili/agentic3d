@@ -222,6 +222,7 @@ fn tools() -> Vec<Value> {
         ),
     ] {
         let mut fields=json!({"base":rev,"label":label,"select":select,(field):schema,"deliver":scene::render::delivery_schema(&inputs, &retime, &rev, name=="replace")});
+        fields["contacts"]=scene::contact::schema();
         if name=="restore"{
             for key in ["only","keep"]{
                 let mut paths=select.clone();

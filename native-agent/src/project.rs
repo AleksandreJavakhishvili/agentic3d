@@ -1358,7 +1358,12 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     if source.len() > MAX_SOURCE {
         return Err("Scene exceeds 32 MB".into());
     }
-    scene::counts(&source)?;
+    let contacts = if let Some(checks) = args.get("contacts") {
+        Some(scene::contact::verify(&source, checks)?)
+    } else {
+        scene::counts(&source)?;
+        None
+    };
     let report = match edit_base {
         Some((original, Some(parts))) => {
             copy_report(serde_json::from_str(&original)?, &scene, parts)
@@ -1370,6 +1375,9 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         None => None,
     };
     let finish = |mut receipt: Value| {
+        if let Some(rows) = contacts {
+            receipt["contacts"] = rows;
+        }
         if let Some((key, value)) = report {
             receipt[key] = value;
         }

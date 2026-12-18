@@ -1186,6 +1186,14 @@ Run the read-only CLI or MCP operation on two evaluated object names. Use a revi
 
 The [camera check](../benchmarks/camera/contact.mjs) returns `crossing` at triangles [225,223] for both finishes and `separate` for the raised deck. Indices start at zero on each evaluated mesh and can change when remeshed. A crossing can be intentional.
 
+To enforce fit before committing, add `contacts` to `edit`, `replace` or `restore`. The following example permits touching and flush overlap.
+
+```json
+{"base":2,"label":"Fit lid","changes":{"parts":{"lid":{"position":[0,0,10]}}},"contacts":[{"first":"case","second":"lid","allow":["touch","coplanar"]}],"select":[],"deliver":{"preview":true}}
+```
+
+Checks use the normalized candidate in its rest pose, even when a delivery requests an animation frame. Use `surface_contact` to check other times. Supply 1–16 pairs. A failed check reports its zero-based position and observed relation before rendering or saving. Successful receipts include the ordered reports. All pairs share the sweep budget.
+
 The strongest observed triangle relation wins in this order.
 
 | Relation | Evidence |

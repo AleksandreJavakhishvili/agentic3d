@@ -5299,3 +5299,78 @@ fn named_surface_contacts_respect_preview_and_revision() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn contact_requirements_run_before_committing_or_rendering() {
+    let home = workspace();
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["parts"] = json!({
+      "a":{"shape":"box","dimensions":[10,10,10],"position":[0,0,0],"material":"shell"},
+      "b":{"shape":"box","dimensions":[10,10,10],"position":[10,0,0],"material":"shell"}
+    });
+    let checks = json!([{"first":"a","second":"b","allow":["coplanar","touch"]}]);
+    let changes = json!({"parts":{"b":{"position":[9,1,2]}}});
+    let rejected = json!({"base":2,"label":"Crossing","changes":changes,"contacts":checks,
+        "deliver":{"width":64,"height":64,"samples":1}});
+    let mut invalid = rejected.clone();
+    invalid["contacts"][0]["allow"] = json!(["crossing", "typo"]);
+    let mut second = rejected.clone();
+    second["contacts"] = json!([{"first":"a","second":"b","allow":["crossing"]},checks[0]]);
+    let results = mcp_results(
+        &home,
+        &["mcp"],
+        vec![
+            mcp_call(
+                "replace",
+                json!({"base":1,"label":"Pair","scene":scene,"contacts":checks,"select":[]}),
+            ),
+            mcp_call("edit", rejected),
+            mcp_call("edit", invalid),
+            mcp_call("edit", second),
+            mcp_call("inspect", json!({"select":[]})),
+        ],
+    );
+    assert_eq!(
+        mcp_payload(&results[0])["contacts"][0]["relation"],
+        "coplanar"
+    );
+    for row in &results[1..4] {
+        assert_eq!(row["isError"], true, "{row}");
+    }
+    let error = results[1]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        error.contains("crossing") && error.contains("triangles"),
+        "{error}"
+    );
+    assert!(results[3]["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("contacts[1]"));
+    assert_eq!(mcp_payload(&results[4])["revision"], 2);
+    assert!(!home.join("renders").exists());
+    let saved = mcp_results(
+        &home,
+        &["mcp"],
+        vec![
+            mcp_call(
+                "edit",
+                json!({"base":2,"label":"Allowed","changes":changes,
+          "contacts":[{"first":"a","second":"b","allow":["crossing"]}],"select":[],
+          "deliver":{"width":64,"height":64,"samples":1}}),
+            ),
+            mcp_call(
+                "restore",
+                json!({"base":3,"label":"Reset","revision":2,"contacts":checks,"select":[]}),
+            ),
+        ],
+    );
+    assert_eq!(
+        mcp_payload(&saved[0])["contacts"][0]["relation"],
+        "crossing"
+    );
+    assert_eq!(
+        mcp_payload(&saved[1])["contacts"][0]["relation"],
+        "coplanar"
+    );
+    fs::remove_dir_all(home).unwrap();
+}

@@ -47,7 +47,10 @@ fn faces(frame: &Frame<'_>, name: &str) -> Result<Vec<Face>, String> {
         .collect())
 }
 
-fn strongest(parts: &[Vec<Face>; 2]) -> Result<(Contact, Option<[usize; 2]>), String> {
+fn strongest(
+    parts: &[Vec<Face>; 2],
+    work: &mut usize,
+) -> Result<(Contact, Option<[usize; 2]>), String> {
     // Sweep closed X intervals. At a tie start events precede end events.
     let mut events = Vec::new();
     for (side, faces) in parts.iter().enumerate() {
@@ -59,15 +62,15 @@ fn strongest(parts: &[Vec<Face>; 2]) -> Result<(Contact, Option<[usize; 2]>), St
     events.sort_unstable_by(|a, b| a.partial_cmp(b).unwrap());
     let mut active = [BTreeSet::<usize>::new(), BTreeSet::new()];
     let mut best = (Contact::Separate, None);
-    let mut work = 0;
+
     for (_, end, side, i) in events {
         if end {
             active[side].remove(&i);
             continue;
         }
         for &j in &active[1 - side] {
-            work += 1;
-            if work > 20_000_000 {
+            *work += 1;
+            if *work > 20_000_000 {
                 return Err("Surface query too dense, simplify the selected meshes".into());
             }
             let ids = if side == 0 { [i, j] } else { [j, i] };
@@ -93,6 +96,12 @@ fn strongest(parts: &[Vec<Face>; 2]) -> Result<(Contact, Option<[usize; 2]>), St
 }
 
 pub(crate) fn report(source: &Value, args: &Value) -> Result<Value, String> {
+    let scene = parse(&source.to_string())?;
+    let frame = evaluate(&scene, Some(source))?;
+    pair(&frame, args, &mut 0)
+}
+
+fn pair(frame: &Frame<'_>, args: &Value, work: &mut usize) -> Result<Value, String> {
     let first = args["first"].as_str().ok_or("Expected first object name")?;
     let second = args["second"]
         .as_str()
@@ -100,9 +109,7 @@ pub(crate) fn report(source: &Value, args: &Value) -> Result<Value, String> {
     if first == second {
         return Err("Select two distinct objects".into());
     }
-    let scene = parse(&source.to_string())?;
-    let frame = evaluate(&scene, Some(source))?;
-    let (kind, witness) = strongest(&[faces(&frame, first)?, faces(&frame, second)?])?;
+    let (kind, witness) = strongest(&[faces(frame, first)?, faces(frame, second)?], work)?;
     let relation = match kind {
         Contact::Separate => "separate",
         Contact::Touch => "touch",
@@ -110,6 +117,58 @@ pub(crate) fn report(source: &Value, args: &Value) -> Result<Value, String> {
         Contact::Crossing => "crossing",
     };
     Ok(json!({"first":first,"second":second,"relation":relation,"triangles":witness}))
+}
+
+const MAX_CHECKS: usize = 16;
+const RELATIONS: [&str; 4] = ["separate", "touch", "coplanar", "crossing"];
+
+pub(crate) fn schema() -> Value {
+    let name = json!({"type":"string","minLength":1});
+    json!({
+        "type":"array","minItems":1,"maxItems":MAX_CHECKS,
+        "description":"Check rest-pose surface pairs before saving or rendering. No containment test.",
+        "items":{"type":"object","additionalProperties":false,
+            "required":["first","second","allow"],"properties":{
+                "first":name,"second":name,
+                "allow":{"type":"array","minItems":1,"maxItems":4,"uniqueItems":true,
+                    "items":{"enum":RELATIONS}}
+            }}
+    })
+}
+
+// Evaluate the candidate once in place of the ordinary counts validation.
+// Share the sweep budget across all pairs so batching cannot multiply it.
+pub(crate) fn verify(source: &str, checks: &Value) -> Result<Value, String> {
+    let checks = checks
+        .as_array()
+        .filter(|a| (1..=MAX_CHECKS).contains(&a.len()))
+        .ok_or("Expected 1 to 16 contacts")?;
+    let scene = parse(source)?;
+    let frame = evaluate(&scene, None)?;
+    let mut work = 0;
+    let mut reports = Vec::new();
+    for (i, check) in checks.iter().enumerate() {
+        let allow = check["allow"]
+            .as_array()
+            .filter(|a| (1..=RELATIONS.len()).contains(&a.len()))
+            .ok_or_else(|| format!("contacts[{i}]: expected allow list"))?;
+        if check.as_object().is_none_or(|v| v.len() != 3)
+            || allow.iter().enumerate().any(|(j, v)| {
+                !v.as_str().is_some_and(|v| RELATIONS.contains(&v)) || allow[..j].contains(v)
+            })
+        {
+            return Err(format!("contacts[{i}]: expected first, second and distinct allowed relations {RELATIONS:?}"));
+        }
+        let result = pair(&frame, check, &mut work).map_err(|e| format!("contacts[{i}]: {e}"))?;
+        if !allow.contains(&result["relation"]) {
+            return Err(format!(
+                "contacts[{i}]: {result} outside allowed relations {}",
+                check["allow"]
+            ));
+        }
+        reports.push(result);
+    }
+    Ok(Value::Array(reports))
 }
 
 #[cfg(test)]
