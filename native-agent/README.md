@@ -26,6 +26,8 @@ def replace(agent, scene, base):
     return json.loads(result.stdout)
 ```
 
+For a procedural `roundedBox` with an explicit `size`, native project authoring fills omitted part `dimensions` from that size before saving. Explicit dimensions override it. Later size edits leave saved dimensions intact. This also works inside prefab definitions.
+
 A procedural part uses the bare key. For a profile stored at `shapes.rim`, write `"shape":"procedural","asset":"rim"`. The same rule applies to mesh keys under `assets`. Native project authoring also accepts `shapes.rim` for procedural parts and `assets.rim` for meshes, including prefab parts. Exact keys win. Otherwise the authoring tool strips one matching prefix when the shorter key exists and saves that resolved key. Use direct keys in portable scene files.
 
 ## Quick preview

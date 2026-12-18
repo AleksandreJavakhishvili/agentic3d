@@ -39,12 +39,26 @@ fn resolve_assets(scene: &mut Value) {
             let Some(key) = part["asset"].as_str() else {
                 continue;
             };
-            let Some(short) = super::unqualify(key, collection) else {
-                continue;
-            };
             let records = &source[collection];
-            if records.get(key).is_none() && records.get(short).is_some() {
-                part["asset"] = json!(short);
+            if records.get(key).is_none() {
+                if let Some(short) =
+                    super::unqualify(key, collection).filter(|s| records.get(*s).is_some())
+                {
+                    part["asset"] = json!(short);
+                }
+            }
+            // Only a rounded box has a physical size matching its part bounds.
+            // Never duplicate an unvalidated buffer across many instances.
+            if collection == "shapes" && part.get("dimensions").is_none() {
+                let shape = &records[part["asset"].as_str().unwrap()];
+                if shape["kind"] == "roundedBox" {
+                    if let Some(size) = shape["size"]
+                        .as_array()
+                        .filter(|v| v.len() == 3 && v.iter().all(Value::is_number))
+                    {
+                        part["dimensions"] = Value::Array(size.clone());
+                    }
+                }
             }
         }
     };
@@ -74,6 +88,7 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
     for &(key, value) in parameters {
         fields.entry(key).or_insert(json!(value));
     }
+    resolve_assets(scene);
     if let Some(shapes) = scene.get_mut("shapes").and_then(Value::as_object_mut) {
         for shape in shapes.values_mut() {
             if shape["kind"] == "sweep" {
@@ -105,7 +120,6 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
             }
         }
     }
-    resolve_assets(scene);
     super::rounded_box::wrap::expand(scene)?;
     procedural_placements(scene)
 }

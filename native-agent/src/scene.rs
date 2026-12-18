@@ -842,6 +842,29 @@ mod tests {
         }
     }
 
+    #[test]
+    fn rounded_box_size_only_fills_missing_dimensions() {
+        let mut s = scene();
+        s["shapes"] = json!({"case":{"kind":"roundedBox","size":[10,12,4]},
+            "implicit":{"kind":"roundedBox"}});
+        s["parts"] = json!({
+            "a":{"shape":"procedural","asset":"shapes.case"},
+            "b":{"shape":"procedural","asset":"case","dimensions":[2,3,4]},
+            "c":{"shape":"procedural","asset":"case","dimensions":null},
+            "d":{"shape":"procedural","asset":"implicit"}
+        });
+        s["prefabs"] = json!({"pair":{"parts":{"item":{"shape":"procedural","asset":"case"}}}});
+        normalize(&mut s).unwrap();
+        assert_eq!(s["parts"]["a"]["dimensions"], json!([10, 12, 4]));
+        assert_eq!(s["parts"]["b"]["dimensions"], json!([2, 3, 4]));
+        assert!(s["parts"]["c"]["dimensions"].is_null());
+        assert!(s["parts"]["d"].get("dimensions").is_none());
+        assert_eq!(
+            s["prefabs"]["pair"]["parts"]["item"]["dimensions"],
+            json!([10, 12, 4])
+        );
+    }
+
     fn unpack(bytes: &[u8]) -> Value {
         let word = |i: usize| u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap()) as usize;
         assert_eq!(&bytes[..4], b"glTF");
