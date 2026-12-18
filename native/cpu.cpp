@@ -310,7 +310,7 @@ struct Scene {
             // variation can share the underlying geometry guide in previews.
             if (guide && depth==0) {
                 bool textured=m.grain.v.x>0 &&
-                    (m.grain.v.y>0 || m.grain.v.x>=pixelWidth || samples>16);
+                    resolvedGrain(m.grain.v.x,m.grain.v.y,pixelWidth);
                 float id=textured ? 0 : (hit.tri ? float(hit.tri->material+2) : 1);
                 if (m.kind) id=-id;
                 recordPrimary(guide,sample,n,hit.t,id);

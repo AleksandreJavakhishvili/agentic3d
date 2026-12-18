@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-18
 
+[Studio filtering above 16 samples](../benchmarks/transition/README.md) reduced edge error in 39 of 48 matched renders at 17 samples. Both reviewers preferred the updated character and clock. The birds lost up to 1.05% in whole-frame accuracy at 17 samples.
+
 [Edge sampling](../benchmarks/edges/README.md) is optional on CPU and Metal. At a 32-sample cap it used 16.27–18.32 primary samples per pixel and reduced edge error by 2.71–16.30% versus fixed 16. Blind preferences were mixed.
 
 [Studio previews](../benchmarks/dial-light/README.md) reduced 16-sample clock error by 7–11% and contact-region error by 7–13%. Both reviewers preferred both updated pairs. Metal CLI time rose from 87.3 to 89.1 ms.

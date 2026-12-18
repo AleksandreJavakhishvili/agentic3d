@@ -98,34 +98,18 @@ pub fn develop(
             guides,
             studio,
         );
-        if studio && samples > 16 {
+        let high = studio && samples > 16;
+        if high || (guides.is_some() && (2..=16).contains(&samples)) {
             let g = guides.ok_or("Missing guides")?;
-            retain_detail(&fine, &mut pixels, width as usize, g);
-            smooth_matte(&pixels, &mut fine, width as usize, g, true);
-            planar::smooth(&mut fine, &mut pixels, width as usize, g, None);
-            pixels = fine;
-        } else if guides.is_some() && (2..=16).contains(&samples) {
-            // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
-            filter(
-                &pixels,
-                &mut fine,
-                width as usize,
-                4,
-                diffuse,
-                guides,
-                studio,
-            );
+            if high {
+                retain_detail(&fine, &mut pixels, width as usize, g);
+            }
+            // Reuse the fine buffer for the wide diffuse pass.
+            filter(&pixels, &mut fine, width as usize, 4, diffuse, guides, high);
             if studio || options["denoise"] == "smooth" {
-                let g = guides.ok_or("Missing guides")?;
-                smooth_matte(&fine, &mut pixels, width as usize, g, false);
+                smooth_matte(&fine, &mut pixels, width as usize, g, high);
                 if studio && samples >= 8 {
-                    planar::smooth(
-                        &mut pixels,
-                        &mut fine,
-                        width as usize,
-                        g,
-                        Some(rough_metals),
-                    );
+                    planar::smooth(&mut pixels, &mut fine, width as usize, g, rough_metals);
                 }
             } else {
                 pixels = fine;
@@ -233,7 +217,13 @@ pub(crate) fn srgb(x: f64) -> Result<u8, String> {
 
 // Resolve a two-material boundary from adjacent unmixed radiance. Keep
 // the ordinary filter when either material lacks local evidence.
-fn resolve_edge(src: &[[f32; 4]], guides: &[Guide], i: usize, width: usize) -> [f32; 4] {
+fn resolve_edge(
+    src: &[[f32; 4]],
+    guides: &[Guide],
+    i: usize,
+    width: usize,
+    high: bool,
+) -> [f32; 4] {
     let [first, second, hits, _, _, _] = guides[i];
     let mut result = src[i];
     let fraction = hits / result[3];
@@ -259,10 +249,17 @@ fn resolve_edge(src: &[[f32; 4]], guides: &[Guide], i: usize, width: usize) -> [
         }
     }
     if weight[0] > 0. && weight[1] > 0. {
+        // Preserve measured coverage. Let the raw result dominate as its
+        // sample count grows and the local shading approximation becomes limiting.
+        let strength = if high {
+            0.85 * (16. / result[3]).min(1.).powi(2)
+        } else {
+            0.85
+        };
         for (c, v) in result[..3].iter_mut().enumerate() {
             let estimate =
                 fraction * sums[0][c] / weight[0] + (1. - fraction) * sums[1][c] / weight[1];
-            *v += 0.85 * (estimate - *v);
+            *v += strength * (estimate - *v);
         }
     }
     result
@@ -285,7 +282,14 @@ fn retain_detail(fine: &[[f32; 4]], out: &mut [[f32; 4]], width: usize, guides: 
             || (i % width != 0 && boundary(i - 1))
             || (i % width + 1 < width && boundary(i + 1))
         {
-            out[i] = fine[i];
+            if guides[i][3] < 0. && fine[i][3] < 32. {
+                let weight = (fine[i][3] - 16.) / 16.;
+                for k in 0..3 {
+                    out[i][k] += weight * (fine[i][k] - out[i][k]);
+                }
+            } else {
+                out[i] = fine[i];
+            }
         }
     }
 }
@@ -418,7 +422,7 @@ fn filter(
             })
         {
             *pixel = match guides {
-                Some(g) if diffuse && g[i][3] < 0. => resolve_edge(src, g, i, width),
+                Some(g) if diffuse && g[i][3] < 0. => resolve_edge(src, g, i, width, studio),
                 _ => src[i],
             };
             return;
@@ -426,6 +430,9 @@ fn filter(
         let [r, g, b, count] = src[i].map(f64::from);
         let energy = r * r + g * g + b * b;
         let mut total = 4.0 * confidence(count);
+        if studio && step == 4 {
+            total *= (count / 16.).max(1.).powi(2);
+        }
         let mut delta = [0.0; 3];
         let top = y.checked_sub(step).unwrap_or(y);
         let left = x.checked_sub(step).unwrap_or(x);
@@ -535,6 +542,27 @@ fn filter(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn studio_boundary_estimate_fades_with_more_samples_and_needs_both_sides() {
+        let mut previous = 1.;
+        for n in [16., 17., 24., 32., 64.] {
+            let pixels = [[1., 0., 0., n], [0., 0., 0., n], [0., 1., 0., n]];
+            let mut guides = [[0.; 6]; 3];
+            guides[0][4] = 1.;
+            guides[1] = [1., 2., n / 2., -1., 0., 0.];
+            guides[2][4] = 2.;
+            let [r, g, b, samples] = resolve_edge(&pixels, &guides, 1, 3, n > 16.);
+            assert!(r > 0. && r < previous);
+            assert_eq!([g, b, samples], [r, 0., n]);
+            if n == 17. {
+                assert!(r > previous * 0.85);
+            }
+            previous = r;
+            guides[2][4] = 3.;
+            assert_eq!(resolve_edge(&pixels, &guides, 1, 3, n > 16.), pixels[1]);
+        }
+    }
 
     #[test]
     fn workers_preserve_absolute_indices_in_partial_rows() {

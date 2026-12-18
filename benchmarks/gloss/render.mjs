@@ -16,7 +16,8 @@ for (const [name, path] of Object.entries(cases)) {
       const modes = ref ? ['reference'] : process.argv.slice(2)
       for (const mode of seed === 89 ? modes.reverse() : modes) {
         const edges = mode === 'edges'
-        const budget = { edges: 32, full: 32, fixed17: 17 }[mode]
+        const level = mode.match(/^(?:fixed|old|new)([1-9][0-9]*)$/)
+        const budget = level ? Number(level[1]) : { edges: 32, full: 32 }[mode]
         const samples = ref ? 512 : (budget ?? (dial ? 16 : 32))
         const backend = process.env.BACKEND || 'cpu'
         const dest = join(dir, [name, backend, mode, seed].join('-') + '.png')

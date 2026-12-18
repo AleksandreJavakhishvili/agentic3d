@@ -174,7 +174,7 @@ kernel void trace(
                     materialId=(vertices[i].w+2)*(material.w>0?-1:1);
                     if(textured && materials[m+2].x>0){
                         float4 grain=materials[m+2];
-                        if(grain.y>0 || grain.x>=pixelWidth || samples>16) materialId=0;
+                        if(resolvedGrain(grain.x,grain.y,pixelWidth)) materialId=0;
                         auto detail=surfaceGrain(p,n,geometric,-r.direction,material.xyz,properties.x,grain.xyz,grain.w);
                         n=detail.normal;
                         material.xyz=detail.color;

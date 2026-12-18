@@ -17,6 +17,12 @@ inline float smoothstep(float a,float b,float x) {
 }
 #endif
 
+// Grain smaller than the pixel footprint cannot be resolved. Keep pigment
+// changes protected at every scale, including subpixel color transitions.
+inline bool resolvedGrain(float scale, float pigment, float pixelWidth) {
+    return pigment > 0 || scale >= pixelWidth;
+}
+
 // A guide normally stores normal, depth, signed material and variance.
 // When two matte materials share a pixel, reuse the invalidated normal
 // for both IDs and the first material's sample count. Negative depth

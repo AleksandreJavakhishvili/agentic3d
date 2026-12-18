@@ -406,7 +406,7 @@ fn trace(
         // Read the actual pass after any lighting shortlist has repacked the
         // shading records. IDs in the guide follow encode_surfaces order.
         let rough_metals = if receipt["denoise"] == "studio"
-            && (8..=16).contains(&crate::display::filter_samples(options.samples, receipt))
+            && crate::display::filter_samples(options.samples, receipt) >= 8
         {
             let stride = (packet.len() - shading) / passes;
             let start = shading + pass * stride;
