@@ -307,6 +307,10 @@ fn validate_surfaces(materials: &Names<Material>, lights: &Names<Light>) -> Resu
     }
     Ok(())
 }
+fn unqualify<'a>(key: &'a str, collection: &str) -> Option<&'a str> {
+    key.strip_prefix(collection)?.strip_prefix('.')
+}
+
 // Return one actionable correction without echoing the input or listing every asset.
 fn part_asset<'a, T>(
     part: &str,
@@ -318,11 +322,7 @@ fn part_asset<'a, T>(
         if let Some(value) = records.get(key) {
             return Ok(value);
         }
-        if let Some(short) = key
-            .strip_prefix(collection)
-            .and_then(|suffix| suffix.strip_prefix('.'))
-            .filter(|s| records.contains_key(*s))
-        {
+        if let Some(short) = unqualify(key, collection).filter(|s| records.contains_key(*s)) {
             return Err(format!(
                 r#"parts.{part}.asset: use "{short}" instead of "{key}""#
             ));
@@ -815,6 +815,30 @@ mod tests {
                     format!("parts.wheel.asset must be a key in {collection}")
                 );
             }
+        }
+    }
+
+    #[test]
+    fn authoring_resolves_asset_paths_once_and_preserves_exact_names() {
+        let mut s = scene();
+        s["shapes"] = json!({"rim":{}, "shapes.rim":{}, "hub":{}, "rim.hub":{}});
+        s["assets"] = json!({"rim":{}});
+        s["parts"] = json!({
+            "exact":{"shape":"procedural","asset":"shapes.rim"},
+            "short":{"shape":"procedural","asset":"shapes.hub"},
+            "nested":{"shape":"procedural","asset":"shapes.rim.hub"},
+            "wrong":{"shape":"mesh","asset":"shapes.rim"},
+            "missing":{"shape":"mesh","asset":"assets.unknown"},
+            "twice":{"shape":"mesh","asset":"assets.assets.rim"}
+        });
+        s["prefabs"] = json!({"wheel":{"parts":{"hub":{"shape":"mesh","asset":"assets.rim"}}}});
+        let mut expected = s.clone();
+        expected["parts"]["short"]["asset"] = json!("hub");
+        expected["parts"]["nested"]["asset"] = json!("rim.hub");
+        expected["prefabs"]["wheel"]["parts"]["hub"]["asset"] = json!("rim");
+        for _ in 0..2 {
+            normalize(&mut s).unwrap();
+            assert_eq!(s, expected);
         }
     }
 

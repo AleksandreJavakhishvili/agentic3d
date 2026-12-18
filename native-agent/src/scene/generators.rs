@@ -23,6 +23,49 @@ fn defaults(generator: &str) -> Result<&'static [(&'static str, f64)], String> {
     }
 }
 
+// Resolve authoring shorthand before wrap expansion and persistence. Keep the
+// stored key stable even if a later revision adds a literal dotted name.
+fn resolve_assets(scene: &mut Value) {
+    let resolve = |parts: &mut Value, source: &Value| {
+        let Some(parts) = parts.as_object_mut() else {
+            return;
+        };
+        for part in parts.values_mut() {
+            let collection = match part["shape"].as_str() {
+                Some("procedural") => "shapes",
+                Some("mesh") => "assets",
+                _ => continue,
+            };
+            let Some(key) = part["asset"].as_str() else {
+                continue;
+            };
+            let Some(short) = super::unqualify(key, collection) else {
+                continue;
+            };
+            let records = &source[collection];
+            if records.get(key).is_none() && records.get(short).is_some() {
+                part["asset"] = json!(short);
+            }
+        }
+    };
+    for field in ["parts", "prefabs"] {
+        let Some(value) = scene.get_mut(field) else {
+            continue;
+        };
+        let mut entries = value.take();
+        if field == "parts" {
+            resolve(&mut entries, scene);
+        } else if let Some(definitions) = entries.as_object_mut() {
+            for definition in definitions.values_mut() {
+                if let Some(parts) = definition.get_mut("parts") {
+                    resolve(parts, scene);
+                }
+            }
+        }
+        scene[field] = entries;
+    }
+}
+
 pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
     let parameters = defaults(scene["generator"].as_str().ok_or("Missing generator")?)?;
     let fields = scene["parameters"]
@@ -62,6 +105,7 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
             }
         }
     }
+    resolve_assets(scene);
     super::rounded_box::wrap::expand(scene)?;
     procedural_placements(scene)
 }

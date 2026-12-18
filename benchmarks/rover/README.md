@@ -24,6 +24,10 @@ Agentic3D took 24.9% less active time in aggregate and used 29.5% more total tok
 
 The Rust build was 44b97a7, CPU paired studio at 32 samples. Cycles used CPU denoising with 48 and 80 samples. Artists chose lights and cameras. These timings describe full creative sessions with different visual outcomes. They cannot isolate renderer speed or the impact of the latest filter.
 
+## Qualified asset replay
+
+Run `node benchmarks/rover/keys.mjs` with the current release CLI. The script prefixes every procedural reference in each initial scene with `shapes.` to exercise the failure above. Both requests failed with f0e86a7. Both now succeed in one call (93 and 101 references). The check compares reopened scenes, GLBs and 128 px four-sample PNGs against direct keys on the same build. It also repeats the references in an edit and verifies undo. This removes one known cause of a retry. The timed trial and token totals above remain historical.
+
 ## Verification
 
 All eight GLBs passed the glTF validator without warnings or errors. The audit requires nonempty 512 px images, final image inspection, source files, deadlines, valid meshes, a changed PNG and retention of all original world-space triangle streams. Original and revised Blender files reopened with matching camera transforms, orthographic scale, light transforms, energies and colors. Both native projects reopened from JSON, reproduced both PNG and GLB hashes and restored their initial scenes. The geometry check ignores materials and does not prove physical contact. Reviewers assessed appearance in the PNGs.

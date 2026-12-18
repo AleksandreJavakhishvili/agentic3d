@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-18
 
+[Asset lookup](../benchmarks/rover/README.md#qualified-asset-replay) now accepts all 194 qualified procedural references in two rover replays. Source, preview PNG and GLB match direct keys. Full-session token savings remain unmeasured.
+
 [Studio backdrop](../benchmarks/backdrop/README.md) reduced reference error by 18.78–25.10% in the rover background and 7.10–9.67% near tire contact. Both reviewers preferred the new renders. Dark speckles remain under the chassis. Two further blind reviewers still preferred Blender on both revised rovers.
 
 [Fresh strip sessions](../benchmarks/trim/README.md) measured 22.9% fewer median total tokens in the first round. Both repeats had long event gaps and failed the time gate. Saved scene deliveries now accept explicit inline false.
