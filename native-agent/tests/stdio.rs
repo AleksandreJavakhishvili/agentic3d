@@ -4026,6 +4026,87 @@ fn cli_pipe_and_library_hints_respect_tool_scope() {
 }
 
 #[test]
+fn edge_budget_is_bounded_and_replays_without_changing_the_filter() {
+    let home = workspace();
+    let call = |name: &str, args: Value| -> Value {
+        serde_json::from_str(&run(&home, &[name, "-"], &args.to_string())).unwrap()
+    };
+    let pixels = |shot: &Value| fs::read(shot["png"].as_str().unwrap()).unwrap();
+    for backend in [
+        "cpu",
+        #[cfg(all(feature = "metal", target_os = "macos"))]
+        "metal",
+    ] {
+        for (cap, denoise) in [(17, json!(false)), (32, json!("studio"))] {
+            let mut args = json!({"backend":backend,"width":96,"height":80,"samples":cap,
+                "sampler":"paired","adaptive":"edges","denoise":denoise});
+            let result = call("render", args.clone());
+            assert_eq!(result["adaptive"], "edges");
+            let stats = &result["sampling"];
+            assert_eq!(stats["minimum"], (cap + 1) / 2);
+            assert_eq!(stats["maximum"], cap);
+            let total = stats["total"].as_i64().unwrap();
+            assert!(total < 96 * 80 * cap && total > 96 * 80 * ((cap + 1) / 2));
+            assert_eq!((total - 96 * 80 * ((cap + 1) / 2)) % (cap / 2), 0);
+            assert_eq!(pixels(&result), pixels(&call("render", args.clone())));
+            args["adaptive"] = json!(false);
+            args["samples"] = json!((cap + 1) / 2);
+            let fixed = call("render", args);
+            assert_ne!(pixels(&result), pixels(&fixed));
+        }
+    }
+    let receipt = call(
+        "edit",
+        json!({"base":1,"label":"Edges","changes":{"name":"Preview"},
+        "deliver":{"width":80,"height":64,"samples":32,"adaptive":"edges","denoise":"studio"}}),
+    );
+    let path = Path::new(receipt["manifest"].as_str().unwrap());
+    let manifest: Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert_eq!(manifest["request"]["adaptive"], "edges");
+    assert_eq!(
+        pixels(&call("render", manifest["request"].clone())),
+        fs::read(path.parent().unwrap().join("render.png")).unwrap()
+    );
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
+fn edge_budget_keeps_complete_spectral_weights() {
+    let home = workspace();
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["camera"] = json!({"eye":[0,-40,0],"target":[0,0,0],"span":8});
+    scene["materials"]["opal"] = json!({"kind":"glass","color":"#cceeff","ior":2.4,"roughness":0.002,"dispersion":0.044,"attenuationDistance":5});
+    scene["parts"] =
+        json!({"pane":{"shape":"box","position":[0,0,0],"dimensions":[16,1,16],"material":"opal"}});
+    run(
+        &home,
+        &["replace", "-"],
+        &json!({"base":1,"label":"Pane","scene":scene}).to_string(),
+    );
+    let render = |args: &Value| -> Value {
+        serde_json::from_str(&run(&home, &["render", "-"], &args.to_string())).unwrap()
+    };
+    for backend in [
+        "cpu",
+        #[cfg(all(feature = "metal", target_os = "macos"))]
+        "metal",
+    ] {
+        for cap in [17, 24] {
+            let mut args = json!({"backend":backend,"width":64,"height":64,"samples":cap,"sampler":"paired","adaptive":"edges"});
+            let result = render(&args);
+            assert_eq!(result["sampling"]["minimum"], cap);
+            args["adaptive"] = json!(false);
+            let full = render(&args);
+            assert_eq!(
+                fs::read(result["png"].as_str().unwrap()).unwrap(),
+                fs::read(full["png"].as_str().unwrap()).unwrap()
+            );
+        }
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn split_sampler_keeps_primary_counts_and_reproduces_saved_glass() {
     let home = workspace();
     let call = |name: &str, args: Value| -> Value {

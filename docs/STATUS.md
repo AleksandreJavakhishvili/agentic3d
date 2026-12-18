@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-18
 
+[Edge sampling](../benchmarks/edges/README.md) is optional on CPU and Metal. At a 32-sample cap it used 16.27–18.32 primary samples per pixel and reduced edge error by 2.71–16.30% versus fixed 16. Blind preferences were mixed.
+
 [Studio previews](../benchmarks/dial-light/README.md) reduced 16-sample clock error by 7–11% and contact-region error by 7–13%. Both reviewers preferred both updated pairs. Metal CLI time rose from 87.3 to 89.1 ms.
 
 [Tabletop clocks](../benchmarks/dial/README.md) passed all four create and revise sessions. Median tokens fell 5.3% and time rose 2.3%. A subsequent authoring change removed 132 redundant dimensions while preserving all eight reviewed renders and GLBs.

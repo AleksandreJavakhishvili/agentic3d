@@ -35,6 +35,7 @@ unsafe extern "C" {
         guides: *mut f32,
         stride: usize,
         diffuse_variance: bool,
+        edges: bool,
         error: *mut u8,
         capacity: usize,
     ) -> u32;
@@ -200,7 +201,7 @@ pub fn schema(revision: &Value, changes: &Value) -> Value {
     "backend":{"enum":backends,"default":"cpu"},
     "toneMapping":{"enum":["standard","filmic"],"default":"standard"},
     "sampler":{"enum":["random","progressive","split","paired"],"default":"random"},
-    "adaptive":{"type":"boolean","default":false},
+    "adaptive":{"enum":[false,true,"edges"],"default":false,"description":"edges spends half the sample budget on interiors and up to the full count on mixed or dispersive pixels."},
     "meters":{"type":"array","minItems":1,"maxItems":8,"items":{"type":"object"},"description":"Compare autoExposure options on one trace. Returns ordered PNG paths and edits. Omit exposure, autoExposure, inline and bundle."},
     "autoExposure":meter::schema(),"exposure":{"type":"number","minimum":-8,"maximum":8},
     "motion":{"type":"object","description":"Requires bundle. Animate GLB tracks. time selects PNG pose.","properties":{"fps":{"type":"integer","minimum":1,"maximum":240}},"additionalProperties":false},
@@ -264,7 +265,7 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
                 Some("paired") => 1 << 11,
                 _ => 0,
             },
-            adaptive: v["adaptive"] == true,
+            adaptive: v["adaptive"] != false,
         },
         v,
     ))
@@ -348,12 +349,20 @@ fn trace(
         receipt["denoise"].as_str(),
         Some("robust" | "diffuse" | "smooth" | "studio")
     );
-    let mut guides = (diffuse_variance || receipt["denoise"] == "guided")
-        .then(|| vec![Guide::default(); pixels.len()]);
+    let edges = receipt["adaptive"] == "edges";
+    let guided = diffuse_variance || receipt["denoise"] == "guided";
+    let mut guides = (guided || edges).then(|| vec![Guide::default(); pixels.len()]);
     let (threads, builds) = if receipt["backend"] == "metal" {
         #[cfg(all(feature = "metal", target_os = "macos"))]
         {
-            let builds = metal::render(packet, shading, area, &mut pixels, guides.as_deref_mut())?;
+            let builds = metal::render(
+                packet,
+                shading,
+                area,
+                &mut pixels,
+                guides.as_deref_mut(),
+                edges,
+            )?;
             (None, builds)
         }
         #[cfg(not(all(feature = "metal", target_os = "macos")))]
@@ -377,6 +386,7 @@ fn trace(
                     .map_or(std::ptr::null_mut(), |g| g.as_mut_ptr().cast()),
                 std::mem::size_of::<Guide>() / std::mem::size_of::<f32>(),
                 diffuse_variance || options.samples <= 16,
+                edges,
                 error.as_mut_ptr(),
                 error.len(),
             )
@@ -389,10 +399,14 @@ fn trace(
 
         (Some(threads), 1)
     };
+    if !guided {
+        guides = None;
+    }
     let develop = |raw, guide, ev, pass: usize| {
         // Read the actual pass after any lighting shortlist has repacked the
         // shading records. IDs in the guide follow encode_surfaces order.
-        let rough_metals = if receipt["denoise"] == "studio" && (8..=16).contains(&options.samples)
+        let rough_metals = if receipt["denoise"] == "studio"
+            && (8..=16).contains(&crate::display::filter_samples(options.samples, receipt))
         {
             let stride = (packet.len() - shading) / passes;
             let start = shading + pass * stride;

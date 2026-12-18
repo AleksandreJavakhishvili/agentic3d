@@ -1,7 +1,8 @@
 import { readFileSync, existsSync } from 'node:fs'
 import { PNG } from 'pngjs'
 import { cases, backdrop, compare, dir } from './scenes.mjs'
-const baseline = compare ? 'previous' : 'smooth'
+const candidate = process.env.SCORE_MODE || 'studio'
+const baseline = candidate === 'studio' ? (compare ? 'previous' : 'smooth') : 'studio'
 const path = (name, backend, mode, seed) => dir + '/' + [name, backend, mode, seed].join('-') + '.png'
 const load = (file) => PNG.sync.read(readFileSync(file))
 function score(reference, frame, other, name) {
@@ -64,12 +65,12 @@ for (const name of Object.keys(cases)) {
   for (const backend of ['cpu', 'metal'])
     for (const seed of compare ? [0, 89, 'betweenSeeds'] : [0, 89]) {
       const paired = seed === 'betweenSeeds'
-      const files = [baseline, 'studio'].map((mode) => path(name, backend, mode, paired ? 0 : seed))
+      const files = [baseline, candidate].map((mode) => path(name, backend, mode, paired ? 0 : seed))
       if (backend === 'metal' && !files.some(existsSync)) continue
       const [prior, studio] = files.map((f) =>
         score(target, load(f), paired ? load(f.replace(/-0\.png$/, '-89.png')) : target, name),
       )
-      rows.push({ name, backend, seed, [baseline]: prior, studio })
+      rows.push({ name, backend, seed, [baseline]: prior, [candidate]: studio })
       console.error(
         name,
         backend,

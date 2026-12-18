@@ -63,6 +63,7 @@ kernel void trace(
     uint2 gid [[thread_position_in_grid]]) {
     if(gid.x>=config.x || gid.y>=config.y) return;
     uint idx=gid.y*config.x+gid.x;
+    bool edges=guided==2;
     bool adaptive=(config.z>>31)!=0;
     bool textured=(config.z&0x20000000u)!=0;
     bool progressive=progressiveSampling(config.z);
@@ -290,16 +291,24 @@ kernel void trace(
                 }
             }
             // A dispersive hit on either path requires complete RGB cycles.
-            if(pending && spectral && samples%3!=0 && adaptive) stats.w=-1;
+            if(pending && spectral && (edges || samples%3!=0) && adaptive) stats.w=-1;
         }
         count=s+1;
         pixelSum.xyz+=sum;
         if(!adaptive && !guided) continue;
         // RGB Welford M2 across dispatches. Negative w requires the full
         // sequence because spectral channels have unequal sample weights.
-        if(spectral && samples%3!=0) stats.w=-1;
+        if(spectral && (edges || samples%3!=0)) stats.w=-1;
         float3 mean=pixelSum.xyz/float(count), delta=sum-mean;
         if(s) stats.xyz+=delta*delta*(float(count)/float(s));
+        if(edges){
+            if(finishInterior(count,samples,guide[4],stats.w<0)){
+                stats.w=2;
+                pixelSum.xyz*=float(samples)/float(count);
+                break;
+            }
+            continue;
+        }
         if(!adaptive || count%24!=0 || stats.w<0) continue;
         float3 tol=.002f+.03f*mean;
         bool confident=all(9*stats.xyz<=tol*tol*float(count)*float(s));

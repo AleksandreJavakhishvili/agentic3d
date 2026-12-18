@@ -8,6 +8,16 @@ pub type Guide = [f32; 6];
 
 pub type Image = (Vec<u8>, Value);
 
+// Interior noise determines the filter footprint even when silhouette
+// samples are extended. Radiance is always scaled by the full budget.
+pub fn filter_samples(samples: u32, options: &Value) -> u32 {
+    if options["adaptive"] == "edges" {
+        samples.div_ceil(2)
+    } else {
+        samples
+    }
+}
+
 pub fn develop(
     mut pixels: Vec<[f32; 4]>,
     width: u32,
@@ -22,7 +32,7 @@ pub fn develop(
     if pixels.is_empty() || pixels.len() as u64 != u64::from(width) * u64::from(height) {
         return Err("Incomplete render".into());
     }
-    let adaptive = options["adaptive"] == true;
+    let adaptive = options["adaptive"] == true || options["adaptive"] == "edges";
     if guides.is_some_and(|g| g.len() != pixels.len()) {
         return Err("Incomplete surface guides".into());
     }
@@ -61,6 +71,7 @@ pub fn develop(
         return Err("Missing guides".into());
     }
     if denoise {
+        let samples = filter_samples(samples, options);
         let mut fine = vec![[0.0; 4]; pixels.len()];
         let diffuse = matches!(
             options["denoise"].as_str(),

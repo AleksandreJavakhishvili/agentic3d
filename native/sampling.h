@@ -46,6 +46,13 @@ inline float progressiveSample(U pixel, U index, U dimension) {
     return float(reverseSampleBits(digits) >> 8) * 0x1p-24f;
 }
 
+// Bound silhouette refinement by the requested maximum. Mixed coverage,
+// textured hits and misses invalidate the primary ID. Spectral weights use
+// the full sample count, so never truncate a detected dispersive path.
+inline bool finishInterior(U count, U samples, float primary, bool spectral) {
+    return count == (samples + 1u) / 2u && primary != 0.f && !spectral;
+}
+
 // At the first dispersive interface, keep subpixel and lens sampling independent
 // but follow related scattering choices for R/G/B. Each band traverses its own
 // contiguous progressive prefix. A new scramble separates scattering from the

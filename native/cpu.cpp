@@ -497,7 +497,7 @@ void buildScene(Scene& scene) {
     }
 }
 
-unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* guides=nullptr,bool diffuseVariance=false) {
+unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* guides=nullptr,bool diffuseVariance=false,bool edges=false) {
     auto [width,height,samples,adaptive,progressive,scramble]=frame;
     float scale=scene.right.w/height;
     constexpr size_t batch=64;
@@ -543,6 +543,10 @@ unsigned render(const Scene& scene,Frame frame,std::vector<F4>& pixels,float* gu
                     // RGB checks on complete wavelength cycles and GPU batches.
                     V mean=sum*(1.f/count), delta=value-mean;
                     if (s) m2=m2+delta*delta*(float(count)/s);
+                    if (edges && guide) {
+                        if (finishInterior(count,samples,guide[4],spectral)) break;
+                        continue;
+                    }
                     // Unequal spectral weights require the full requested sequence.
                     if (!adaptive || count%24 || (spectral && samples%3)) continue;
                     V tol=white*.002f+mean*.03f;

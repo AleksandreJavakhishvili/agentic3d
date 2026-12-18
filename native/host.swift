@@ -109,7 +109,7 @@ func buildGeometry(_ scene: Scene, queue: MTLCommandQueue) throws -> MTLAccelera
 }
 
 func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLComputePipelineState,
-            queue: MTLCommandQueue, guidesEnabled: Bool) throws -> (MTLBuffer, MTLBuffer) {
+            queue: MTLCommandQueue, guidesEnabled: Bool, edges: Bool) throws -> (MTLBuffer, MTLBuffer) {
     guard let output = queue.device.makeBuffer(length: scene.imageBytes, options: .storageModeShared)
     else { throw HostError("Cannot allocate output image") }
     memset(output.contents(), 0, scene.imageBytes)
@@ -118,7 +118,7 @@ func render(_ scene: Scene, structure: MTLAccelerationStructure, pipeline: MTLCo
     guard !guidesEnabled || pixels <= queue.device.maxBufferLength / guideStride else {
         throw HostError("Guides exceed the Metal buffer limit")
     }
-    var guideFlag: UInt32 = guidesEnabled ? 1 : 0
+    var guideFlag: UInt32 = guidesEnabled ? (edges ? 2 : 1) : 0
     let guideLength = guidesEnabled ? pixels * guideStride : guideStride
     guard let guides = queue.device.makeBuffer(length: guideLength, options: .storageModeShared)
     else { throw HostError("Cannot allocate guides") }
@@ -197,7 +197,7 @@ private final class TraceCache {
     }
 }
 
-func traceFrame(data: Data, source: String, pixels: UInt? = nil, guidesEnabled: Bool = false)
+func traceFrame(data: Data, source: String, pixels: UInt? = nil, guidesEnabled: Bool = false, edges: Bool = false)
     throws -> (image: MTLBuffer, guides: MTLBuffer, imageBytes: Int, report: [String: Any]) {
     guard let device = MTLCreateSystemDefaultDevice(), device.supportsRaytracing,
           let queue = device.makeCommandQueue() else { throw HostError("Metal ray tracing unavailable") }
@@ -211,7 +211,7 @@ func traceFrame(data: Data, source: String, pixels: UInt? = nil, guidesEnabled: 
     let (structure, reused) = try TraceCache.shared.structure(scene, queue: queue)
     let renderStart = ProcessInfo.processInfo.systemUptime
     let (image, guides) = try render(scene, structure: structure, pipeline: pipeline,
-                                     queue: queue, guidesEnabled: guidesEnabled)
+                                     queue: queue, guidesEnabled: guidesEnabled, edges: edges)
     let renderEnd = ProcessInfo.processInfo.systemUptime
     let report: [String: Any] = [
         "device": device.name,
@@ -229,7 +229,7 @@ public func agenticTraceMetal(
     _ data: UnsafePointer<UInt32>?, _ words: UInt,
     _ shader: UnsafePointer<UInt8>?, _ shaderLen: UInt,
     _ out: UnsafeMutablePointer<Float>?, _ pixels: UInt,
-    _ guides: UnsafeMutablePointer<Float>?,
+    _ guides: UnsafeMutablePointer<Float>?, _ edges: Bool,
     _ errorBuffer: UnsafeMutablePointer<UInt8>?, _ capacity: UInt
 ) -> Int32 {
     autoreleasepool {
@@ -245,7 +245,7 @@ public func agenticTraceMetal(
             let scene = Data(bytesNoCopy: UnsafeMutableRawPointer(mutating: data),
                              count: Int(words) * 4, deallocator: .none)
             let frame = try traceFrame(data: scene, source: source, pixels: pixels,
-                                       guidesEnabled: guides != nil)
+                                       guidesEnabled: guides != nil, edges: edges)
             withExtendedLifetime(frame) {
                 memcpy(out, frame.image.contents(), Int(pixels) * 16)
                 if let guides { memcpy(guides, frame.guides.contents(), Int(pixels) * 24) }

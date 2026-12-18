@@ -23,6 +23,7 @@ unsafe extern "C" {
         out: *mut f32,
         pixels: usize,
         guides: *mut f32,
+        edges: bool,
         error: *mut u8,
         capacity: usize,
     ) -> i32;
@@ -34,6 +35,7 @@ pub(super) fn render(
     area: usize,
     pixels: &mut [[f32; 4]],
     mut guides: Option<&mut [Guide]>,
+    edges: bool,
 ) -> Result<usize, String> {
     const _: () = assert!(std::mem::size_of::<Guide>() == 24);
     if guides.as_ref().is_some_and(|g| g.len() != pixels.len()) {
@@ -67,6 +69,7 @@ pub(super) fn render(
                 output.as_mut_ptr().cast(),
                 output.len(),
                 guide,
+                edges,
                 error.as_mut_ptr(),
                 error.len(),
             )

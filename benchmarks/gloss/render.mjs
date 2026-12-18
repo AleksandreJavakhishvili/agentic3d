@@ -15,7 +15,9 @@ for (const [name, path] of Object.entries(cases)) {
     for (const seed of ref ? [7431] : [0, 89]) {
       const modes = ref ? ['reference'] : process.argv.slice(2)
       for (const mode of seed === 89 ? modes.reverse() : modes) {
-        const samples = ref ? 512 : dial ? 16 : 32
+        const edges = mode === 'edges'
+        const budget = { edges: 32, full: 32, fixed17: 17 }[mode]
+        const samples = ref ? 512 : (budget ?? (dial ? 16 : 32))
         const backend = process.env.BACKEND || 'cpu'
         const dest = join(dir, [name, backend, mode, seed].join('-') + '.png')
         if (ref && existsSync(dest)) continue
@@ -31,11 +33,12 @@ for (const [name, path] of Object.entries(cases)) {
             sampleSeed: seed,
             sampler: ref ? 'split' : 'paired',
             backend,
-            denoise: ref ? false : mode === 'previous' ? 'studio' : mode,
+            adaptive: edges ? 'edges' : false,
+            denoise: ref ? false : budget || mode === 'previous' ? 'studio' : mode,
           },
           exe,
         )
-        console.log(name, seed, mode, performance.now() - start)
+        console.log(name, seed, mode, performance.now() - start, receipt.sampling.mean)
         copyFileSync(receipt.png, dest)
       }
     }
