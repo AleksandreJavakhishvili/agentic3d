@@ -1,0 +1,164 @@
+[
+  {
+    "build": "prior",
+    "turnTokens": [
+      77019,
+      28877
+    ],
+    "elapsedMs": 32506,
+    "turnMs": [
+      23538,
+      8968
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 8,
+    "input": 105102,
+    "cached": 99004,
+    "uncached": 6098,
+    "output": 794,
+    "total": 105896,
+    "commands": [
+      "help 0",
+      "replace 1",
+      "replace 0",
+      "edit 0"
+    ],
+    "split": 3,
+    "failures": [],
+    "artifacts": [
+      {
+        "scene.json": "4c77bcedb3cbf18cf1e4cf9eaa810c57f77a3f0582e2954925961585b4486e8f",
+        "render.png": "fa66c6e18b313b3b2c22a38b51abb938c55edcad002d624269e81e417e554a69",
+        "model.glb": "173565981592c61a6d1d6849f7773071925330ca1d7b308e5d3d6a82571c33e8"
+      },
+      {
+        "scene.json": "92c1ee2df6467526b895f4591f9a14cccf6aed7da0bfbc50d727f61c4fa509e1",
+        "render.png": "a3acb30d622a6baf053319a71d5709e7453b8d88ca326c5d587947720573a307",
+        "model.glb": "97e42a615d61352d70574892e5a3652a609e4ebeef5176432bb9c9827280d89b"
+      }
+    ]
+  },
+  {
+    "build": "current",
+    "turnTokens": [
+      62158,
+      41027
+    ],
+    "elapsedMs": 31915,
+    "turnMs": [
+      19431,
+      12484
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 8,
+    "input": 102475,
+    "cached": 97099,
+    "uncached": 5376,
+    "output": 710,
+    "total": 103185,
+    "commands": [
+      "help 0",
+      "replace 0",
+      "edit 0"
+    ],
+    "split": 2,
+    "failures": [],
+    "artifacts": [
+      {
+        "scene.json": "4c77bcedb3cbf18cf1e4cf9eaa810c57f77a3f0582e2954925961585b4486e8f",
+        "render.png": "fa66c6e18b313b3b2c22a38b51abb938c55edcad002d624269e81e417e554a69",
+        "model.glb": "173565981592c61a6d1d6849f7773071925330ca1d7b308e5d3d6a82571c33e8"
+      },
+      {
+        "scene.json": "92c1ee2df6467526b895f4591f9a14cccf6aed7da0bfbc50d727f61c4fa509e1",
+        "render.png": "a3acb30d622a6baf053319a71d5709e7453b8d88ca326c5d587947720573a307",
+        "model.glb": "97e42a615d61352d70574892e5a3652a609e4ebeef5176432bb9c9827280d89b"
+      }
+    ]
+  },
+  {
+    "build": "current",
+    "turnTokens": [
+      48547,
+      39810
+    ],
+    "elapsedMs": 29355,
+    "turnMs": [
+      16538,
+      12817
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 5,
+    "records": 7,
+    "input": 87663,
+    "cached": 82698,
+    "uncached": 4965,
+    "output": 694,
+    "total": 88357,
+    "commands": [
+      "help 0",
+      "replace 0",
+      "edit 0"
+    ],
+    "split": 2,
+    "failures": [],
+    "artifacts": [
+      {
+        "scene.json": "4c77bcedb3cbf18cf1e4cf9eaa810c57f77a3f0582e2954925961585b4486e8f",
+        "render.png": "fa66c6e18b313b3b2c22a38b51abb938c55edcad002d624269e81e417e554a69",
+        "model.glb": "173565981592c61a6d1d6849f7773071925330ca1d7b308e5d3d6a82571c33e8"
+      },
+      {
+        "scene.json": "92c1ee2df6467526b895f4591f9a14cccf6aed7da0bfbc50d727f61c4fa509e1",
+        "render.png": "a3acb30d622a6baf053319a71d5709e7453b8d88ca326c5d587947720573a307",
+        "model.glb": "97e42a615d61352d70574892e5a3652a609e4ebeef5176432bb9c9827280d89b"
+      }
+    ]
+  },
+  {
+    "build": "prior",
+    "turnTokens": [
+      58333,
+      50657
+    ],
+    "elapsedMs": 33161,
+    "turnMs": [
+      17802,
+      15359
+    ],
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 7,
+    "records": 9,
+    "input": 108213,
+    "cached": 103780,
+    "uncached": 4433,
+    "output": 777,
+    "total": 108990,
+    "commands": [
+      "replace 1",
+      "replace 0",
+      "edit 1",
+      "edit 0"
+    ],
+    "split": 2,
+    "failures": [],
+    "artifacts": [
+      {
+        "scene.json": "4c77bcedb3cbf18cf1e4cf9eaa810c57f77a3f0582e2954925961585b4486e8f",
+        "render.png": "fa66c6e18b313b3b2c22a38b51abb938c55edcad002d624269e81e417e554a69",
+        "model.glb": "173565981592c61a6d1d6849f7773071925330ca1d7b308e5d3d6a82571c33e8"
+      },
+      {
+        "scene.json": "92c1ee2df6467526b895f4591f9a14cccf6aed7da0bfbc50d727f61c4fa509e1",
+        "render.png": "a3acb30d622a6baf053319a71d5709e7453b8d88ca326c5d587947720573a307",
+        "model.glb": "97e42a615d61352d70574892e5a3652a609e4ebeef5176432bb9c9827280d89b"
+      }
+    ]
+  }
+]
