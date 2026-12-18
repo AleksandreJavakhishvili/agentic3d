@@ -7,6 +7,15 @@ Two fresh reviewers saw unlabeled pairs in opposite orders and both preferred th
 | Rover 1 | ![Earlier first rover](../rover/agentic3d-1/revised.png) | ![First rover](rover1-studio.png) |
 | Rover 2 | ![Earlier second rover](../rover/agentic3d-2/revised.png) | ![Second rover](rover2-studio.png) |
 
+## Follow-up against Blender
+
+Two additional blind agent reviewers each preferred Blender on both revised rovers. The first chose 1B and 2A. The second saw reversed labels and chose 1A and 2B. They cited smoother reflections, cleaner edges and shadows, and more detailed wheels. These images combine modeling and rendering differences. We rerendered the saved Agentic3D scenes and reused the original Blender images, so this review cannot update the creation times or token counts.
+
+| Scene | Agentic3D after filtering | Blender 4.5.3 |
+|---|---|---|
+| Rover 1 | ![Native 1](rover1-studio.png) | ![Cycles 1](../rover/blender-1/revised.png) |
+| Rover 2 | ![Native 2](rover2-studio.png) | ![Cycles 2](../rover/blender-2/revised.png) |
+
 ## Image checks
 
 [Raw measurements](results.json) compare f0e86a7 with the revised filter. Each scene uses two paired seeds and both CPU and Metal. A separate CPU render at 512 samples with split sampling and no denoising supplies the reference. The [score script](../gloss/score.mjs) measures RGB RMSE in 8-bit PNG values. The reference still contains noise. Seed difference measures stability and can improve with excessive blur, so we also measured reference and edge error.
