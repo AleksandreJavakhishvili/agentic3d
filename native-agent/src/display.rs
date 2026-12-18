@@ -1,6 +1,7 @@
 use serde_json::{json, Value};
 pub mod meter;
 mod outliers;
+mod planar;
 
 // Shared with the CPU bridge. Negative material IDs denote glass and metal.
 pub type Guide = [f32; 6];
@@ -89,6 +90,7 @@ pub fn develop(
             let g = guides.ok_or("Missing guides")?;
             retain_detail(&fine, &mut pixels, width as usize, g);
             smooth_matte(&pixels, &mut fine, width as usize, g, true);
+            planar::smooth(&mut fine, &mut pixels, width as usize, g);
             pixels = fine;
         } else if guides.is_some() && (2..=16).contains(&samples) {
             // One wider pass for noisy diffuse surfaces. Reuse the fine buffer.
@@ -282,11 +284,11 @@ fn smooth_matte(
     high_samples: bool,
 ) {
     let height = src.len() / width;
-    for (i, pixel) in dst.iter_mut().enumerate() {
+    for_pixels(dst, |i, pixel| {
         *pixel = src[i];
         let [a, b, c, z, id, variance] = guides[i];
         if id <= 0. || variance <= 0. || pixel[3] < 2. || (high_samples && pixel[3] <= 16.) {
-            continue;
+            return;
         }
         let threshold = if high_samples { 0.997 } else { 0.98 };
         let [r, g, b0, _] = src[i];
@@ -322,7 +324,43 @@ fn smooth_matte(
         for ch in 0..3 {
             pixel[ch] += delta[ch] / weight;
         }
+    });
+}
+
+// Each pass reads a completed input buffer. Split only the destination,
+// preserving the exact order of arithmetic within every pixel.
+fn for_pixels(dst: &mut [[f32; 4]], f: impl Fn(usize, &mut [f32; 4]) + Sync) {
+    let apply = |start: usize, chunk: &mut [[f32; 4]]| {
+        for (offset, pixel) in chunk.iter_mut().enumerate() {
+            f(start + offset, pixel);
+        }
+    };
+    let workers = (dst.len() / 32768).min(8);
+    if workers > 1 {
+        let workers = workers.min(std::thread::available_parallelism().map_or(1, usize::from));
+        if workers > 1 {
+            let size = dst.len().div_ceil(workers);
+            let complete = std::thread::scope(|scope| {
+                let mut chunks = dst.chunks_mut(size);
+                let first = chunks.next().unwrap();
+                for (index, chunk) in chunks.enumerate() {
+                    let apply = &apply;
+                    if std::thread::Builder::new()
+                        .spawn_scoped(scope, move || apply((index + 1) * size, chunk))
+                        .is_err()
+                    {
+                        return false;
+                    }
+                }
+                apply(0, first);
+                true
+            });
+            if complete {
+                return;
+            }
+        }
     }
+    apply(0, dst)
 }
 
 // Match denoise.ts: accumulate in double precision and round to f32 between passes.
@@ -349,140 +387,153 @@ fn filter(
             1.0
         }
     };
-    for y in 0..height {
-        for x in 0..width {
-            let i = y * width + x;
-            // Keep the original two passes at silhouettes and contact boundaries.
-            if step == 4
-                && !guides.is_some_and(|g| {
-                    let id = g[i][4];
-                    id > 0.
-                        && g[i][5] > 0.
-                        && (x == 0 || g[i - 1][4] == id)
-                        && (x + 1 == width || g[i + 1][4] == id)
-                        && (y == 0 || g[i - width][4] == id)
-                        && (y + 1 == height || g[i + width][4] == id)
-                })
-            {
-                dst[i] = match guides {
-                    Some(g) if diffuse && g[i][3] < 0. => resolve_edge(src, g, i, width),
-                    _ => src[i],
-                };
-                continue;
-            }
-            let [r, g, b, count] = src[i].map(f64::from);
-            let energy = r * r + g * g + b * b;
-            let mut total = 4.0 * confidence(count);
-            let mut delta = [0.0; 3];
-            let top = y.checked_sub(step).unwrap_or(y);
-            let left = x.checked_sub(step).unwrap_or(x);
-            for ny in (top..=(y + step).min(height - 1)).step_by(step) {
-                for nx in (left..=(x + step).min(width - 1)).step_by(step) {
-                    if nx == x && ny == y {
-                        continue;
-                    }
-                    let [nr, ng, nb, samples] = src[ny * width + nx].map(f64::from);
-                    let (dr, dg, db) = (nr - r, ng - g, nb - b);
-                    let scale = energy + nr * nr + ng * ng + nb * nb + floor;
-                    let mut tolerance = bandwidth * scale;
-                    if let Some(guide) = guides {
-                        let [a, b, c, z, id, variance] = guide[i];
-                        if id != 0.0 {
-                            let [u, v, w, d, other, neighbor] = guide[ny * width + nx];
-                            if id != other || (z - d).abs() > 4.0 * step as f32 {
+    for_pixels(dst, |i, pixel| {
+        let (x, y) = (i % width, i / width);
+        // Keep the original two passes at silhouettes and contact boundaries.
+        if step == 4
+            && !guides.is_some_and(|g| {
+                let id = g[i][4];
+                id > 0.
+                    && g[i][5] > 0.
+                    && (x == 0 || g[i - 1][4] == id)
+                    && (x + 1 == width || g[i + 1][4] == id)
+                    && (y == 0 || g[i - width][4] == id)
+                    && (y + 1 == height || g[i + width][4] == id)
+            })
+        {
+            *pixel = match guides {
+                Some(g) if diffuse && g[i][3] < 0. => resolve_edge(src, g, i, width),
+                _ => src[i],
+            };
+            return;
+        }
+        let [r, g, b, count] = src[i].map(f64::from);
+        let energy = r * r + g * g + b * b;
+        let mut total = 4.0 * confidence(count);
+        let mut delta = [0.0; 3];
+        let top = y.checked_sub(step).unwrap_or(y);
+        let left = x.checked_sub(step).unwrap_or(x);
+        for ny in (top..=(y + step).min(height - 1)).step_by(step) {
+            for nx in (left..=(x + step).min(width - 1)).step_by(step) {
+                if nx == x && ny == y {
+                    continue;
+                }
+                let [nr, ng, nb, samples] = src[ny * width + nx].map(f64::from);
+                let (dr, dg, db) = (nr - r, ng - g, nb - b);
+                let scale = energy + nr * nr + ng * ng + nb * nb + floor;
+                let mut tolerance = bandwidth * scale;
+                if let Some(guide) = guides {
+                    let [a, b, c, z, id, variance] = guide[i];
+                    if id != 0.0 {
+                        let [u, v, w, d, other, neighbor] = guide[ny * width + nx];
+                        if id != other || (z - d).abs() > 4.0 * step as f32 {
+                            continue;
+                        }
+                        let alignment = a * u + b * v + c * w;
+                        if id < 0.0 {
+                            // Trust stable highlights. Only increase mixing if the
+                            // measured error could account for the color difference.
+                            if alignment < 0.80 {
                                 continue;
                             }
-                            let alignment = a * u + b * v + c * w;
-                            if id < 0.0 {
-                                // Trust stable highlights. Only increase mixing if the
-                                // measured error could account for the color difference.
-                                if alignment < 0.80 {
-                                    continue;
-                                }
-                                // Dark samples can miss a rare reflection entirely. Let
-                                // their neighbors supply evidence, but protect a steady
-                                // bright center from a darker noisy neighbor.
-                                let neighbor_energy = nr * nr + ng * ng + nb * nb;
-                                let noise = f64::from(
-                                    variance
-                                        + if energy > neighbor_energy {
-                                            neighbor.min(variance)
-                                        } else {
-                                            neighbor
-                                        },
-                                );
-                                // Keep dark reflections eligible for reconstruction.
-                                // At higher counts reduce mixing in high-radiance
-                                // regions where a few paths can dominate variance.
-                                let extra = (count.min(samples) - 4.0).max(0.0);
-                                let allowance = 1.0 / (1.0 + extra * energy.sqrt() / 32.0);
-                                tolerance = tolerance
-                                    .max(noise * allowance * if step == 1 { 2.0 } else { 0.25 });
+                            // Dark samples can miss a rare reflection entirely. Let
+                            // their neighbors supply evidence, but protect a steady
+                            // bright center from a darker noisy neighbor.
+                            let neighbor_energy = nr * nr + ng * ng + nb * nb;
+                            let noise = f64::from(
+                                variance
+                                    + if energy > neighbor_energy {
+                                        neighbor.min(variance)
+                                    } else {
+                                        neighbor
+                                    },
+                            );
+                            // Keep dark reflections eligible for reconstruction.
+                            // At higher counts reduce mixing in high-radiance
+                            // regions where a few paths can dominate variance.
+                            let extra = (count.min(samples) - 4.0).max(0.0);
+                            let allowance = 1.0 / (1.0 + extra * energy.sqrt() / 32.0);
+                            tolerance = tolerance
+                                .max(noise * allowance * if step == 1 { 2.0 } else { 0.25 });
+                        } else {
+                            // At higher sample counts preserve curvature before
+                            // recombining adjacent pixels on nearly flat surfaces.
+                            let threshold = if studio && step == 2 && count > 16. {
+                                0.99
                             } else {
-                                // At higher sample counts preserve curvature before
-                                // recombining adjacent pixels on nearly flat surfaces.
-                                let threshold = if studio && step == 2 && count > 16. {
-                                    0.99
-                                } else {
-                                    0.95
-                                };
-                                if alignment < threshold {
+                                0.95
+                            };
+                            if alignment < threshold {
+                                continue;
+                            }
+                            if step == 4 {
+                                let mid = guide[((ny + y) / 2) * width + (nx + x) / 2];
+                                if mid[4] != id
+                                    || (mid[3] - (z + d) * 0.5).abs() > 2.0
+                                    || a * mid[0] + b * mid[1] + c * mid[2] < 0.95
+                                {
                                     continue;
                                 }
-                                if step == 4 {
-                                    let mid = guide[((ny + y) / 2) * width + (nx + x) / 2];
-                                    if mid[4] != id
-                                        || (mid[3] - (z + d) * 0.5).abs() > 2.0
-                                        || a * mid[0] + b * mid[1] + c * mid[2] < 0.95
-                                    {
-                                        continue;
-                                    }
-                                    // The first two passes already reduce variance.
-                                    // Cap the influence of rare, very bright paths.
-                                    tolerance = (f64::from(variance) * 0.15).min(scale * 0.05);
-                                } else {
-                                    let noise = if step == 1 { 4.0 } else { 0.8 };
-                                    tolerance =
-                                        tolerance.max(scale * noise / count.min(samples).max(1.0));
-                                }
-                                // Noise estimates are for independent input samples.
-                                // Discount them as the spatial support grows. The
-                                // radiance cap limits bleeding across shadow edges.
-                                if diffuse && count >= 2. && variance > 0. {
-                                    let (gain, cap) = match step {
-                                        1 => (3., 1.),
-                                        2 => (0.6, 0.35),
-                                        _ => (0.12, 0.10),
-                                    };
-                                    let noise = f64::from(variance + neighbor.min(variance));
-                                    tolerance = tolerance.max((gain * noise).min(cap * scale));
-                                }
+                                // The first two passes already reduce variance.
+                                // Cap the influence of rare, very bright paths.
+                                tolerance = (f64::from(variance) * 0.15).min(scale * 0.05);
+                            } else {
+                                let noise = if step == 1 { 4.0 } else { 0.8 };
+                                tolerance =
+                                    tolerance.max(scale * noise / count.min(samples).max(1.0));
+                            }
+                            // Noise estimates are for independent input samples.
+                            // Discount them as the spatial support grows. The
+                            // radiance cap limits bleeding across shadow edges.
+                            if diffuse && count >= 2. && variance > 0. {
+                                let (gain, cap) = match step {
+                                    1 => (3., 1.),
+                                    2 => (0.6, 0.35),
+                                    _ => (0.12, 0.10),
+                                };
+                                let noise = f64::from(variance + neighbor.min(variance));
+                                tolerance = tolerance.max((gain * noise).min(cap * scale));
                             }
                         }
                     }
-                    let distance = (dr * dr + dg * dg + db * db) / tolerance;
-                    let squared = distance * distance;
-                    let spatial = if nx != x && ny != y { 1.0 } else { 2.0 };
-                    let weight = spatial * confidence(samples) / (1.0 + squared * squared);
-                    total += weight;
-                    delta[0] += weight * dr;
-                    delta[1] += weight * dg;
-                    delta[2] += weight * db;
                 }
+                let distance = (dr * dr + dg * dg + db * db) / tolerance;
+                let squared = distance * distance;
+                let spatial = if nx != x && ny != y { 1.0 } else { 2.0 };
+                let weight = spatial * confidence(samples) / (1.0 + squared * squared);
+                total += weight;
+                delta[0] += weight * dr;
+                delta[1] += weight * dg;
+                delta[2] += weight * db;
             }
-            dst[i] = [
-                (r + delta[0] / total) as f32,
-                (g + delta[1] / total) as f32,
-                (b + delta[2] / total) as f32,
-                src[i][3],
-            ];
         }
-    }
+        *pixel = [
+            (r + delta[0] / total) as f32,
+            (g + delta[1] / total) as f32,
+            (b + delta[2] / total) as f32,
+            src[i][3],
+        ];
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workers_preserve_absolute_indices_in_partial_rows() {
+        for len in [7, 65537, 262151] {
+            let mut output = vec![[0.; 4]; len];
+            for_pixels(&mut output, |i, p| {
+                p[0] = i as f32;
+                p[1] = 1.;
+            });
+            assert!(output
+                .iter()
+                .enumerate()
+                .all(|(i, p)| *p == [i as f32, 1., 0., 0.]));
+        }
+    }
 
     #[test]
     fn reflective_detail_respects_rows_and_sample_counts() {

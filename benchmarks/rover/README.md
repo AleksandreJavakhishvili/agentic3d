@@ -30,7 +30,10 @@ All eight GLBs passed the glTF validator without warnings or errors. The audit r
 
 Build the native release binary and install npm dependencies. Run from the repository root.
 
+The PNG hashes use the historical studio filter. Build f0e86a7 in a separate checkout and use its release executable for these replays. The [backdrop study](../backdrop/README.md) shows the later rendering changes.
+
 ```sh
+export AGENTIC3D_REPLAY=/absolute/path/to/f0e86a7/agentic3d
 node benchmarks/rover/audit.mjs
 node benchmarks/rover/replay.mjs
 python3 benchmarks/rover/retry.py native-agent/target/release/agentic3d

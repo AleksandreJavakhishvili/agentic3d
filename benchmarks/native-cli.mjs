@@ -14,3 +14,7 @@ export function run(home, tool, args, executable = binary) {
     }),
   )
 }
+
+// Only historical delivery replays can opt into a pinned renderer.
+export const replayBinary = process.env.AGENTIC3D_REPLAY || binary
+export const replayRun = (home, tool, args) => run(home, tool, args, replayBinary)

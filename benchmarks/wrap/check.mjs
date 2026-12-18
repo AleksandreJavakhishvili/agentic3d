@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { run } from '../native-cli.mjs'
+import { replayRun as run } from '../native-cli.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)))

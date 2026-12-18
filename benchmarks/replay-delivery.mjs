@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { run, binary } from './native-cli.mjs'
+import { replayRun as run, replayBinary as binary } from './native-cli.mjs'
 import { createHash } from 'node:crypto'
 export function replay(root, denoise) {
   const trials = JSON.parse(readFileSync(new URL('results.json', root))).filter(

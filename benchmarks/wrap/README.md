@@ -16,7 +16,10 @@ The [rover trial](../rover/README.md) used dozens of overlapping boxes for two r
 
 Run from the repository root with npm dependencies installed and a release CLI. The Python command regenerates images and edit fixtures. The Node check independently applies the saved edits, validates both GLBs, checks each strip for paired edges after welding equal positions, checks original part fields, compares PNG bytes and verifies undo.
 
+The PNG hashes use the historical studio filter. Build f0e86a7 in a separate checkout and use its release executable for these replays. The [backdrop study](../backdrop/README.md) shows the later rendering changes.
+
 ```sh
+export AGENTIC3D_REPLAY=/absolute/path/to/f0e86a7/agentic3d
 uv run benchmarks/wrap/compare.py
 node benchmarks/wrap/check.mjs
 ```

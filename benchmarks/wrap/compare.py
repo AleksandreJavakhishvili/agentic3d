@@ -13,7 +13,9 @@ import tempfile
 import tiktoken
 
 here = Path(__file__).resolve().parent
-binary = here.parents[1] / "native-agent/target/release/agentic3d"
+binary = os.environ.get(
+    "AGENTIC3D_REPLAY", here.parents[1] / "native-agent/target/release/agentic3d"
+)
 encoder = tiktoken.get_encoding("o200k_base")
 deliver = dict(width=512, height=512, samples=32, sampler="paired", denoise="studio")
 
