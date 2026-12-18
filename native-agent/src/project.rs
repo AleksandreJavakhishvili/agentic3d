@@ -309,7 +309,49 @@ fn copy_report(
     (!report.is_empty() && base == *candidate).then(|| Value::Array(report))
 }
 
+// Translate flat authoring keys into the same merge used by ordinary edits.
+// No inferred records, array indices or changes to replacement semantics.
+fn expand_dotted(scene: &Value, changes: &Value) -> Result<Option<Value>> {
+    let fields = changes.as_object().ok_or("Expected changes object")?;
+    if !fields.keys().any(|k| k.contains('.')) {
+        return Ok(None);
+    }
+    let mut expanded = json!({});
+    for (path, value) in fields {
+        let Some((group, tail)) = path.split_once('.') else {
+            if path == "set" {
+                return Err("Use nested changes with set".into());
+            }
+            expanded[path] = value.clone();
+            continue;
+        };
+        if fields.contains_key(group) {
+            return Err(format!("Use either dotted or nested changes for {group}").into());
+        }
+        let invalid = || format!("Expected an existing editable field at {path}");
+        let (record, target, field) = match group {
+            "camera" | "parameters" | "environment" => (&scene[group], &mut expanded[group], tail),
+            "parts" | "materials" | "lights" | "shapes" | "instances" => {
+                let (id, field) = tail.rsplit_once('.').ok_or_else(invalid)?;
+                if group == "shapes" && field == "kind" {
+                    return Err("Replace the full shape to change kind".into());
+                }
+                (&scene[group][id], &mut expanded[group][id], field)
+            }
+            _ => return Err(invalid().into()),
+        };
+        let old = record.get(field).ok_or_else(invalid)?;
+        if old.is_object() || value.is_object() || value.is_null() {
+            return Err(invalid().into());
+        }
+        target[field] = value.clone();
+    }
+    Ok(Some(expanded))
+}
+
 pub(crate) fn patch(mut scene: Value, changes: &Value) -> Result<Value> {
+    let expanded = expand_dotted(&scene, changes)?;
+    let changes = expanded.as_ref().unwrap_or(changes);
     copy_references(&mut scene, changes, "material", "materials")?;
     copy_references(&mut scene, changes, "asset", "shapes")?;
     for (key, value) in changes.as_object().ok_or("Expected changes object")? {
@@ -1470,6 +1512,38 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
 #[cfg(test)]
 mod receipt_tests {
     use super::*;
+    #[test]
+    fn dotted_edits_match_nested_merges_and_keep_literal_dots() {
+        let scene = json!({"materials":{"Mint.blue":{"color":"#112233","roughness":0.4}},
+            "camera":{"eye":[0,1,2]},"parts":{"roof":{"material":"Mint.blue"}}});
+        let flat = json!({"materials.Mint.blue.color":"#ffcf52","materials.Mint.blue.roughness":0.1,
+            "camera.eye":[1,2,3],"parts.roof.material":"other","name":"New"});
+        let nested = json!({"materials":{"Mint.blue":{"color":"#ffcf52","roughness":0.1}},
+            "camera":{"eye":[1,2,3]},"parts":{"roof":{"material":"other"}},"name":"New"});
+        assert_eq!(
+            patch(scene.clone(), &flat).unwrap(),
+            patch(scene, &nested).unwrap()
+        );
+    }
+
+    #[test]
+    fn dotted_edits_reject_conflicts_and_missing_fields() {
+        let scene = json!({"materials":{"Mint":{"color":"#112233"}},
+            "shapes":{"rim":{"kind":"lathe"}}});
+        for changes in [
+            json!({"materials.Mint.color":"x","materials":{}}),
+            json!({"materials":{},"materials.Mint.color":"x"}),
+            json!({"materials.Mint.color":"x","set":{}}),
+            json!({"materials.Mint.colour":"x"}),
+            json!({"materials.Missing.color":"x"}),
+            json!({"materials.Mint.color":{"copyAs":"x"}}),
+            json!({"shapes.rim.kind":"diamond"}),
+            json!({"version.major":2}),
+        ] {
+            assert!(patch(scene.clone(), &changes).is_err(), "{changes}");
+        }
+    }
+
     #[test]
     fn named_additions_and_removals_are_bounded_and_distinct_from_scalar_receipts() {
         let base = json!({"parts":{"a/b~":{"material":"x"},"other":{"material":"x"}},"materials":{"x":{"color":"red"}}});

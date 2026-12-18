@@ -1,5 +1,7 @@
 # Agentic3D implementation plan
 
+[Qualified imports](../benchmarks/asset-paths/README.md) reduced median total tokens in eight import and revision sessions. The native editor now accepts the dotted fields that caused four follow-up retries. Next test the effect on fresh creation and revision without deliberately supplied import errors.
+
 [Songbird comparison](../benchmarks/songbird/README.md) exposed rough enamel, uneven brass highlights and segmented winding keys. Closed lathe outlines now cover hollow parts. [Reflection detail](../benchmarks/gloss/README.md) improved highlight and edge error. [Matte reconstruction](../benchmarks/matte/README.md) reduced seed variation but reviewers preferred the earlier character detail. [Rover authoring](../benchmarks/rover/README.md) preserved every original triangle stream, but lost both blind pairs. [Curved strips](../benchmarks/wrap/README.md) reduced the edit payload and preserved the original parts. [Fresh agents](../benchmarks/trim/README.md) found the tool in six of six attempts. Two rounds exceeded the deadline amid long gaps in the logs. [Planar filtering](../benchmarks/backdrop/README.md) reduced backdrop noise and tire-region error on both rovers. Next investigate remaining dark speckles and compare complete deliveries under equivalent render settings.
 
 [Combined preview delivery](../benchmarks/combine/README.md) covers approved finish and lighting choices from two previews.

@@ -1138,6 +1138,8 @@ Use the same JSON pointer for inspection and editing. This example moves the cam
 "$agent" edit '{"base":1,"label":"Raise camera","changes":{"set":{"/camera/eye/2":19}},"select":["/camera/eye/2"]}'
 ```
 
+Native edits also accept flat keys for existing scalar and array fields, for example `{"changes":{"materials.Mint.color":"#ffcf52","camera.eye":[12,-8,7]}}`. Use collection.ID.field for parts, materials, lights, shapes and instances. The first and last dots delimit the ID, so literal dots within IDs are preserved. Camera, parameters and environment use group.field. Use nested edits for new fields, objects, null, shape kind replacement, combining edits with `set`, or editing the same group with nested keys. Both forms use the same validation and undo history.
+
 `changes.set` maps 1–32 paths to numbers. It runs after ordinary changes and before scene validation. Each path must resolve to an existing numeric value. Use zero-based array indices without leading zeros. The version and generator are read-only. A malformed path, missing field or invalid result rejects the whole edit. After a stale revision, inspect the affected array again because its order may have changed. SDK conflict review treats the containing array as one field.
 
 To locate a control in an unfamiliar project, try `inspect {"find":"glass"}` or search for a shape kind such as `loft`. Matching parts report the asset ID and linked procedural kind. The optional `controls` map lists current numeric shape fields and loft section heights by pointer. It includes each linked shape once per page. When `moreControls` is true, the page exceeded 32 controls. Use a narrower part query or select individual paths. If several parts use the same asset, a shape edit affects all of them.

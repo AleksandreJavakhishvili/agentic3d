@@ -1,4 +1,4 @@
-import { original, qualified } from './fixture.mjs'
+import { original, qualified, deliver } from './fixture.mjs'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, mkdtempSync, rmSync, copyFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -40,7 +40,6 @@ for (const { home, log, split, build } of JSON.parse(read(process.argv[2]))) {
       assert.equal(dirs.length, 1)
       const dir = join(root, dirs[0])
       const manifest = JSON.parse(read(join(dir, 'delivery.json')))
-      const deliver = { width: 256, height: 256, samples: 8, sampler: 'paired', denoise: 'smooth' }
       for (const [key, v] of Object.entries(deliver)) assert.equal(manifest.request[key], v)
       assert.equal(manifest.revision, revision)
       const saved = run(temp, 'inspect', { revision }).scene
