@@ -1,0 +1,89 @@
+{
+  "binarySha256": "73fd44d663430efc6fab8ee98743dc76fe6eaf217afc22e78d5d7ea1dca5b553",
+  "revision": {
+    "base": 2,
+    "label": "revised",
+    "select": [],
+    "deliver": {
+      "width": 512,
+      "height": 512,
+      "samples": 32,
+      "sampler": "paired",
+      "denoise": "studio"
+    }
+  },
+  "verified": {
+    "equalFinalScenes": true,
+    "archivedPngAndGlb": true,
+    "restoredSceneAndAssets": true
+  },
+  "cases": [
+    {
+      "fixture": "camera/agentic3d-2",
+      "replace": {
+        "requestBytes": 44003,
+        "receiptBytes": 309
+      },
+      "edit": {
+        "requestBytes": 529,
+        "receiptBytes": 309
+      }
+    },
+    {
+      "fixture": "radio/direct-1",
+      "replace": {
+        "requestBytes": 41927,
+        "receiptBytes": 309
+      },
+      "edit": {
+        "requestBytes": 1229,
+        "receiptBytes": 309
+      }
+    },
+    {
+      "fixture": "radio/direct-2",
+      "replace": {
+        "requestBytes": 37137,
+        "receiptBytes": 309
+      },
+      "edit": {
+        "requestBytes": 660,
+        "receiptBytes": 309
+      }
+    },
+    {
+      "fixture": "radio/client-1",
+      "replace": {
+        "requestBytes": 40491,
+        "receiptBytes": 309
+      },
+      "edit": {
+        "requestBytes": 707,
+        "receiptBytes": 309
+      }
+    },
+    {
+      "fixture": "radio/client-2",
+      "replace": {
+        "requestBytes": 36994,
+        "receiptBytes": 309
+      },
+      "edit": {
+        "requestBytes": 704,
+        "receiptBytes": 309
+      }
+    }
+  ],
+  "totals": {
+    "replace": {
+      "requestBytes": 200552,
+      "receiptBytes": 1545,
+      "totalBytes": 202097
+    },
+    "edit": {
+      "requestBytes": 3829,
+      "receiptBytes": 1545,
+      "totalBytes": 5374
+    }
+  }
+}
