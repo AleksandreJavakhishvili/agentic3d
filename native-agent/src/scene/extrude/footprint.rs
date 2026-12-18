@@ -92,15 +92,27 @@ pub(in crate::scene) fn outline(mut p: Vec<Point>) -> Result<Vec<Point>, String>
     let n = p.len();
     for (i, (a, b)) in edges(&p).enumerate() {
         let ab = sub(b, a);
-        if dot(ab, ab).sqrt() < 0.0001 || cross(ab, sub(p[(i + 2) % n], b)).abs() <= 1e-10 {
-            return Err("Repeated or collinear outline vertices".into());
+        let c = p[(i + 2) % n];
+        if dot(ab, ab).sqrt() < 0.0001 || dot(sub(c, b), sub(c, b)).sqrt() < 0.0001 {
+            return Err(format!(
+                "Remove repeated or near-duplicate outline vertices near {b:?}"
+            ));
+        }
+        if cross(ab, sub(c, b)).abs() <= 1e-10 {
+            return Err(format!(
+                "Remove collinear middle vertex {b:?} between {a:?} and {c:?}"
+            ));
         }
         for j in i + 2..n {
             if i == 0 && j == n - 1 {
                 continue;
             }
             if intersects(a, b, p[j], p[(j + 1) % n]) {
-                return Err("Outline intersects itself".into());
+                return Err(format!(
+                    "Outline intersects itself at edges {a:?}–{b:?} and {:?}–{:?}",
+                    p[j],
+                    p[(j + 1) % n]
+                ));
             }
         }
     }

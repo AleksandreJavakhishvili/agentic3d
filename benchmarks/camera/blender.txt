@@ -1,0 +1,1 @@
+Use Blender 4.5.3 LTS in background mode via ./studio make.py. It runs a local bpy script with factory startup and Python errors enabled. Use Cycles CPU with denoising. Use 32 samples. Save an editable first.blend in addition to the requested PNG and binary glTF. Use named separate meshes with materials. Use Python to author the scene.

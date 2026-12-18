@@ -698,7 +698,9 @@ fn evaluate<'a>(scene: &'a Scene, source: Option<&'a Value>) -> Result<Frame<'a>
     for (name, shape) in &scene.shapes {
         meshes.insert(
             (Shape::Procedural, Some(name.as_str()), None),
-            shape.geometry()?,
+            shape
+                .geometry()
+                .map_err(|e| format!("shapes.{name}: {e}"))?,
         );
     }
     let mut poses = BTreeMap::new();
@@ -796,6 +798,22 @@ mod tests {
             "materials":{"clay":{"kind":"matte","color":"#cccccc","roughness":0.5}},
             "parts":{"base":{"shape":"box","material":"clay","position":[1,2,3],"dimensions":[8,6,4]}}
         })
+    }
+
+    #[test]
+    fn malformed_profile_reports_shape_and_coordinates_even_after_adding_poles() {
+        let mut input = scene();
+        for (profile, problem) in [
+            (json!([[1, 0], [2, 0], [2, 1]]), "collinear"),
+            (json!([[1, 0], [1, 0], [2, 1]]), "repeated"),
+        ] {
+            input["shapes"] = json!({"rim":{"kind":"lathe","profile":profile}});
+            let err = compile(&input.to_string()).unwrap_err();
+            assert!(
+                err.contains("shapes.rim") && err.contains(problem) && err.contains("[1.0, 0.0]"),
+                "{err}"
+            );
+        }
     }
 
     #[test]

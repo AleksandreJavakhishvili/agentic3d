@@ -1,5 +1,9 @@
 # Agentic3D 0.2 · 2026-12-18
 
+[Retro cameras](../benchmarks/camera/README.md) ran on matching 32-sample CPU budgets. Both reviewers preferred Blender on both pairs and both stages. Agentic3D consumed more tokens and lost one geometry-preservation check. Both native scenes restored and replayed exactly.
+
+Rust now generates [heightfield terrain](../examples/terrain.json) with native GLB indices, normals and positions matching SDK exports on rising and falling test grids. Native outline errors now identify the malformed shape and coordinates.
+
 [Studio filtering above 16 samples](../benchmarks/transition/README.md) reduced edge error in 39 of 48 matched renders at 17 samples. Both reviewers preferred the updated character and clock. The birds lost up to 1.05% in whole-frame accuracy at 17 samples.
 
 [Edge sampling](../benchmarks/edges/README.md) is optional on CPU and Metal. At a 32-sample cap it used 16.27–18.32 primary samples per pixel and reduced edge error by 2.71–16.30% versus fixed 16. Blind preferences were mixed.
