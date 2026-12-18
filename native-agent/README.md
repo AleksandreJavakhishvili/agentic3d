@@ -26,7 +26,7 @@ print(receipt["manifest"])
 print(call("inspect", select=["/parts/tile/dimensions"]))
 ```
 
-Use a primitive name and explicit dimensions for a box, cylinder, sphere or cone. A shape dictionary registers a procedural definition under the part name. For shared definitions pass `"procedural"` and `asset="tile"`. The save helper defaults to a preview and accepts delivery overrides such as `width=512, height=512, samples=32, denoise="studio"`. For later saves pass the previous receipt's revision as base. Keep initial and revised parts separate when you need to change finishes independently. See the [camera replay](../benchmarks/camera/client.py).
+Use a primitive name and explicit dimensions for a box, cylinder, sphere or cone. A shape dictionary registers a procedural definition under the part name. For shared definitions pass `"procedural"` and `asset="tile"`. The save helper defaults to a preview and accepts delivery overrides such as `width=512, height=512, samples=32, denoise="studio"`. The canonical CPU option is `backend="cpu"`. Saved deliveries also accept `device` as an alias. Supply only one. For later saves pass the previous receipt's revision as base. Keep initial and revised parts separate when you need to change finishes independently. See the [camera replay](../benchmarks/camera/client.py).
 
 For a procedural `roundedBox` with an explicit `size`, native project authoring fills omitted part `dimensions` from that size before saving. Explicit dimensions override it. Later size edits leave saved dimensions intact. This also works inside prefab definitions.
 
@@ -1174,6 +1174,28 @@ OBJ accepts triangles and planar convex faces with up to 256 corners. Negative i
 Inline assets use flat `positions` and zero-based `indices` arrays with optional per-vertex `normals`. Each axis is centered and fitted to the part dimensions. Flat axes stay flat. Set `reference` with `min` and `extent` to keep the normalization fixed across edits. Triangles must survive conversion to 32-bit positions.
 
 Use `audit_meshes` with optional `changes.assets` to preview replacements without committing. Results count boundary edges, edges shared by more than two faces, winding conflicts, and supplied normals facing away from a triangle. Split indices count as distinct edges. The default page has 16 assets, with `offset` and `limit` up to 64 per page. Repair plans and subdivision evaluation still require the full host.
+
+## Check surface contact
+
+Run the read-only CLI or MCP operation on two evaluated object names. Use a revision, temporary changes, animation time or a replay to test adjustments without saving.
+
+```sh
+"$agent" surface_contact '{"first":"Chassis","second":"UpperDeck"}'
+"$agent" surface_contact '{"first":"Chassis","second":"UpperDeck","changes":{"parts":{"UpperDeck":{"position":[0,0,95]}}}}'
+```
+
+The [camera check](../benchmarks/camera/contact.mjs) returns `crossing` at triangles [225,223] for both finishes and `separate` for the raised deck. Indices start at zero on each evaluated mesh and can change when remeshed. A crossing can be intentional.
+
+The strongest observed triangle relation wins in this order.
+
+| Relation | Evidence |
+|---|---|
+| crossing | Transverse intersection through both triangle interiors |
+| coplanar | Positive area shared in a plane |
+| touch | Point or edge contact on a triangle boundary |
+| separate | No detected surface contact, with null triangle indices |
+
+Fully nested solids can have separate surfaces. A seam aligned exactly with triangle edges can register as touch. This check skips degenerate triangles and uses floating point tolerances in millimeters. It reports an error after 20 million candidate pairs on the sweep axis. It does not measure penetration depth or certify manufacturing clearance.
 
 ## Round the edges of a box
 

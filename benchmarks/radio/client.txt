@@ -1,0 +1,1 @@
+Use the bundled Python client. Run ./studio init python > author.py and inspect it. Use save(scene,base,cli="./studio",**settings) and its assembly helpers.

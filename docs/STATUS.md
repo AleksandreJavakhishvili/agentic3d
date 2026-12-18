@@ -1,8 +1,10 @@
 # Agentic3D 0.2 · 2026-12-18
 
+The Rust [surface contact check](../native-agent/README.md#check-surface-contact) found the same crossing triangles on both camera finishes. The tool is read-only and supports preview changes.
+
 [Retro cameras](../benchmarks/camera/README.md) ran on matching 32-sample CPU budgets. Both reviewers preferred Blender on both pairs and both stages. Agentic3D consumed more tokens and lost one geometry-preservation check. Both native scenes restored and replayed exactly.
 
-The [Python client](../native-agent/README.md#submit-generated-scenes) ships in the Rust binary and reproduced all four hashes on the second camera. Fresh-agent savings remain unmeasured.
+The [Python client](../native-agent/README.md#submit-generated-scenes) ships in the Rust binary and reproduced all four hashes on the second camera. In the [radio trial](../benchmarks/radio/README.md), the client used 22.1% more total tokens than direct CLI calls. All four artists delivered both stages. Replay tests restored each initial project.
 
 Rust now generates [heightfield terrain](../examples/terrain.json) with native GLB indices, normals and positions matching SDK exports on rising and falling test grids. Native outline errors now identify the malformed shape and coordinates.
 

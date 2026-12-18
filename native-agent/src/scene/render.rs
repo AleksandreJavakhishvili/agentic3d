@@ -272,7 +272,7 @@ fn settings(args: &Value) -> Result<(Settings, Value), String> {
 }
 
 const DELIVERY_HINT: &str =
-    "deliver:{preview:true} renders and exports at 320x240. Override width,height,samples as needed. Use deliver.settingsFrom:N to reuse revision N’s saved bundle settings with optional overrides. Add deliver.motion:{fps:30} for animated GLB, deliver.time for PNG pose. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
+    "deliver:{preview:true} renders and exports at 320x240. Override width,height,samples or backend (default cpu). Use deliver.settingsFrom:N to reuse revision N’s saved bundle settings with optional overrides. Add deliver.motion:{fps:30} for animated GLB, deliver.time for PNG pose. verifiedSha256 confirms file read-back before publication. Find model.glb, render.png and scene.json beside the returned manifest.";
 const DELIVERY_KEYS: &[&str] = &[
     "settingsFrom",
     "preview",
@@ -308,7 +308,7 @@ pub const PICK_HINT: &str = "Pick scene:{renderId} from base. deliver:{} copies 
 
 pub fn delivery_schema(inputs: &Value, retime: &Value, revision: &Value, pick: bool) -> Value {
     let mut keys = DELIVERY_KEYS.to_vec();
-    keys.push("inline");
+    keys.extend(["inline", "device"]);
     if pick {
         keys.push("scale");
     }

@@ -51,7 +51,13 @@ impl Lathe {
                 p.push([0., last[1]])
             }
         }
-        let p = crate::scene::extrude::outline(p)?;
+        let p = crate::scene::extrude::outline(p).map_err(|message| {
+            if !self.closed && self.profile.iter().all(|v| v[0] > 0.) {
+                format!("{message}. Open lathe ends cap to the axis. For a hollow ring use closed:true without repeating the first point")
+            } else {
+                message
+            }
+        })?;
         let mut positions = Vec::new();
         let mut normals = Vec::new();
         let mut indices = Vec::new();

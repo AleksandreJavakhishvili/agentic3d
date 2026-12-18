@@ -1,0 +1,4440 @@
+{
+  "version": 1,
+  "name": "Lagoon",
+  "generator": "assembly",
+  "parameters": {},
+  "camera": {
+    "eye": [
+      318,
+      -690,
+      312
+    ],
+    "target": [
+      0,
+      0,
+      101
+    ],
+    "span": 338
+  },
+  "lights": {
+    "key": {
+      "position": [
+        -260,
+        -380,
+        520
+      ],
+      "size": 330,
+      "power": 910000,
+      "color": "#fff6e9"
+    },
+    "fill": {
+      "position": [
+        400,
+        -220,
+        260
+      ],
+      "size": 270,
+      "power": 410000,
+      "color": "#e2f1ff"
+    },
+    "rim": {
+      "position": [
+        40,
+        225,
+        440
+      ],
+      "size": 225,
+      "power": 690000,
+      "color": "#fffdf1"
+    }
+  },
+  "exposure": 0.87,
+  "materials": {
+    "jade": {
+      "kind": "metal",
+      "color": "#319582",
+      "roughness": 0.29
+    },
+    "deep": {
+      "kind": "metal",
+      "color": "#10483f",
+      "roughness": 0.32
+    },
+    "chrome": {
+      "kind": "metal",
+      "color": "#e2edf0",
+      "roughness": 0.15
+    },
+    "satin": {
+      "kind": "metal",
+      "color": "#c6d1d2",
+      "roughness": 0.32
+    },
+    "pearl": {
+      "kind": "metal",
+      "color": "#e0e1d9",
+      "roughness": 0.34
+    },
+    "steel": {
+      "kind": "metal",
+      "color": "#65787b",
+      "roughness": 0.27
+    },
+    "cloth": {
+      "kind": "matte",
+      "color": "#101e22",
+      "roughness": 0.75
+    },
+    "glass": {
+      "kind": "metal",
+      "color": "#0d222b",
+      "roughness": 0.16
+    },
+    "ivory": {
+      "kind": "matte",
+      "color": "#ffebbb",
+      "roughness": 0.32
+    },
+    "vermillion": {
+      "kind": "matte",
+      "color": "#ff3821",
+      "roughness": 0.25
+    },
+    "rubber": {
+      "kind": "matte",
+      "color": "#203233",
+      "roughness": 0.6
+    },
+    "paper": {
+      "kind": "matte",
+      "color": "#fafaf6",
+      "roughness": 0.84
+    }
+  },
+  "shapes": {
+    "cabinet": {
+      "kind": "roundedBox",
+      "size": [
+        262,
+        86,
+        166
+      ],
+      "radius": 21,
+      "segments": 8
+    },
+    "left_shoe": {
+      "kind": "roundedBox",
+      "size": [
+        36,
+        55,
+        10
+      ],
+      "radius": 4,
+      "segments": 8
+    },
+    "right_shoe": {
+      "kind": "roundedBox",
+      "size": [
+        36,
+        55,
+        10
+      ],
+      "radius": 4,
+      "segments": 8
+    },
+    "grip": {
+      "kind": "roundedBox",
+      "size": [
+        204,
+        23,
+        18
+      ],
+      "radius": 8.8,
+      "segments": 8
+    },
+    "rolled_rim": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0.0,
+          -3
+        ],
+        [
+          63.784,
+          -3
+        ],
+        [
+          64.722,
+          -2
+        ],
+        [
+          64.722,
+          0
+        ],
+        [
+          64.34679999999999,
+          1.5
+        ],
+        [
+          63.315,
+          2.6
+        ],
+        [
+          61.43899999999999,
+          3
+        ],
+        [
+          60.032,
+          2.5
+        ],
+        [
+          59.093999999999994,
+          1.5
+        ],
+        [
+          59.093999999999994,
+          -1
+        ],
+        [
+          0.0,
+          -1
+        ]
+      ],
+      "segments": 128
+    },
+    "louvre_01": {
+      "kind": "roundedBox",
+      "size": [
+        42.182626537398036,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_02": {
+      "kind": "roundedBox",
+      "size": [
+        59.329976312066705,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_03": {
+      "kind": "roundedBox",
+      "size": [
+        71.63643990421633,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_04": {
+      "kind": "roundedBox",
+      "size": [
+        81.33003307803088,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_05": {
+      "kind": "roundedBox",
+      "size": [
+        89.26606502002873,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_06": {
+      "kind": "roundedBox",
+      "size": [
+        95.88194706622095,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_07": {
+      "kind": "roundedBox",
+      "size": [
+        101.43631749833192,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_08": {
+      "kind": "roundedBox",
+      "size": [
+        106.09602521960188,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_09": {
+      "kind": "roundedBox",
+      "size": [
+        109.97485145494673,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_10": {
+      "kind": "roundedBox",
+      "size": [
+        113.15312926755493,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_11": {
+      "kind": "roundedBox",
+      "size": [
+        115.68861092996838,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_12": {
+      "kind": "roundedBox",
+      "size": [
+        117.6228721811128,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_13": {
+      "kind": "roundedBox",
+      "size": [
+        118.98523751594732,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_14": {
+      "kind": "roundedBox",
+      "size": [
+        119.79522009947475,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_15": {
+      "kind": "roundedBox",
+      "size": [
+        120.064,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_16": {
+      "kind": "roundedBox",
+      "size": [
+        119.79522009947475,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_17": {
+      "kind": "roundedBox",
+      "size": [
+        118.98523751594732,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_18": {
+      "kind": "roundedBox",
+      "size": [
+        117.6228721811128,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_19": {
+      "kind": "roundedBox",
+      "size": [
+        115.68861092996838,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_20": {
+      "kind": "roundedBox",
+      "size": [
+        113.15312926755493,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_21": {
+      "kind": "roundedBox",
+      "size": [
+        109.97485145494673,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_22": {
+      "kind": "roundedBox",
+      "size": [
+        106.09602521960188,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_23": {
+      "kind": "roundedBox",
+      "size": [
+        101.43631749833192,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_24": {
+      "kind": "roundedBox",
+      "size": [
+        95.88194706622095,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_25": {
+      "kind": "roundedBox",
+      "size": [
+        89.26606502002873,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_26": {
+      "kind": "roundedBox",
+      "size": [
+        81.33003307803088,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_27": {
+      "kind": "roundedBox",
+      "size": [
+        71.63643990421633,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_28": {
+      "kind": "roundedBox",
+      "size": [
+        59.329976312066705,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "louvre_29": {
+      "kind": "roundedBox",
+      "size": [
+        42.182626537398036,
+        2.9,
+        2.77
+      ],
+      "radius": 1.35,
+      "segments": 8
+    },
+    "dial_seal": {
+      "kind": "roundedBox",
+      "size": [
+        114,
+        8,
+        46
+      ],
+      "radius": 3.9,
+      "segments": 8
+    },
+    "dial_frame": {
+      "kind": "roundedBox",
+      "size": [
+        112,
+        8,
+        44
+      ],
+      "radius": 3.99,
+      "segments": 8
+    },
+    "dial_reveal": {
+      "kind": "roundedBox",
+      "size": [
+        107,
+        4,
+        39
+      ],
+      "radius": 1.95,
+      "segments": 8
+    },
+    "dial_face": {
+      "kind": "roundedBox",
+      "size": [
+        104,
+        3,
+        36
+      ],
+      "radius": 1.45,
+      "segments": 8
+    },
+    "pointer": {
+      "kind": "roundedBox",
+      "size": [
+        1.85,
+        1.2,
+        31
+      ],
+      "radius": 0.5,
+      "segments": 8
+    },
+    "pointer_head": {
+      "kind": "roundedBox",
+      "size": [
+        5,
+        1.4,
+        4
+      ],
+      "radius": 0.55,
+      "segments": 8
+    },
+    "volume_bevel": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -1
+        ],
+        [
+          19.25,
+          -1
+        ],
+        [
+          19.25,
+          0
+        ],
+        [
+          18.8,
+          1
+        ],
+        [
+          17.6,
+          2
+        ],
+        [
+          16,
+          2.3
+        ],
+        [
+          0,
+          2.3
+        ]
+      ],
+      "segments": 128
+    },
+    "volume_index": {
+      "kind": "roundedBox",
+      "size": [
+        1.55,
+        0.45,
+        6
+      ],
+      "radius": 0.2,
+      "segments": 8
+    },
+    "tuner_bevel": {
+      "kind": "lathe",
+      "profile": [
+        [
+          0,
+          -1
+        ],
+        [
+          19.25,
+          -1
+        ],
+        [
+          19.25,
+          0
+        ],
+        [
+          18.8,
+          1
+        ],
+        [
+          17.6,
+          2
+        ],
+        [
+          16,
+          2.3
+        ],
+        [
+          0,
+          2.3
+        ]
+      ],
+      "segments": 128
+    },
+    "tuner_index": {
+      "kind": "roundedBox",
+      "size": [
+        1.55,
+        0.45,
+        6
+      ],
+      "radius": 0.2,
+      "segments": 8
+    }
+  },
+  "parts": {
+    "sweep": {
+      "material": "paper",
+      "position": [
+        0,
+        0,
+        -2
+      ],
+      "dimensions": [
+        4000,
+        4000,
+        4
+      ],
+      "shape": "box"
+    },
+    "cabinet": {
+      "material": "jade",
+      "position": [
+        0,
+        0,
+        91
+      ],
+      "dimensions": [
+        262,
+        86,
+        166
+      ],
+      "shape": "procedural",
+      "asset": "cabinet"
+    },
+    "left_shoe": {
+      "material": "rubber",
+      "position": [
+        -93,
+        0,
+        5
+      ],
+      "dimensions": [
+        36,
+        55,
+        10
+      ],
+      "shape": "procedural",
+      "asset": "left_shoe"
+    },
+    "left_gasket": {
+      "material": "deep",
+      "position": [
+        -88,
+        0,
+        174
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        24,
+        24,
+        2
+      ],
+      "shape": "cylinder"
+    },
+    "left_flange": {
+      "material": "chrome",
+      "position": [
+        -88,
+        0,
+        176
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        22,
+        22,
+        3
+      ],
+      "shape": "cylinder"
+    },
+    "left_pillar": {
+      "material": "chrome",
+      "position": [
+        -88,
+        0,
+        190
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        12,
+        12,
+        28
+      ],
+      "shape": "cylinder"
+    },
+    "left_cap": {
+      "material": "satin",
+      "position": [
+        -88,
+        0,
+        202
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        17,
+        17,
+        4
+      ],
+      "shape": "cylinder"
+    },
+    "right_shoe": {
+      "material": "rubber",
+      "position": [
+        93,
+        0,
+        5
+      ],
+      "dimensions": [
+        36,
+        55,
+        10
+      ],
+      "shape": "procedural",
+      "asset": "right_shoe"
+    },
+    "right_gasket": {
+      "material": "deep",
+      "position": [
+        88,
+        0,
+        174
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        24,
+        24,
+        2
+      ],
+      "shape": "cylinder"
+    },
+    "right_flange": {
+      "material": "chrome",
+      "position": [
+        88,
+        0,
+        176
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        22,
+        22,
+        3
+      ],
+      "shape": "cylinder"
+    },
+    "right_pillar": {
+      "material": "chrome",
+      "position": [
+        88,
+        0,
+        190
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        12,
+        12,
+        28
+      ],
+      "shape": "cylinder"
+    },
+    "right_cap": {
+      "material": "satin",
+      "position": [
+        88,
+        0,
+        202
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "dimensions": [
+        17,
+        17,
+        4
+      ],
+      "shape": "cylinder"
+    },
+    "grip": {
+      "material": "jade",
+      "position": [
+        0,
+        0,
+        211
+      ],
+      "dimensions": [
+        204,
+        23,
+        18
+      ],
+      "shape": "procedural",
+      "asset": "grip"
+    },
+    "surround": {
+      "material": "deep",
+      "position": [
+        -54,
+        -43,
+        91
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        133.196,
+        133.196,
+        6
+      ],
+      "shape": "cylinder"
+    },
+    "basket": {
+      "material": "steel",
+      "position": [
+        -54,
+        -46,
+        91
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        129.444,
+        129.444,
+        4
+      ],
+      "shape": "cylinder"
+    },
+    "acoustic_mesh": {
+      "material": "cloth",
+      "position": [
+        -54,
+        -48,
+        91
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        121.94,
+        121.94,
+        2
+      ],
+      "shape": "cylinder"
+    },
+    "rolled_rim": {
+      "material": "chrome",
+      "position": [
+        -54,
+        -48,
+        91
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        129.444,
+        129.444,
+        6
+      ],
+      "shape": "procedural",
+      "asset": "rolled_rim"
+    },
+    "louvre_01": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        34.79504
+      ],
+      "dimensions": [
+        42.182626537398036,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_01"
+    },
+    "louvre_02": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        38.80968
+      ],
+      "dimensions": [
+        59.329976312066705,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_02"
+    },
+    "louvre_03": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        42.82432
+      ],
+      "dimensions": [
+        71.63643990421633,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_03"
+    },
+    "louvre_04": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        46.83896
+      ],
+      "dimensions": [
+        81.33003307803088,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_04"
+    },
+    "louvre_05": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        50.8536
+      ],
+      "dimensions": [
+        89.26606502002873,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_05"
+    },
+    "louvre_06": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        54.86824
+      ],
+      "dimensions": [
+        95.88194706622095,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_06"
+    },
+    "louvre_07": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        58.88288
+      ],
+      "dimensions": [
+        101.43631749833192,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_07"
+    },
+    "louvre_08": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        62.89752
+      ],
+      "dimensions": [
+        106.09602521960188,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_08"
+    },
+    "louvre_09": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        66.91216
+      ],
+      "dimensions": [
+        109.97485145494673,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_09"
+    },
+    "louvre_10": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        70.9268
+      ],
+      "dimensions": [
+        113.15312926755493,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_10"
+    },
+    "louvre_11": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        74.94144
+      ],
+      "dimensions": [
+        115.68861092996838,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_11"
+    },
+    "louvre_12": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        78.95608
+      ],
+      "dimensions": [
+        117.6228721811128,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_12"
+    },
+    "louvre_13": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        82.97072
+      ],
+      "dimensions": [
+        118.98523751594732,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_13"
+    },
+    "louvre_14": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        86.98536
+      ],
+      "dimensions": [
+        119.79522009947475,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_14"
+    },
+    "louvre_15": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        91.0
+      ],
+      "dimensions": [
+        120.064,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_15"
+    },
+    "louvre_16": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        95.01464
+      ],
+      "dimensions": [
+        119.79522009947475,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_16"
+    },
+    "louvre_17": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        99.02928
+      ],
+      "dimensions": [
+        118.98523751594732,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_17"
+    },
+    "louvre_18": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        103.04392
+      ],
+      "dimensions": [
+        117.6228721811128,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_18"
+    },
+    "louvre_19": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        107.05856
+      ],
+      "dimensions": [
+        115.68861092996838,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_19"
+    },
+    "louvre_20": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        111.0732
+      ],
+      "dimensions": [
+        113.15312926755493,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_20"
+    },
+    "louvre_21": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        115.08784
+      ],
+      "dimensions": [
+        109.97485145494673,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_21"
+    },
+    "louvre_22": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        119.10248
+      ],
+      "dimensions": [
+        106.09602521960188,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_22"
+    },
+    "louvre_23": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        123.11712
+      ],
+      "dimensions": [
+        101.43631749833192,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_23"
+    },
+    "louvre_24": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        127.13176
+      ],
+      "dimensions": [
+        95.88194706622095,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_24"
+    },
+    "louvre_25": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        131.1464
+      ],
+      "dimensions": [
+        89.26606502002873,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_25"
+    },
+    "louvre_26": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        135.16104
+      ],
+      "dimensions": [
+        81.33003307803088,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_26"
+    },
+    "louvre_27": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        139.17568
+      ],
+      "dimensions": [
+        71.63643990421633,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_27"
+    },
+    "louvre_28": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        143.19031999999999
+      ],
+      "dimensions": [
+        59.329976312066705,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_28"
+    },
+    "louvre_29": {
+      "material": "satin",
+      "position": [
+        -54,
+        -49.45,
+        147.20496
+      ],
+      "dimensions": [
+        42.182626537398036,
+        2.9,
+        2.77
+      ],
+      "shape": "procedural",
+      "asset": "louvre_29"
+    },
+    "dial_seal": {
+      "material": "deep",
+      "position": [
+        68,
+        -42,
+        125
+      ],
+      "dimensions": [
+        114,
+        8,
+        46
+      ],
+      "shape": "procedural",
+      "asset": "dial_seal"
+    },
+    "dial_frame": {
+      "material": "chrome",
+      "position": [
+        68,
+        -45,
+        125
+      ],
+      "dimensions": [
+        112,
+        8,
+        44
+      ],
+      "shape": "procedural",
+      "asset": "dial_frame"
+    },
+    "dial_reveal": {
+      "material": "steel",
+      "position": [
+        68,
+        -48,
+        125
+      ],
+      "dimensions": [
+        107,
+        4,
+        39
+      ],
+      "shape": "procedural",
+      "asset": "dial_reveal"
+    },
+    "dial_face": {
+      "material": "glass",
+      "position": [
+        68,
+        -49,
+        125
+      ],
+      "dimensions": [
+        104,
+        3,
+        36
+      ],
+      "shape": "procedural",
+      "asset": "dial_face"
+    },
+    "scale_00": {
+      "material": "ivory",
+      "position": [
+        22.400000000000006,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "band_00": {
+      "material": "satin",
+      "position": [
+        22.400000000000006,
+        -50.66,
+        119.5
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "scale_01": {
+      "material": "satin",
+      "position": [
+        24.680000000000007,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_02": {
+      "material": "satin",
+      "position": [
+        26.96,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_02": {
+      "material": "satin",
+      "position": [
+        26.96,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_03": {
+      "material": "satin",
+      "position": [
+        29.240000000000002,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_04": {
+      "material": "satin",
+      "position": [
+        31.520000000000003,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_04": {
+      "material": "satin",
+      "position": [
+        31.520000000000003,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_05": {
+      "material": "ivory",
+      "position": [
+        33.800000000000004,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "scale_06": {
+      "material": "satin",
+      "position": [
+        36.08,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_06": {
+      "material": "satin",
+      "position": [
+        36.08,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_07": {
+      "material": "satin",
+      "position": [
+        38.36,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_08": {
+      "material": "satin",
+      "position": [
+        40.64,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_08": {
+      "material": "satin",
+      "position": [
+        40.64,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_09": {
+      "material": "satin",
+      "position": [
+        42.92,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_10": {
+      "material": "ivory",
+      "position": [
+        45.2,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "band_10": {
+      "material": "satin",
+      "position": [
+        45.2,
+        -50.66,
+        119.5
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "scale_11": {
+      "material": "satin",
+      "position": [
+        47.480000000000004,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_12": {
+      "material": "satin",
+      "position": [
+        49.760000000000005,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_12": {
+      "material": "satin",
+      "position": [
+        49.760000000000005,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_13": {
+      "material": "satin",
+      "position": [
+        52.04,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_14": {
+      "material": "satin",
+      "position": [
+        54.32,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_14": {
+      "material": "satin",
+      "position": [
+        54.32,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_15": {
+      "material": "ivory",
+      "position": [
+        56.6,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "scale_16": {
+      "material": "satin",
+      "position": [
+        58.88,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_16": {
+      "material": "satin",
+      "position": [
+        58.88,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_17": {
+      "material": "satin",
+      "position": [
+        61.16,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_18": {
+      "material": "satin",
+      "position": [
+        63.44,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_18": {
+      "material": "satin",
+      "position": [
+        63.44,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_19": {
+      "material": "satin",
+      "position": [
+        65.72,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_20": {
+      "material": "ivory",
+      "position": [
+        68.0,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "band_20": {
+      "material": "satin",
+      "position": [
+        68.0,
+        -50.66,
+        119.5
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "scale_21": {
+      "material": "satin",
+      "position": [
+        70.28,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_22": {
+      "material": "satin",
+      "position": [
+        72.56,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_22": {
+      "material": "satin",
+      "position": [
+        72.56,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_23": {
+      "material": "satin",
+      "position": [
+        74.84,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_24": {
+      "material": "satin",
+      "position": [
+        77.12,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_24": {
+      "material": "satin",
+      "position": [
+        77.12,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_25": {
+      "material": "ivory",
+      "position": [
+        79.4,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "scale_26": {
+      "material": "satin",
+      "position": [
+        81.68,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_26": {
+      "material": "satin",
+      "position": [
+        81.68,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_27": {
+      "material": "satin",
+      "position": [
+        83.96,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_28": {
+      "material": "satin",
+      "position": [
+        86.24,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_28": {
+      "material": "satin",
+      "position": [
+        86.24,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_29": {
+      "material": "satin",
+      "position": [
+        88.52,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_30": {
+      "material": "ivory",
+      "position": [
+        90.8,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "band_30": {
+      "material": "satin",
+      "position": [
+        90.8,
+        -50.66,
+        119.5
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "scale_31": {
+      "material": "satin",
+      "position": [
+        93.08,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_32": {
+      "material": "satin",
+      "position": [
+        95.36,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_32": {
+      "material": "satin",
+      "position": [
+        95.36,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_33": {
+      "material": "satin",
+      "position": [
+        97.64,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_34": {
+      "material": "satin",
+      "position": [
+        99.92,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_34": {
+      "material": "satin",
+      "position": [
+        99.92,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_35": {
+      "material": "ivory",
+      "position": [
+        102.19999999999999,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "scale_36": {
+      "material": "satin",
+      "position": [
+        104.47999999999999,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_36": {
+      "material": "satin",
+      "position": [
+        104.47999999999999,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_37": {
+      "material": "satin",
+      "position": [
+        106.75999999999999,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_38": {
+      "material": "satin",
+      "position": [
+        109.03999999999999,
+        -50.66,
+        129.5
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "band_38": {
+      "material": "satin",
+      "position": [
+        109.03999999999999,
+        -50.66,
+        120.8
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        2.4
+      ],
+      "shape": "box"
+    },
+    "scale_39": {
+      "material": "satin",
+      "position": [
+        111.32,
+        -50.66,
+        128.6
+      ],
+      "dimensions": [
+        0.46,
+        0.46,
+        3.2
+      ],
+      "shape": "box"
+    },
+    "scale_40": {
+      "material": "ivory",
+      "position": [
+        113.6,
+        -50.66,
+        131.0
+      ],
+      "dimensions": [
+        0.84,
+        0.46,
+        8
+      ],
+      "shape": "box"
+    },
+    "band_40": {
+      "material": "satin",
+      "position": [
+        113.6,
+        -50.66,
+        119.5
+      ],
+      "dimensions": [
+        0.62,
+        0.46,
+        5
+      ],
+      "shape": "box"
+    },
+    "dial_rail": {
+      "material": "ivory",
+      "position": [
+        68,
+        -50.65,
+        125
+      ],
+      "dimensions": [
+        94,
+        0.4,
+        0.5
+      ],
+      "shape": "box"
+    },
+    "pointer": {
+      "material": "vermillion",
+      "position": [
+        79,
+        -51,
+        125
+      ],
+      "dimensions": [
+        1.85,
+        1.2,
+        31
+      ],
+      "shape": "procedural",
+      "asset": "pointer"
+    },
+    "pointer_head": {
+      "material": "vermillion",
+      "position": [
+        79,
+        -51,
+        112
+      ],
+      "dimensions": [
+        5,
+        1.4,
+        4
+      ],
+      "shape": "procedural",
+      "asset": "pointer_head"
+    },
+    "volume_seal": {
+      "material": "deep",
+      "position": [
+        39,
+        -43,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        49,
+        49,
+        5
+      ],
+      "shape": "cylinder"
+    },
+    "volume_flange": {
+      "material": "chrome",
+      "position": [
+        39,
+        -46,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        46,
+        46,
+        3
+      ],
+      "shape": "cylinder"
+    },
+    "volume_recess": {
+      "material": "cloth",
+      "position": [
+        39,
+        -48,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        42,
+        42,
+        2
+      ],
+      "shape": "cylinder"
+    },
+    "volume_barrel": {
+      "material": "steel",
+      "position": [
+        39,
+        -55,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        37,
+        37,
+        14
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_00": {
+      "material": "chrome",
+      "position": [
+        57.379999999999995,
+        -55.7,
+        61.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_01": {
+      "material": "chrome",
+      "position": [
+        57.22275655205063,
+        -55.7,
+        63.39907141300455
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_02": {
+      "material": "chrome",
+      "position": [
+        56.75371668719308,
+        -55.7,
+        65.75709404898433
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_03": {
+      "material": "chrome",
+      "position": [
+        55.98090580755745,
+        -55.7,
+        68.03372148687035
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_04": {
+      "material": "chrome",
+      "position": [
+        54.917546921557985,
+        -55.7,
+        70.19
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_05": {
+      "material": "chrome",
+      "position": [
+        53.5818343945529,
+        -55.7,
+        72.18903506518029
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_06": {
+      "material": "chrome",
+      "position": [
+        51.99662263820874,
+        -55.7,
+        73.99662263820875
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_07": {
+      "material": "chrome",
+      "position": [
+        50.189035065180285,
+        -55.7,
+        75.5818343945529
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_08": {
+      "material": "chrome",
+      "position": [
+        48.19,
+        -55.7,
+        76.91754692155799
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_09": {
+      "material": "chrome",
+      "position": [
+        46.03372148687035,
+        -55.7,
+        77.98090580755745
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_10": {
+      "material": "chrome",
+      "position": [
+        43.75709404898433,
+        -55.7,
+        78.75371668719308
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_11": {
+      "material": "chrome",
+      "position": [
+        41.39907141300455,
+        -55.7,
+        79.22275655205064
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_12": {
+      "material": "chrome",
+      "position": [
+        39.0,
+        -55.7,
+        79.38
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_13": {
+      "material": "chrome",
+      "position": [
+        36.60092858699545,
+        -55.7,
+        79.22275655205064
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_14": {
+      "material": "chrome",
+      "position": [
+        34.24290595101567,
+        -55.7,
+        78.75371668719308
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_15": {
+      "material": "chrome",
+      "position": [
+        31.966278513129655,
+        -55.7,
+        77.98090580755745
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_16": {
+      "material": "chrome",
+      "position": [
+        29.810000000000002,
+        -55.7,
+        76.91754692155799
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_17": {
+      "material": "chrome",
+      "position": [
+        27.810964934819715,
+        -55.7,
+        75.5818343945529
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_18": {
+      "material": "chrome",
+      "position": [
+        26.00337736179126,
+        -55.7,
+        73.99662263820875
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_19": {
+      "material": "chrome",
+      "position": [
+        24.4181656054471,
+        -55.7,
+        72.18903506518029
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_20": {
+      "material": "chrome",
+      "position": [
+        23.082453078442015,
+        -55.7,
+        70.19
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_21": {
+      "material": "chrome",
+      "position": [
+        22.01909419244255,
+        -55.7,
+        68.03372148687035
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_22": {
+      "material": "chrome",
+      "position": [
+        21.246283312806927,
+        -55.7,
+        65.75709404898434
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_23": {
+      "material": "chrome",
+      "position": [
+        20.777243447949367,
+        -55.7,
+        63.399071413004556
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_24": {
+      "material": "chrome",
+      "position": [
+        20.62,
+        -55.7,
+        61.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_25": {
+      "material": "chrome",
+      "position": [
+        20.777243447949367,
+        -55.7,
+        58.60092858699545
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_26": {
+      "material": "chrome",
+      "position": [
+        21.246283312806927,
+        -55.7,
+        56.24290595101567
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_27": {
+      "material": "chrome",
+      "position": [
+        22.019094192442548,
+        -55.7,
+        53.96627851312965
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_28": {
+      "material": "chrome",
+      "position": [
+        23.082453078442015,
+        -55.7,
+        51.81
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_29": {
+      "material": "chrome",
+      "position": [
+        24.4181656054471,
+        -55.7,
+        49.810964934819715
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_30": {
+      "material": "chrome",
+      "position": [
+        26.00337736179125,
+        -55.7,
+        48.003377361791266
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_31": {
+      "material": "chrome",
+      "position": [
+        27.81096493481971,
+        -55.7,
+        46.4181656054471
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_32": {
+      "material": "chrome",
+      "position": [
+        29.80999999999999,
+        -55.7,
+        45.08245307844202
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_33": {
+      "material": "chrome",
+      "position": [
+        31.966278513129655,
+        -55.7,
+        44.01909419244255
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_34": {
+      "material": "chrome",
+      "position": [
+        34.24290595101567,
+        -55.7,
+        43.24628331280692
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_35": {
+      "material": "chrome",
+      "position": [
+        36.60092858699545,
+        -55.7,
+        42.77724344794937
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_36": {
+      "material": "chrome",
+      "position": [
+        39.0,
+        -55.7,
+        42.620000000000005
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_37": {
+      "material": "chrome",
+      "position": [
+        41.39907141300454,
+        -55.7,
+        42.77724344794936
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_38": {
+      "material": "chrome",
+      "position": [
+        43.75709404898432,
+        -55.7,
+        43.24628331280692
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_39": {
+      "material": "chrome",
+      "position": [
+        46.03372148687034,
+        -55.7,
+        44.01909419244255
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_40": {
+      "material": "chrome",
+      "position": [
+        48.19,
+        -55.7,
+        45.08245307844202
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_41": {
+      "material": "chrome",
+      "position": [
+        50.18903506518027,
+        -55.7,
+        46.418165605447086
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_42": {
+      "material": "chrome",
+      "position": [
+        51.99662263820874,
+        -55.7,
+        48.00337736179125
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_43": {
+      "material": "chrome",
+      "position": [
+        53.5818343945529,
+        -55.7,
+        49.81096493481971
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_44": {
+      "material": "chrome",
+      "position": [
+        54.91754692155798,
+        -55.7,
+        51.80999999999999
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_45": {
+      "material": "chrome",
+      "position": [
+        55.98090580755745,
+        -55.7,
+        53.96627851312965
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_46": {
+      "material": "chrome",
+      "position": [
+        56.75371668719307,
+        -55.7,
+        56.24290595101566
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_rib_47": {
+      "material": "chrome",
+      "position": [
+        57.22275655205063,
+        -55.7,
+        58.60092858699545
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "volume_bevel": {
+      "material": "chrome",
+      "position": [
+        39,
+        -62,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        38.5,
+        38.5,
+        3.3
+      ],
+      "shape": "procedural",
+      "asset": "volume_bevel"
+    },
+    "volume_face": {
+      "material": "pearl",
+      "position": [
+        39,
+        -64.4,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        31,
+        31,
+        1
+      ],
+      "shape": "cylinder"
+    },
+    "volume_index": {
+      "material": "glass",
+      "position": [
+        39,
+        -65,
+        72
+      ],
+      "dimensions": [
+        1.55,
+        0.45,
+        6
+      ],
+      "shape": "procedural",
+      "asset": "volume_index"
+    },
+    "tuner_seal": {
+      "material": "deep",
+      "position": [
+        96,
+        -43,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        49,
+        49,
+        5
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_flange": {
+      "material": "chrome",
+      "position": [
+        96,
+        -46,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        46,
+        46,
+        3
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_recess": {
+      "material": "cloth",
+      "position": [
+        96,
+        -48,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        42,
+        42,
+        2
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_barrel": {
+      "material": "steel",
+      "position": [
+        96,
+        -55,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        37,
+        37,
+        14
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_00": {
+      "material": "chrome",
+      "position": [
+        114.38,
+        -55.7,
+        61.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_01": {
+      "material": "chrome",
+      "position": [
+        114.22275655205064,
+        -55.7,
+        63.39907141300455
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_02": {
+      "material": "chrome",
+      "position": [
+        113.75371668719308,
+        -55.7,
+        65.75709404898433
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_03": {
+      "material": "chrome",
+      "position": [
+        112.98090580755745,
+        -55.7,
+        68.03372148687035
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_04": {
+      "material": "chrome",
+      "position": [
+        111.91754692155799,
+        -55.7,
+        70.19
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_05": {
+      "material": "chrome",
+      "position": [
+        110.5818343945529,
+        -55.7,
+        72.18903506518029
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_06": {
+      "material": "chrome",
+      "position": [
+        108.99662263820875,
+        -55.7,
+        73.99662263820875
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_07": {
+      "material": "chrome",
+      "position": [
+        107.18903506518029,
+        -55.7,
+        75.5818343945529
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_08": {
+      "material": "chrome",
+      "position": [
+        105.19,
+        -55.7,
+        76.91754692155799
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_09": {
+      "material": "chrome",
+      "position": [
+        103.03372148687035,
+        -55.7,
+        77.98090580755745
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_10": {
+      "material": "chrome",
+      "position": [
+        100.75709404898433,
+        -55.7,
+        78.75371668719308
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_11": {
+      "material": "chrome",
+      "position": [
+        98.39907141300455,
+        -55.7,
+        79.22275655205064
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_12": {
+      "material": "chrome",
+      "position": [
+        96.0,
+        -55.7,
+        79.38
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_13": {
+      "material": "chrome",
+      "position": [
+        93.60092858699545,
+        -55.7,
+        79.22275655205064
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_14": {
+      "material": "chrome",
+      "position": [
+        91.24290595101567,
+        -55.7,
+        78.75371668719308
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_15": {
+      "material": "chrome",
+      "position": [
+        88.96627851312965,
+        -55.7,
+        77.98090580755745
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_16": {
+      "material": "chrome",
+      "position": [
+        86.81,
+        -55.7,
+        76.91754692155799
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_17": {
+      "material": "chrome",
+      "position": [
+        84.81096493481971,
+        -55.7,
+        75.5818343945529
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_18": {
+      "material": "chrome",
+      "position": [
+        83.00337736179125,
+        -55.7,
+        73.99662263820875
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_19": {
+      "material": "chrome",
+      "position": [
+        81.4181656054471,
+        -55.7,
+        72.18903506518029
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_20": {
+      "material": "chrome",
+      "position": [
+        80.08245307844201,
+        -55.7,
+        70.19
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_21": {
+      "material": "chrome",
+      "position": [
+        79.01909419244255,
+        -55.7,
+        68.03372148687035
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_22": {
+      "material": "chrome",
+      "position": [
+        78.24628331280692,
+        -55.7,
+        65.75709404898434
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_23": {
+      "material": "chrome",
+      "position": [
+        77.77724344794936,
+        -55.7,
+        63.399071413004556
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_24": {
+      "material": "chrome",
+      "position": [
+        77.62,
+        -55.7,
+        61.0
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_25": {
+      "material": "chrome",
+      "position": [
+        77.77724344794936,
+        -55.7,
+        58.60092858699545
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_26": {
+      "material": "chrome",
+      "position": [
+        78.24628331280692,
+        -55.7,
+        56.24290595101567
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_27": {
+      "material": "chrome",
+      "position": [
+        79.01909419244255,
+        -55.7,
+        53.96627851312965
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_28": {
+      "material": "chrome",
+      "position": [
+        80.08245307844201,
+        -55.7,
+        51.81
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_29": {
+      "material": "chrome",
+      "position": [
+        81.4181656054471,
+        -55.7,
+        49.810964934819715
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_30": {
+      "material": "chrome",
+      "position": [
+        83.00337736179125,
+        -55.7,
+        48.003377361791266
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_31": {
+      "material": "chrome",
+      "position": [
+        84.81096493481971,
+        -55.7,
+        46.4181656054471
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_32": {
+      "material": "chrome",
+      "position": [
+        86.80999999999999,
+        -55.7,
+        45.08245307844202
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_33": {
+      "material": "chrome",
+      "position": [
+        88.96627851312965,
+        -55.7,
+        44.01909419244255
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_34": {
+      "material": "chrome",
+      "position": [
+        91.24290595101567,
+        -55.7,
+        43.24628331280692
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_35": {
+      "material": "chrome",
+      "position": [
+        93.60092858699545,
+        -55.7,
+        42.77724344794937
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_36": {
+      "material": "chrome",
+      "position": [
+        96.0,
+        -55.7,
+        42.620000000000005
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_37": {
+      "material": "chrome",
+      "position": [
+        98.39907141300455,
+        -55.7,
+        42.77724344794936
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_38": {
+      "material": "chrome",
+      "position": [
+        100.75709404898433,
+        -55.7,
+        43.24628331280692
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_39": {
+      "material": "chrome",
+      "position": [
+        103.03372148687033,
+        -55.7,
+        44.01909419244255
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_40": {
+      "material": "chrome",
+      "position": [
+        105.19,
+        -55.7,
+        45.08245307844202
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_41": {
+      "material": "chrome",
+      "position": [
+        107.18903506518026,
+        -55.7,
+        46.418165605447086
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_42": {
+      "material": "chrome",
+      "position": [
+        108.99662263820873,
+        -55.7,
+        48.00337736179125
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_43": {
+      "material": "chrome",
+      "position": [
+        110.5818343945529,
+        -55.7,
+        49.81096493481971
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_44": {
+      "material": "chrome",
+      "position": [
+        111.91754692155797,
+        -55.7,
+        51.80999999999999
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_45": {
+      "material": "chrome",
+      "position": [
+        112.98090580755745,
+        -55.7,
+        53.96627851312965
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_46": {
+      "material": "chrome",
+      "position": [
+        113.75371668719308,
+        -55.7,
+        56.24290595101566
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_rib_47": {
+      "material": "chrome",
+      "position": [
+        114.22275655205064,
+        -55.7,
+        58.60092858699545
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        1.96,
+        1.96,
+        12.7
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_bevel": {
+      "material": "chrome",
+      "position": [
+        96,
+        -62,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        38.5,
+        38.5,
+        3.3
+      ],
+      "shape": "procedural",
+      "asset": "tuner_bevel"
+    },
+    "tuner_face": {
+      "material": "pearl",
+      "position": [
+        96,
+        -64.4,
+        61
+      ],
+      "rotation": [
+        90,
+        0,
+        0
+      ],
+      "dimensions": [
+        31,
+        31,
+        1
+      ],
+      "shape": "cylinder"
+    },
+    "tuner_index": {
+      "material": "glass",
+      "position": [
+        96,
+        -65,
+        72
+      ],
+      "dimensions": [
+        1.55,
+        0.45,
+        6
+      ],
+      "shape": "procedural",
+      "asset": "tuner_index"
+    }
+  }
+}

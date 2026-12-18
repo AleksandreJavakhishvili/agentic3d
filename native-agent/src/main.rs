@@ -169,6 +169,12 @@ fn tools() -> Vec<Value> {
         json!({"revision":rev,"changes":changes,"control":control,"stop":scene::physics::walking_stop_schema(),"impactLog":scene::physics::impact::schema(),"steps":{"type":"integer","minimum":1,"maximum":10000},"stride":{"type":"integer","minimum":1,"maximum":10000,"description":"Sample every N ticks. Defaults to the last tick. Initial and final frames always included."}}),&["steps"]);
     let seconds = json!({"type":"number","minimum":0,"description":"Playback seconds"});
     add(
+        "surface_contact",
+        "Classify triangle surfaces of two distinct named objects as crossing, coplanar, touch or separate. No containment test. Optional temporary changes and pose.",
+        json!({"first":{"type":"string","minLength":1},"second":{"type":"string","minLength":1},"revision":rev,"changes":changes,"time":seconds,"replay":replay}),
+        &["first","second"],
+    );
+    add(
         "sample",
         "Read an animated pose. Freeze removes animation. Use select for revision and fields only.",
         json!({"revision":rev,"changes":changes,"time":seconds,"replay":replay,"select":select,"freeze":{"type":"boolean"}}),

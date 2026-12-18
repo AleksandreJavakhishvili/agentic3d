@@ -1,0 +1,1 @@
+Submit with ./studio replace - using JSON on stdin, {"base":1,"label":"Radio","scene":SCENE_OBJECT,"select":[],"deliver":SETTINGS}.

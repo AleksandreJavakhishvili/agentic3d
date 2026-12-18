@@ -686,7 +686,9 @@ fn pose(name: &str, scene: &mut Value, args: &Value) -> Result<Option<Value>> {
         if name == "sample" && args.get("time").is_none() {
             return Err("Expected time or replay".into());
         }
-        if !matches!(name, "export_glb" | "export_cad") || args.get("time").is_some() {
+        if !matches!(name, "export_glb" | "export_cad" | "surface_contact")
+            || args.get("time").is_some()
+        {
             scene::sample(scene, args)?;
         }
         None
@@ -1101,7 +1103,7 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
     }
     if matches!(
         name,
-        "simulate" | "sample" | "render" | "export_glb" | "export_cad"
+        "simulate" | "sample" | "render" | "export_glb" | "export_cad" | "surface_contact"
     ) {
         let (id, source) = read(&db, rev)?;
         let mut scene = preview(serde_json::from_str(&source)?, args)?;
@@ -1143,6 +1145,14 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             scene::render::check_tracks(&scene, args)?;
         }
         let replay = pose(name, &mut scene, args)?;
+        if name == "surface_contact" {
+            let mut result = scene::contact::report(&scene, args)?;
+            result["revision"] = json!(id);
+            if let Some(info) = replay {
+                result["replay"] = info;
+            }
+            return Ok(result);
+        }
         if name == "sample" {
             scene::counts(&scene.to_string())?;
             return Ok(if select.is_some() {
@@ -1415,12 +1425,21 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
         // Saved bundles return paths. An explicit false carries no render
         // override and must preserve pixel reuse when promoting a preview.
         let mut normalized;
-        let options = if let Some(inline) = options.get("inline") {
-            if inline != false {
+        let options = if options.get("inline").is_some() || options.get("device").is_some() {
+            normalized = options.clone();
+            let fields = normalized.as_object_mut().unwrap();
+            if fields
+                .shift_remove("inline")
+                .is_some_and(|inline| inline != false)
+            {
                 return Err("Saved deliveries require inline:false or omitted inline".into());
             }
-            normalized = options.clone();
-            normalized.as_object_mut().unwrap().shift_remove("inline");
+            // Canonicalize before inheriting settings, including preview promotion.
+            if let Some(device) = fields.shift_remove("device") {
+                if fields.insert("backend".into(), device).is_some() {
+                    return Err("Use either deliver.backend or deliver.device".into());
+                }
+            }
             &normalized
         } else {
             options

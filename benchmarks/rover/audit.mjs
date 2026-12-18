@@ -1,7 +1,8 @@
 // Apply the same delivery gates to both engines, including incomplete sessions.
 import { readFileSync } from 'node:fs'
 const rows = JSON.parse(readFileSync(process.argv[2] ?? new URL('results.json', import.meta.url)))
-if (rows.length !== 4 || rows.map((r) => r.engine).join() !== 'agentic3d,blender,blender,agentic3d')
+const [a = 'agentic3d', b = 'blender'] = process.argv.slice(3)
+if (rows.length !== 4 || a === b || rows.map((r) => r.engine).join() !== [a, b, b, a].join())
   throw Error('Expected two counterbalanced pairs')
 if (new Set(rows.map((r) => r.model)).size !== 1) throw Error('Mixed models')
 for (const r of rows) {

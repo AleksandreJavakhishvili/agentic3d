@@ -5256,3 +5256,46 @@ fn combined_reviews_keep_primary_pose_and_donor_authored_tracks() {
     );
     fs::remove_dir_all(home).unwrap();
 }
+
+#[test]
+fn named_surface_contacts_respect_preview_and_revision() {
+    let home = workspace();
+    let call = |tool: &str, request: Value| -> Value {
+        serde_json::from_str(&run(&home, &[tool, "-"], &request.to_string())).unwrap()
+    };
+    let mut scene: Value = serde_json::from_str(SCENE).unwrap();
+    scene["parts"] = json!({
+      "a":{"shape":"box","dimensions":[10,10,10],"position":[0,0,0],"material":"shell"},
+      "b":{"shape":"box","dimensions":[10,10,10],"position":[9,1,2],"material":"shell"}
+    });
+    let saved = call(
+        "replace",
+        json!({"base":1,"label":"Pair","scene":scene,"select":[],
+        "deliver":{"device":"cpu","width":64,"height":64,"samples":1}}),
+    );
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(saved["manifest"].as_str().unwrap()).unwrap()).unwrap();
+    assert_eq!(manifest["request"]["backend"], "cpu");
+    assert!(manifest["request"].get("device").is_none());
+    let pair = json!({"first":"a","second":"b"});
+    let mut trial = pair.clone();
+    trial["changes"] = json!({"parts":{"b":{"position":[10,0,0]}}});
+    assert_eq!(call("surface_contact", trial)["relation"], "coplanar");
+    assert_eq!(
+        call("surface_contact", pair.clone())["relation"],
+        "crossing"
+    );
+    call(
+        "edit",
+        json!({"base":2,"label":"Gap","changes":{"parts":{"b":{"position":[12,0,0]}}}}),
+    );
+    assert_eq!(call("surface_contact", pair)["relation"], "separate");
+    assert_eq!(
+        call(
+            "surface_contact",
+            json!({"revision":2,"first":"a","second":"b"})
+        )["relation"],
+        "crossing"
+    );
+    fs::remove_dir_all(home).unwrap();
+}

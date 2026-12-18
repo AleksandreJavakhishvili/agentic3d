@@ -1,0 +1,238 @@
+[
+  {
+    "engine": "direct",
+    "turnTokens": [
+      126760,
+      50493
+    ],
+    "elapsedMs": 98320,
+    "turnMs": [
+      76036,
+      22284
+    ],
+    "reasoning": 294,
+    "model": "gpt-6.3-astra",
+    "calls": 10,
+    "records": 12,
+    "input": 173568,
+    "cached": 164578,
+    "uncached": 8990,
+    "output": 3685,
+    "total": 177253,
+    "retainedBoundsAndCounts": 223,
+    "retainedTriangleStreams": 223,
+    "first": {
+      "source": "d874542f337a3e65fbe18c10eb8a12ff4d061fe899e8ede14975da68e88b0d87",
+      "png": "acb12f65172747a4413fbe0c06594be16fbce11be8d0dc0d67cc00ed450dd642",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "70b7fabe9b620856f624717abc9844f6cd06752203bc396c34ec054d1493a79b",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 205660,
+      "meshes": 223,
+      "imagesSeen": 2,
+      "finalSeen": true,
+      "onTime": true
+    },
+    "revised": {
+      "source": "bf304acdb135723a93e3300aed1d58cef775b3f5367235583a4b1c7d4eebc8ec",
+      "png": "e02047e98031df7ec3cab909bcd4294f1d403557b2782d9039048fb8524b0f55",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "b2d1f36330003a8ecbee4d7542be134ca09a2d31bf0233bfc9c539fe9acde402",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 222988,
+      "meshes": 227,
+      "imagesSeen": 1,
+      "finalSeen": true,
+      "onTime": true
+    }
+  },
+  {
+    "engine": "client",
+    "turnTokens": [
+      130133,
+      51245
+    ],
+    "elapsedMs": 88159,
+    "turnMs": [
+      70650,
+      17509
+    ],
+    "reasoning": 146,
+    "model": "gpt-6.3-astra",
+    "calls": 10,
+    "records": 12,
+    "input": 178280,
+    "cached": 169372,
+    "uncached": 8908,
+    "output": 3098,
+    "total": 181378,
+    "retainedBoundsAndCounts": 220,
+    "retainedTriangleStreams": 220,
+    "first": {
+      "source": "5a0c19f218cffb3472772374970aea3e7f1faada90aaa17721e377201e9ad78b",
+      "png": "cf43ba877ba21a01644de89b5b253213f7367a40a5a2cbcd68f1de32455334a0",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "b593dfa903605ef9dbec53a967d590208fa833d0a23b970966c390e32b34680f",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 263288,
+      "meshes": 220,
+      "imagesSeen": 3,
+      "finalSeen": true,
+      "onTime": true
+    },
+    "revised": {
+      "source": "68a60464922ad165ec2dfa298ec51f4f2e608edd9862a5ab404e6103dd404e05",
+      "png": "8b808f930bc2104d3ec4cacb89542333bc920d1814670aef69bda305222084b1",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "a80786b2044aff0d1f25038331835aa05a4f8ca1970c7dea6eea8f344751d316",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 270224,
+      "meshes": 222,
+      "imagesSeen": 1,
+      "finalSeen": true,
+      "onTime": true
+    }
+  },
+  {
+    "engine": "client",
+    "turnTokens": [
+      110413,
+      100620
+    ],
+    "elapsedMs": 101098,
+    "turnMs": [
+      73145,
+      27953
+    ],
+    "reasoning": 273,
+    "model": "gpt-6.3-astra",
+    "calls": 12,
+    "records": 14,
+    "input": 207575,
+    "cached": 198691,
+    "uncached": 8884,
+    "output": 3458,
+    "total": 211033,
+    "retainedBoundsAndCounts": 225,
+    "retainedTriangleStreams": 225,
+    "first": {
+      "source": "3b2edf3f15103fc4a888404790716274e67a91877a977d8bb825fe53c1d3aab2",
+      "png": "0bc9239568bf5f627c07b13eafb636bab7477914ff09b098ae875aa583d6ecd2",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "1463a86bdf5e15e36e786c0c568ed28e1bd2aa0bdf9d2dd28c10cc8dd3765dd3",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 177772,
+      "meshes": 225,
+      "imagesSeen": 2,
+      "finalSeen": true,
+      "onTime": true
+    },
+    "revised": {
+      "source": "7a67c45fc1ab313ae36f97f80f22980f745b016b72f6185115c9265b9267c144",
+      "png": "484b270daf043ada45a8960b6304b87897de23c0ee5fa23500f1ff76e48c9a7e",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "5008a0b05c655c24193ebadf0992caf9f30ea146e297461429674bd74a33d427",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 184708,
+      "meshes": 227,
+      "imagesSeen": 1,
+      "finalSeen": true,
+      "onTime": true
+    }
+  },
+  {
+    "engine": "direct",
+    "turnTokens": [
+      95799,
+      48434
+    ],
+    "elapsedMs": 88236,
+    "turnMs": [
+      69133,
+      19103
+    ],
+    "reasoning": 225,
+    "model": "gpt-6.3-astra",
+    "calls": 8,
+    "records": 10,
+    "input": 140888,
+    "cached": 132912,
+    "uncached": 7976,
+    "output": 3345,
+    "total": 144233,
+    "retainedBoundsAndCounts": 224,
+    "retainedTriangleStreams": 224,
+    "first": {
+      "source": "396f5cde0ea8f6780e632b727c4292ea472a0fa35dabee775773e9341e19610a",
+      "png": "c4ba16aeffcb75bb81c48a475d2a5e249713cfcad642bb7509adc2bdcdfe249e",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "644843e9e4041adfecdbfecb5a8f1fe1f10d247ce1cda491b03fd9a4a0614db8",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 347928,
+      "meshes": 224,
+      "imagesSeen": 2,
+      "finalSeen": true,
+      "onTime": true
+    },
+    "revised": {
+      "source": "38e67cc74ce72e9be98eee02fe9246ffb8d5c5879335729776a44944342295cb",
+      "png": "b032763c67cb1bd6304eb642e8cdd9121e78b15e9379dad5d55d3b4c03885f08",
+      "size": [
+        512,
+        512
+      ],
+      "correctSize": true,
+      "nonempty": true,
+      "glb": "d750a17b4107dea88e3b15ee9f916b4192f85761507e0b2b7a17b99ebafaa353",
+      "errors": 0,
+      "warnings": 0,
+      "triangles": 362928,
+      "meshes": 226,
+      "imagesSeen": 1,
+      "finalSeen": true,
+      "onTime": true
+    }
+  }
+]

@@ -1,3 +1,4 @@
+pub mod contact;
 pub mod loft;
 pub mod plate;
 pub mod band;

@@ -6,9 +6,9 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { replayRun as run, replayBinary as binary } from './native-cli.mjs'
 import { createHash } from 'node:crypto'
-export function replay(root, denoise) {
+export function replay(root, denoise, engine = 'agentic3d') {
   const trials = JSON.parse(readFileSync(new URL('results.json', root))).filter(
-    (r) => r.engine === 'agentic3d',
+    (r) => r.engine === engine,
   )
   for (const [index, trial] of trials.entries()) {
     const home = mkdtempSync(join(tmpdir(), 'delivery-replay-'))
@@ -17,7 +17,7 @@ export function replay(root, denoise) {
         initial
       for (const stage of ['first', 'revised']) {
         const raw = readFileSync(
-          new URL('./agentic3d-' + (index + 1) + '/' + stage + '.json', root),
+          new URL('./' + engine + '-' + (index + 1) + '/' + stage + '.json', root),
           'utf8',
         )
         const scene = JSON.parse(raw)

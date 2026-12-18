@@ -13,6 +13,8 @@ pub(crate) use generators::{describe_generators, normalize};
 #[cfg(not(target_arch = "wasm32"))]
 pub mod cad;
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod contact;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod glb;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod ground;
