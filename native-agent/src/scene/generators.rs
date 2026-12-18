@@ -105,6 +105,12 @@ pub(crate) fn normalize(scene: &mut Value) -> Result<(), String> {
                     .or_insert(json!(super::asset::lathe::segments()));
             } else if shape["kind"] == "loft" {
                 super::asset::loft::defaults(shape);
+            } else if shape["kind"] == "heightfield" {
+                shape
+                    .as_object_mut()
+                    .unwrap()
+                    .entry("diagonal")
+                    .or_insert(json!("rising"));
             } else if shape["kind"] == "extrude" {
                 super::extrude::defaults(shape);
             } else if shape["kind"] == "plate" {
@@ -260,6 +266,7 @@ pub(crate) fn describe_generators() -> Value {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub(super) enum Profile {
     Diamond(Diamond),
+    Heightfield(super::asset::heightfield::Heightfield),
     Sweep(super::asset::sweep::Sweep),
     Loft(super::asset::loft::Loft),
     Lathe(super::asset::lathe::Lathe),
@@ -278,6 +285,7 @@ impl Profile {
     pub(super) fn geometry(&self) -> Result<Geometry, String> {
         match self {
             Self::Diamond(d) => d.geometry(),
+            Self::Heightfield(h) => h.geometry(),
             Self::Sweep(p) => p.geometry(),
             Self::Loft(p) => p.geometry(),
             Self::Lathe(p) => p.geometry(),

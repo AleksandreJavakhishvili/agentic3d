@@ -33,7 +33,11 @@ try {
   const db = new Store(join(home, 'studio.sqlite'))
   try {
     // Start with the full host's procedural ring and preserve it across a native replacement.
-    assert.deepEqual(cli('generators'), await execute(db, 'generators', {}))
+    const generators = cli('generators')
+    // Wrap is a native authoring shortcut. Its saved extrusion is portable.
+    assert.match(generators.assembly.description, /shape:wrap/)
+    delete generators.assembly.description
+    assert.deepEqual(generators, await execute(db, 'generators', {}))
     const initial = await execute(db, 'inspect', {})
     assert.equal(initial.scene.generator, 'eternity-band')
     assert.deepEqual(cli('inspect', { select: [] }), await execute(db, 'inspect', { select: [] }))
@@ -174,7 +178,11 @@ try {
     shapes: { tile: { kind: 'roundedBox' } },
     parts: { base: { ...orchard.parts.base, material: 'stone' } },
   }
-  for (const fixture of [scene, band, torus, cuts, flange, grid, rounded, orchard]) {
+  const terrain = JSON.parse(readFileSync('examples/terrain.json', 'utf8'))
+  const slope = structuredClone(terrain)
+  slope.shapes.basin.diagonal = 'falling'
+  delete slope.shapes.basin.creaseAngle
+  for (const fixture of [scene, band, torus, cuts, flange, grid, rounded, orchard, terrain, slope]) {
     const native = compile(fixture)
     const frame = evaluate(fixture)
     const expected = new Map()
@@ -202,7 +210,7 @@ try {
             material: p.getMaterial().getName(),
           }
           const part = fixture.parts?.[n.getName()]
-          if (fixture.shapes?.[part?.asset]?.kind === 'roundedBox') {
+          if (['roundedBox', 'heightfield'].includes(fixture.shapes?.[part?.asset]?.kind)) {
             actual.geometry = [
               p.getIndices().getArray(),
               a.getArray(),
@@ -222,6 +230,7 @@ try {
         })
       if (reference) {
         assert.equal(expected.size, Object.keys(frame.model.objects).length)
+        if (fixture === terrain || fixture === slope) assert(expected.get('terrain')?.geometry)
         if (fixture === rounded || fixture === orchard) assert(expected.get('base')?.geometry)
       }
       reference = false

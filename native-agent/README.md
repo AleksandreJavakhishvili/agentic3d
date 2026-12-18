@@ -1223,6 +1223,8 @@ Set `rounding` from 1–12 for perimeter sampling and `steps` from 1–16 for in
 
 ### Revolved and rounded shapes
 
+A `heightfield` turns a rectangular grid into a closed mesh with side walls and a flat bottom. For example, `{"kind":"heightfield","heights":[[0.5,1,0.75],[0.2,0.6,0.4]],"diagonal":"falling","creaseAngle":0}` has three X columns and two Y rows. Use 2–128 samples per axis. Each elevation is a fraction of the part height in [0.0001, 1] measured from its bottom. The default rising diagonal joins the low X, low Y and high X, high Y corners. Falling joins the opposite pair. See [terrain](../examples/terrain.json). This covers mesh generation. Specialized grid editing and terrain collision acceleration are separate capabilities.
+
 A `lathe` revolves a profile of 2–128 radius and height pairs around Z. Only endpoints may touch the axis. Open ends close to the axis automatically. For example, `{"kind":"lathe","profile":[[12,0],[10,4],[6,6]],"segments":96}` makes a tapered solid. Use 8–256 segments (default 96).
 
 For a ring, sleeve or open winding key, set `closed:true`. The last profile point connects directly to the first, keeping the central opening clear. Use a simple outline of 3–128 positive-radius points without repeating the first point. Either winding works. For example, `{"kind":"lathe","closed":true,"profile":[[5,-1],[7,-1],[7,1],[5,1]]}` makes a hollow sleeve. Set the procedural part dimensions to [14,14,2] to retain those proportions. See the [songbird keys](../benchmarks/songbird/README.md#follow-up--hollow-geometry).

@@ -1,4 +1,5 @@
 //! Source-space indexed geometry. Validate at the same precision as GLB.
+pub(super) mod heightfield;
 pub(super) mod lathe;
 pub(super) mod loft;
 pub(super) mod obj;
