@@ -110,7 +110,7 @@ Use `deliver` on `edit`, `replace` or `restore` to save one revision and generat
 "$agent" edit '{"base":1,"label":"Teal stem","changes":{"parts":{"stem":{"material":{"copyAs":"lagoon","color":"#127c83"}}}},"deliver":{"width":320,"height":240,"samples":4,"sampler":"progressive","denoise":"guided"}}'
 ```
 
-The receipt gives the revision, render ID, manifest path and filenames beside it. The folder already contains `scene.json`, `render.png` and `model.glb`. Add `select` to get fields from the saved scene. Omit it for a compact receipt. The PNG stays on disk.
+The receipt gives the revision, render ID, manifest path and filenames beside it. The folder already contains `scene.json`, `render.png` and `model.glb`. Add `select` to get fields from the saved scene. Omit it for a compact receipt. The PNG stays on disk. For a scene delivery, `"inline":false` is equivalent to omitting the field and preserves preview reuse. Only a standalone render can request an inline image.
 
 Pass an empty object for render defaults. The same render options apply for label, dimensions, samples, sampleSeed, backend, toneMapping, sampler, adaptive, denoise, product and either time or replay. By default the GLB represents the displayed pose. Use [motion delivery](#deliver-an-animated-model-and-a-still) to export the full authored clip. Animation and replay inputs stay editable in the project. Use a separate render for temporary scene changes, exposure studies or grounding.
 

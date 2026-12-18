@@ -1,0 +1,200 @@
+[
+  {
+    "build": "prior",
+    "elapsedMs": 17281172,
+    "reasoning": 77,
+    "model": "gpt-6.3-astra",
+    "calls": 13,
+    "records": 15,
+    "input": 184160,
+    "cached": 173922,
+    "uncached": 10238,
+    "output": 1392,
+    "total": 185552,
+    "maxGapMs": 17224496,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "describe 0",
+      "inspect 0",
+      "inspect 1",
+      "audit_meshes 1",
+      "audit_meshes 0",
+      "render 0",
+      "edit 0"
+    ],
+    "failures": [
+      "time"
+    ],
+    "added": 2,
+    "wraps": 0,
+    "profiles": [
+      {
+        "center": -5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      },
+      {
+        "center": 5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      }
+    ],
+    "png": "4ef8edf5b356d2886f75421ba6785f253c66292c20fc9b98be725f58b4464ef9",
+    "glb": "f0b05a67b628844f451d8c6fa93886d5ff92325ce8b03780d9e532610061b2bf"
+  },
+  {
+    "build": "candidate",
+    "elapsedMs": 17271327,
+    "reasoning": 16,
+    "model": "gpt-6.3-astra",
+    "calls": 11,
+    "records": 13,
+    "input": 153779,
+    "cached": 144416,
+    "uncached": 9363,
+    "output": 1091,
+    "total": 154870,
+    "maxGapMs": 17224479,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "describe 0",
+      "edit 1",
+      "edit 0",
+      "inspect 0",
+      "audit_meshes 1",
+      "inspect 0"
+    ],
+    "failures": [
+      "time"
+    ],
+    "added": 2,
+    "wraps": 2,
+    "profiles": [
+      {
+        "center": -5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      },
+      {
+        "center": 5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      }
+    ],
+    "png": "7ecaa2dbcd29aa6ffb057c64583b2b0cf9cbd3c94e6f0e3159c7a63a31ce4e0a",
+    "glb": "68d89320a5aa789b2bb87b040b9724fc85a964024d4c6b7c78f49fbb322e4801"
+  },
+  {
+    "build": "candidate",
+    "elapsedMs": 17263744,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 6,
+    "records": 9,
+    "input": 91627,
+    "cached": 80822,
+    "uncached": 10805,
+    "output": 784,
+    "total": 92411,
+    "maxGapMs": 16329048,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "edit 0",
+      "inspect 0",
+      "inspect 0"
+    ],
+    "failures": [
+      "time"
+    ],
+    "added": 2,
+    "wraps": 2,
+    "profiles": [
+      {
+        "center": -5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      },
+      {
+        "center": 5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      }
+    ],
+    "png": "16b398ef8497ebc723a37ac46d92a43f11efa18b7fc916bcec69d43015eb46f1",
+    "glb": "68d89320a5aa789b2bb87b040b9724fc85a964024d4c6b7c78f49fbb322e4801"
+  },
+  {
+    "build": "prior",
+    "elapsedMs": 17279735,
+    "reasoning": 148,
+    "model": "gpt-6.3-astra",
+    "calls": 13,
+    "records": 15,
+    "input": 182859,
+    "cached": 172686,
+    "uncached": 10173,
+    "output": 1398,
+    "total": 184257,
+    "maxGapMs": 17224487,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "describe 0",
+      "audit_meshes 1",
+      "inspect 0",
+      "describe 0",
+      "audit_meshes 1",
+      "render 0",
+      "audit_meshes 0",
+      "edit 1"
+    ],
+    "failures": [
+      "time",
+      "revision",
+      "two porcelain parts",
+      "Missing revision bundle"
+    ],
+    "added": 0
+  }
+]

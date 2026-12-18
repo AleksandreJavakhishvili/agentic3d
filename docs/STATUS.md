@@ -1,5 +1,7 @@
 # Agentic3D 0.2 · 2026-12-18
 
+[Fresh strip sessions](../benchmarks/trim/README.md) measured 22.9% fewer median total tokens in the first round. Both repeats had long event gaps and failed the time gate. Saved scene deliveries now accept explicit inline false.
+
 [Curved strips](../benchmarks/wrap/README.md) reduced two rover edit requests from 4,290 and 4,576 tokens to 149 and 159. Both GLBs validated. These are request counts only.
 
 [Moon rover](../benchmarks/rover/README.md) finished 24.9% sooner in aggregate with 29.5% more total tokens. Both blind reviewers chose Blender twice. All eight exports validated. The CLI now suggests bare asset keys after a qualified lookup fails.

@@ -307,10 +307,11 @@ pub const PICK_HINT: &str = "Pick scene:{renderId} from base. deliver:{} copies 
 
 pub fn delivery_schema(inputs: &Value, retime: &Value, revision: &Value, pick: bool) -> Value {
     let mut keys = DELIVERY_KEYS.to_vec();
+    keys.push("inline");
     if pick {
         keys.push("scale");
     }
-    let mut schema = json!({"type":"object","description":delivery_hint()});
+    let mut schema = json!({"type":"object","description":delivery_hint(),"properties":{"inline":{"const":false}}});
     if crate::web_player_enabled() {
         schema["oneOf"] = json!([{"propertyNames":{"enum":keys}},
             {"type":"object","properties":{"winningInputs":{"oneOf":[inputs,{"const":"base"},{"type":"object","properties":{"revision":revision},"required":["revision"],"additionalProperties":false}]},"retime":retime},

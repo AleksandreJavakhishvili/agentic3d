@@ -1370,6 +1370,19 @@ pub fn run(name: &str, args: &Value) -> Result<Value> {
             }
             return finish(receipt);
         }
+        // Saved bundles return paths. An explicit false carries no render
+        // override and must preserve pixel reuse when promoting a preview.
+        let mut normalized;
+        let options = if let Some(inline) = options.get("inline") {
+            if inline != false {
+                return Err("Saved deliveries require inline:false or omitted inline".into());
+            }
+            normalized = options.clone();
+            normalized.as_object_mut().unwrap().shift_remove("inline");
+            &normalized
+        } else {
+            options
+        };
         let composite = args["scene"].get("take").is_some() && picked.is_some();
         let no_render_overrides = options
             .as_object()

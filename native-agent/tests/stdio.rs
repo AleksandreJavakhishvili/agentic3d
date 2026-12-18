@@ -2209,6 +2209,44 @@ fn promote_preview_rejects_damaged_png_without_committing() {
 }
 
 #[test]
+fn explicit_non_inline_save_keeps_preview_and_settings() {
+    let home = workspace();
+    let picked = selected_preview(&home);
+    let receipt = preview_call(
+        &home,
+        "replace",
+        json!({
+            "base":1,"label":"Pick","scene":{"renderId":picked["id"]},"deliver":{"inline":false}
+        }),
+    );
+    assert_eq!(receipt["reusedRenderId"], picked["id"]);
+    let saved = preview_call(
+        &home,
+        "edit",
+        json!({
+            "base":2,"label":"Adjust","changes":{"name":"Adjusted"},
+            "deliver":{"inline":false,"width":64,"height":64,"samples":1}
+        }),
+    );
+    let undo = preview_call(
+        &home,
+        "restore",
+        json!({
+            "base":3,"label":"Undo","revision":2,"deliver":{"settingsFrom":3,"inline":false}
+        }),
+    );
+    for result in [saved, undo] {
+        assert_eq!(result["verifiedSha256"], true);
+        let manifest: Value =
+            serde_json::from_slice(&fs::read(result["manifest"].as_str().unwrap()).unwrap())
+                .unwrap();
+        assert!(manifest["request"].get("inline").is_none());
+        assert_eq!(manifest["request"]["width"], 64);
+    }
+    fs::remove_dir_all(home).unwrap();
+}
+
+#[test]
 fn invalid_delivery_and_stale_base_publish_nothing_and_keep_history() {
     let home = workspace();
     let call = |name: &str, args: Value| {
@@ -2243,6 +2281,8 @@ fn invalid_delivery_and_stale_base_publish_nothing_and_keep_history() {
             ("motion", json!({"fps":241})),
             ("meters", json!([{}])),
             ("inline", json!(true)),
+            ("inline", json!("false")),
+            ("inline", Value::Null),
             ("exposure", json!(1)),
             ("unknown", json!(true)),
         ] {

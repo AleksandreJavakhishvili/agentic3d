@@ -1,3 +1,4 @@
+import { checkShell } from '../check-shell.mjs'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -6,29 +7,6 @@ import { run } from '../native-cli.mjs'
 import { loadGlb } from '../../tools/load-verified-glb.mjs'
 
 const read = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)))
-// Creases can split indices. Weld identical exported positions before checking
-// that each directed triangle edge has exactly one opposing edge.
-function checkShell({ geometry: g }) {
-  const edges = new Set()
-  const pos = g.attributes.position
-  const vertex = (i) => {
-    const id = g.index ? g.index.getX(i) : i
-    return [pos.getX(id), pos.getY(id), pos.getZ(id)].join(',')
-  }
-  for (let i = 0; i < (g.index?.count ?? pos.count); i += 3) {
-    for (let j = 0; j < 3; j++) {
-      const a = vertex(i + j),
-        b = vertex(i + ((j + 1) % 3))
-      assert.notEqual(a, b)
-      const key = a + ' ' + b
-      assert(!edges.has(key))
-      edges.add(key)
-    }
-  }
-  assert(edges.size > 0)
-  for (const edge of edges) assert(edges.has(edge.split(' ').reverse().join(' ')))
-}
-
 for (const pair of [1, 2]) {
   const home = mkdtempSync(join(tmpdir(), 'wrap-'))
   try {

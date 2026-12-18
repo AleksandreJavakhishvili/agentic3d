@@ -1,0 +1,222 @@
+[
+  {
+    "build": "prior",
+    "elapsedMs": 36471769,
+    "reasoning": 130,
+    "model": "gpt-6.3-astra",
+    "calls": 13,
+    "records": 15,
+    "input": 188405,
+    "cached": 167063,
+    "uncached": 21342,
+    "output": 1752,
+    "total": 190157,
+    "maxGapMs": 19174806,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "describe 0",
+      "inspect 0",
+      "inspect 0",
+      "inspect 0",
+      "render 0",
+      "edit 1",
+      "edit 0",
+      "inspect 0"
+    ],
+    "failures": [
+      "time"
+    ],
+    "added": 2,
+    "wraps": 0,
+    "profiles": [
+      {
+        "center": -5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      },
+      {
+        "center": 5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      }
+    ],
+    "png": "37a64b773b28d5d63a3a85a58a54af2740e6231d4ec6a8dac242170ca9a060fd",
+    "glb": "5748c63b6047c0b9adc4b8de3bfcc9de78bd609d453dedf511461644099fac99"
+  },
+  {
+    "build": "candidate",
+    "elapsedMs": 2743907,
+    "reasoning": 0,
+    "model": "gpt-6.3-astra",
+    "calls": 9,
+    "records": 10,
+    "input": 123958,
+    "cached": 120760,
+    "uncached": 3198,
+    "output": 732,
+    "total": 124690,
+    "maxGapMs": 1006456,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "describe 0",
+      "audit_meshes 1",
+      "edit 0",
+      "inspect 0"
+    ],
+    "failures": [
+      "time"
+    ],
+    "added": 2,
+    "wraps": 2,
+    "profiles": [
+      {
+        "center": -5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      },
+      {
+        "center": 5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      }
+    ],
+    "png": "7ecaa2dbcd29aa6ffb057c64583b2b0cf9cbd3c94e6f0e3159c7a63a31ce4e0a",
+    "glb": "68d89320a5aa789b2bb87b040b9724fc85a964024d4c6b7c78f49fbb322e4801"
+  },
+  {
+    "build": "candidate",
+    "elapsedMs": 2748792,
+    "reasoning": 13,
+    "model": "gpt-6.3-astra",
+    "calls": 10,
+    "records": 11,
+    "input": 138738,
+    "cached": 135098,
+    "uncached": 3640,
+    "output": 1112,
+    "total": 139850,
+    "maxGapMs": 1011111,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "audit_meshes 1",
+      "edit 0",
+      "inspect 0",
+      "inspect 0",
+      "inspect 0"
+    ],
+    "failures": [
+      "time"
+    ],
+    "added": 2,
+    "wraps": 2,
+    "profiles": [
+      {
+        "center": -5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      },
+      {
+        "center": 5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      }
+    ],
+    "png": "7ecaa2dbcd29aa6ffb057c64583b2b0cf9cbd3c94e6f0e3159c7a63a31ce4e0a",
+    "glb": "68d89320a5aa789b2bb87b040b9724fc85a964024d4c6b7c78f49fbb322e4801"
+  },
+  {
+    "build": "prior",
+    "elapsedMs": 36457367,
+    "reasoning": 70,
+    "model": "gpt-6.3-astra",
+    "calls": 11,
+    "records": 13,
+    "input": 158689,
+    "cached": 138058,
+    "uncached": 20631,
+    "output": 1391,
+    "total": 160080,
+    "maxGapMs": 19174773,
+    "commands": [
+      "help 0",
+      "inspect 0",
+      "inspect 0",
+      "generators 0",
+      "describe 0",
+      "describe 0",
+      "audit_meshes 1",
+      "audit_meshes 0",
+      "render 0",
+      "edit 0",
+      "inspect 0"
+    ],
+    "failures": [
+      "time"
+    ],
+    "added": 2,
+    "wraps": 0,
+    "profiles": [
+      {
+        "center": -5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      },
+      {
+        "center": 5,
+        "width": 3,
+        "inner": -0.2,
+        "outer": 0.2,
+        "ends": [
+          true,
+          true
+        ]
+      }
+    ],
+    "png": "5c9584b731eee72d70d18148d6914e908961ed3e72716522feb78b717a5761b6",
+    "glb": "67575328b60888d17e602e6fbd9def83396fc3f5468d72e489e78e04de83c0fa"
+  }
+]
